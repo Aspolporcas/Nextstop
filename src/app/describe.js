@@ -7,12 +7,12 @@ export function createDescriber(venue) {
   const levelLabel = Object.fromEntries(venue.levels.map((l) => [l.id, l.label]));
   const central = venue.bars.find((b) => b.id === 'bar-central');
 
-  // Onde o lugar fica no salão, em palavras (posição relativa ao palco, ao anel e ao bar central).
+  // Onde o lugar fica no salão, em palavras (posição relativa ao palco, ao teto retrátil e ao bar central).
   function zone(p) {
     if (p.level === 'mezanino') return 'vista do alto';
     if (p.level === 'camarote') return 'de frente para o palco';
     const inRing = Math.hypot(p.x - venue.ring.x, p.z - venue.ring.z) <= venue.ring.rOut + 0.5;
-    if (inRing) return p.stageDist < 6 ? 'colado no palco' : 'dentro do anel de luz';
+    if (inRing) return p.stageDist < 6 ? 'colado no palco' : 'sob o teto retrátil';
     if (central) {
       const dx = Math.max(Math.abs(p.x - central.x) - central.w / 2, 0);
       const dz = Math.max(Math.abs(p.z - central.z) - central.d / 2, 0);

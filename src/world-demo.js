@@ -1,5 +1,5 @@
 // Arnês de demonstração compartilhado: monta o mundo, liga teclas de atalho e expõe window.__world.
-// Teclas: 1 hero · 2 map · 3 stage · 4 bars · p/c/m níveis · s próximo assento · clique = selecionar · arrastar = olhar (no assento) / mover (no mapa)
+// Teclas: 1 hero · 2 map · 3 stage · 4 bars · p/c/m níveis · s próximo assento · t abre/fecha o teto · clique = selecionar · arrastar = olhar (no assento) / mover (no mapa)
 export async function mountDemo(createWorld, venue) {
   const canvas = document.getElementById('gl');
   const hud = document.getElementById('hud');
@@ -17,6 +17,7 @@ export async function mountDemo(createWorld, venue) {
       if (k === '1') go('hero'); if (k === '2') go('map'); if (k === '3') go('stage'); if (k === '4') go('bars');
       if (k === 'p') go('level:pista'); if (k === 'c') go('level:camarote'); if (k === 'm') go('level:mezanino');
       if (k === 's') { go('seat:' + venue.places[seatIdx % venue.places.length].id); seatIdx += 7; }
+      if (k === 't' && world.setRoof) world.setRoof(world.roof().target < 0.5);
     });
     canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointermove', (e) => {

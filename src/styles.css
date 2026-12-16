@@ -85,6 +85,25 @@ body[data-view="map"] #shade { opacity: .75; }
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 
+/* ── teto retrátil ───────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 15px 0 11px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; white-space: nowrap; color: #fff;
+  background: var(--glass); border: 1px solid rgba(255, 255, 255, .28);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: background .2s, transform .2s, opacity .5s var(--ease), visibility .5s;
+}
+.chip:hover { background: rgba(255, 255, 255, .16); }
+.chip:active { transform: scale(.96); }
+.chip svg { flex: none; overflow: visible; }
+/* as duas folhas do teto se afastam quando ele está aberto */
+.roof .leaf { transition: transform .9s var(--ease), opacity .9s var(--ease); transform-box: fill-box; opacity: .9; }
+.roof[aria-pressed="true"] .leaf.a { transform: translateX(-62%); opacity: .35; }
+.roof[aria-pressed="true"] .leaf.b { transform: translateX(62%); opacity: .35; }
+#roof { position: fixed; z-index: 10; right: var(--pad); top: clamp(104px, 17vh, 132px); }
+#v-roof { position: absolute; left: 14px; bottom: 14px; }
+body:not([data-view="hero"]):not([data-view="scene"]) #roof, body[data-noroof] .roof { opacity: 0; visibility: hidden; pointer-events: none; }
+body[data-viewer] #roof { filter: blur(14px); opacity: .45; pointer-events: none; }
+
 /* ── botões ──────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 22px; border-radius: 999px;

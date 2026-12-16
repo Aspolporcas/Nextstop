@@ -30,6 +30,7 @@ export function createApp({ world, venue, flat = false }) {
     viewer: null,         // id do lugar aberto na vista 360°
     bar: null,            // bar em foco na aba Bares
     look: { yaw: 0, pitch: 0, vyaw: 0 },
+    roof: false,          // teto retrátil aberto?
   };
   let flight = 0;         // contador para ignorar voos de câmera que foram substituídos
 
@@ -72,7 +73,7 @@ export function createApp({ world, venue, flat = false }) {
     state.bar = null;
     if (tab === 'palco') {
       $('#sc-title').textContent = 'Palco';
-      $('#sc-desc').textContent = 'Visto da pista, embaixo do anel de luz. Abra qualquer lugar no mapa para ver o palco de lá.';
+      $('#sc-desc').textContent = 'Visto da pista, sob o teto retrátil. Abra qualquer lugar no mapa para ver o palco de lá.';
       fly('stage', { hide: true, duration: 2.4 });
     } else {
       $('#sc-title').textContent = 'Bares';
@@ -275,6 +276,23 @@ export function createApp({ world, venue, flat = false }) {
   preview.addEventListener('pointerenter', () => { overPreview = true; clearTimeout(previewTimer); });
   preview.addEventListener('pointerleave', () => { overPreview = false; hidePreview(); });
   preview.addEventListener('click', () => { if (previewId) { const id = previewId; select(id); openViewer(id); } });
+
+  // ── teto retrátil ─────────────────────────────────────────────────────
+  const hasRoof = !flat && typeof world.setRoof === 'function';
+  const roofButtons = [...document.querySelectorAll('[data-roof]')];
+  let roofTouched = false;   // a pessoa já mexeu no teto? (cancela a abertura automática)
+  if (!hasRoof) body.dataset.noroof = '';
+  function setRoof(open, { immediate = false, duration } = {}) {
+    if (!hasRoof) return;
+    state.roof = !!open;
+    for (const b of roofButtons) {
+      b.setAttribute('aria-pressed', String(state.roof));
+      $('span', b).textContent = state.roof ? 'Fechar teto' : 'Abrir teto';
+    }
+    thumbs.clear();   // as miniaturas mostram o teto: refaz na próxima vez
+    world.setRoof(state.roof, { immediate: immediate || reducedMotion(), duration });
+  }
+  roofButtons.forEach((b) => b.addEventListener('click', () => { roofTouched = true; setRoof(!state.roof); }));
 
   // ── ponteiro no mapa (arrastar, zoom, toque) e na vista 360° ───────────
   const pointers = new Map();
@@ -533,6 +551,7 @@ export function createApp({ world, venue, flat = false }) {
       else if (e.key === 'ArrowRight') { state.look.yaw += 15; applyLook(); }
       else if (e.key === 'ArrowUp') { state.look.pitch = clamp(state.look.pitch - 6, -35, 35); applyLook(); }
       else if (e.key === 'ArrowDown') { state.look.pitch = clamp(state.look.pitch + 6, -35, 35); applyLook(); }
+      else if ((e.key === 't' || e.key === 'T') && hasRoof) { roofTouched = true; setRoof(!state.roof); }
       else return;
       e.preventDefault();
       return;
@@ -540,6 +559,8 @@ export function createApp({ world, venue, flat = false }) {
     if (e.key === 'Escape') {
       if (list.classList.contains('on')) closeList();
       else if (state.selected) select(null);
+    } else if ((e.key === 't' || e.key === 'T') && hasRoof && state.view !== 'map') {
+      roofTouched = true; setRoof(!state.roof);
     } else if (e.key === 'Enter' && state.view === 'map' && state.selected && document.activeElement === body) openViewer(state.selected);
   });
   addEventListener('resize', fitCanvas);
@@ -579,17 +600,21 @@ export function createApp({ world, venue, flat = false }) {
     world.start();
     const link = readHash();
     if (link.place) {
+      setRoof(true, { immediate: true });
       showMap({ instant: true });
       select(link.place, { focus: true });
       if (link.viewer) openViewer(link.place);
     } else if (link.tab && !flat) {
+      setRoof(true, { immediate: true });
       state.entered = true;
       showScene(link.tab);
     } else {
       setView('hero');
       world.flyTo('hero', { immediate: true });
+      // Abertura: o salão aparece fechado e o teto abre sozinho, devagar, revelando o céu.
+      setTimeout(() => { if (!roofTouched) setRoof(true, { duration: 9000 }); }, 1500);
     }
   }
 
-  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, openList, closeList };
+  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, openList, closeList };
 }

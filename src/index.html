@@ -36,6 +36,10 @@
 
 <div id="levels" class="pills" role="group" aria-label="Filtrar por nível"></div>
 
+<button type="button" class="chip roof" id="roof" data-roof aria-pressed="false">
+  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path class="leaf a" d="M12 2.8a9.2 9.2 0 0 0 0 18.4z" fill="currentColor"/><path class="leaf b" d="M12 2.8a9.2 9.2 0 0 1 0 18.4z" fill="currentColor"/></svg><span>Abrir teto</span>
+</button>
+
 <section id="hero" aria-labelledby="hero-title">
   <h1 id="hero-title" aria-label="Vila JK"><!--LOGO:wordmark--></h1>
   <p>Escolha seu lugar para a noite. Veja o salão de cima, toque em uma mesa ou lounge e confira a vista do palco antes de reservar.</p>
@@ -103,6 +107,9 @@
       <button type="button" class="round" id="v-close" aria-label="Fechar vista">✕</button>
       <button type="button" class="round nav prev" id="v-prev" aria-label="Lugar anterior">‹</button>
       <button type="button" class="round nav next" id="v-next" aria-label="Próximo lugar">›</button>
+      <button type="button" class="chip roof" id="v-roof" data-roof aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path class="leaf a" d="M12 2.8a9.2 9.2 0 0 0 0 18.4z" fill="currentColor"/><path class="leaf b" d="M12 2.8a9.2 9.2 0 0 1 0 18.4z" fill="currentColor"/></svg><span>Abrir teto</span>
+      </button>
       <div class="drag-hint" id="v-hint">‹ Arraste para olhar ›</div>
     </div>
     <div class="viewer-foot">
