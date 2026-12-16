@@ -481,10 +481,10 @@ export function buildArch(venue, M) {
       const xw = xb - 0.02, dw = 0.92, dh = 2.1, zTop = st.z0 !== undefined ? st.z0 : zw + 7.5;
       const doors = [[zTop - 1.5, 0], [zw + 1.75, 1]]; // [z do centro, k] — k = 0 masculino, 1 feminino
       for (const [cz, k] of doors) {
-        G.sign.wall([xw - 0.012, cz + 0.9], [xw - 0.012, cz - 0.9], h0 + 0.04, h0 + 0.04 + 2.4, false, [0.42, 0.42, 0.42], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
+        G.sign.wall([xw - 0.012, cz + 1.16], [xw - 0.012, cz - 1.16], h0 + 0.04, h0 + 0.04 + 2.9, false, [1, 1, 1], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
         G.dark.box(xw - 0.03, h0 + dh / 2, cz, 0.04, dh + 0.05, dw + 0.1, rgb(0x1c0d08));
-        G.emis.wall([xw - 0.055, cz + dw / 2], [xw - 0.055, cz - dw / 2], h0 + 0.02, h0 + dh, false, [0.105, 0.042, 0.024]);
-        for (const [y0, y1] of [[0.18, 0.95], [1.08, 1.92]]) G.emis.wall([xw - 0.058, cz + dw / 2 - 0.12], [xw - 0.058, cz - dw / 2 + 0.12], h0 + y0, h0 + y1, false, [0.135, 0.056, 0.032]);
+        G.emis.wall([xw - 0.055, cz + dw / 2], [xw - 0.055, cz - dw / 2], h0 + 0.02, h0 + dh, false, [0.2, 0.07, 0.04]);
+        for (const [y0, y1] of [[0.18, 0.95], [1.08, 1.92]]) G.emis.wall([xw - 0.058, cz + dw / 2 - 0.12], [xw - 0.058, cz - dw / 2 + 0.12], h0 + y0, h0 + y1, false, [0.24, 0.09, 0.05]);
         G.metal.box(xw - 0.075, h0 + 1.02, cz - dw / 2 + 0.09, 0.03, 0.18, 0.03, C_BRASS);
         // marca no piso junto à porta (lida na vista de cima)
         const y = h0 + 0.02, cx = xw - 0.75;

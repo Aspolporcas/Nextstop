@@ -124,7 +124,7 @@ export function makeMaterials(T, U) {
   M.emis = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.shelf = new THREE.MeshBasicMaterial({ map: T.shelf, color: new THREE.Color(1.7, 1.7, 1.7) });
   M.onyx = new THREE.MeshBasicMaterial({ map: T.onyx, color: new THREE.Color(1.05, 1.05, 1.05) });
-  M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9) });
+  M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9), alphaTest: 0.35 });
   M.ground = new THREE.MeshBasicMaterial({ map: T.lightmap, color: new THREE.Color(0.5, 0.5, 0.5) });
   M.ground.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper });

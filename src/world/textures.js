@@ -182,7 +182,7 @@ export function makeNoise(size = 256, seed = 11) {
 // contorno laranja, como no modelo do cliente.
 export function makeSign() {
   const c = canvas(512, 512), ctx = c.getContext('2d');
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 512, 512);
+  ctx.clearRect(0, 0, 512, 512); // pictogramas com fundo transparente (recortados por alphaTest): só o contorno aparece na parede
   ctx.fillStyle = '#0a8f52'; ctx.fillRect(0, 0, 512, 192);
   ctx.fillStyle = '#0fd27a'; ctx.fillRect(8, 8, 496, 176);
   ctx.fillStyle = '#f2fff8'; ctx.font = `700 108px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
