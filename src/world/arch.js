@@ -374,7 +374,7 @@ export function buildArch(venue, M) {
       const i0 = [a[0] - fx * 0.64, a[1] - fz * 0.64], i1 = [b[0] - fx * 0.64, b[1] - fz * 0.64];
       G.shelf.wall(i0, i1, h0 + 0.12, h0 + 0.98, !left, [1, 1, 1], 0, Math.max(1, Math.round(len / 4.5)), 0.34, 1);
     }
-    if (stools) { const n = Math.floor((len - 0.6) / 1.05); for (let k = 0; k < n; k++) { const t = (k - (n - 1) / 2) * 1.05; barStools.push({ x: cx + tx * t + fx * 0.78, z: cz + tz * t + fz * 0.78, h: h0, lx: cx + tx * t + fx * 0.3, lz: cz + tz * t + fz * 0.3 }); } }
+    if (false && stools) { /* pedido do cliente: nenhum bar tem banqueta */ const n = Math.floor((len - 0.6) / 1.05); for (let k = 0; k < n; k++) { const t = (k - (n - 1) / 2) * 1.05; barStools.push({ x: cx + tx * t + fx * 0.78, z: cz + tz * t + fz * 0.78, h: h0, lx: cx + tx * t + fx * 0.3, lz: cz + tz * t + fz * 0.3 }); } }
   };
   const shelfWall = (a, b, y0, y1, left) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); G.shelf.wall(a, b, y0, y1, left, [1, 1, 1], 0, Math.max(1, Math.round(L / 4.5)), 0, 1); };
   for (const b of venue.bars) {
@@ -473,7 +473,7 @@ export function buildArch(venue, M) {
     const st = stairRects.find((q) => q.to === e.level) || { x0: e.x, x1: e.x + e.w / 2 };
     const h0 = LH[e.level], xa = e.x - e.w / 2, zw = e.z - e.d / 2 - 0.14; // zw = parede do fundo
     let xb = e.x + e.w / 2 + 0.1; while (inside(xb + 0.05, zw + 0.5) && xb < e.x + e.w) xb += 0.05; // encosta na parede lateral
-    const bx0 = xb - 4.2, zf = zw + 2.5, top = h0 + 4.5; // volume alto, de frente para o alto da escada
+    const bx0 = xb - 3.6, zf = st.z0 !== undefined ? st.z0 - 1.6 : zw + 2.5, top = h0 + 4.5; // volume alto, de frente para o alto da escada
     const zq = zw + 0.5, topW = h0 + 3.0; // volume mais baixo da parede dos vãos
     const C_BOX = rgb(0x26272c), C_WALL = rgb(0x1d1e22), FRAME = rgb(0x030304);
     // --- volume dos banheiros

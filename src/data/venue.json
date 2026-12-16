@@ -1999,11 +1999,11 @@
    "capacity": 4,
    "level": "mezanino",
    "shape": "circle",
-   "x": 3.58,
-   "z": -16.99,
-   "r": 0.83,
-   "stageDist": 34.2,
-   "face": 2.4409
+   "x": 5.75,
+   "z": -20.75,
+   "r": 0.5,
+   "stageDist": 38.3,
+   "face": 2.4024
   },
   {
    "id": "M45",
@@ -2013,11 +2013,11 @@
    "capacity": 4,
    "level": "mezanino",
    "shape": "circle",
-   "x": 5.81,
-   "z": -17.0,
-   "r": 0.82,
-   "stageDist": 35.9,
-   "face": 2.4807
+   "x": 6.6,
+   "z": -20.75,
+   "r": 0.5,
+   "stageDist": 38.9,
+   "face": 2.4171
   },
   {
    "id": "M46",
@@ -2027,11 +2027,11 @@
    "capacity": 4,
    "level": "mezanino",
    "shape": "circle",
-   "x": 8.04,
-   "z": -16.99,
-   "r": 0.82,
-   "stageDist": 37.7,
-   "face": 2.5172
+   "x": 7.45,
+   "z": -20.75,
+   "r": 0.5,
+   "stageDist": 39.6,
+   "face": 2.4313
   },
   {
    "id": "M47",
@@ -2041,11 +2041,11 @@
    "capacity": 4,
    "level": "mezanino",
    "shape": "circle",
-   "x": 10.29,
-   "z": -17.01,
-   "r": 0.83,
-   "stageDist": 39.6,
-   "face": 2.5501
+   "x": 8.3,
+   "z": -20.75,
+   "r": 0.5,
+   "stageDist": 40.2,
+   "face": 2.4451
   },
   {
    "id": "M48",
