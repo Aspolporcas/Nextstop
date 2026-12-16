@@ -31,14 +31,30 @@ const options = {
 };
 
 async function assemble(js) {
-  const [html, css, font] = await Promise.all([
+  const [html, css, font, logos] = await Promise.all([
     readFile(htmlPath, 'utf8'),
     readFile(cssPath, 'utf8').catch(() => ''),
     readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'),
+    readFile('src/brand/logo.json', 'utf8').then(JSON.parse).catch(() => ({})),
   ]);
+  // <!--LOGO:wordmark--> e <!--LOGO:monogram--> viram <svg> embutido (aparecem antes do JS rodar).
+  const logoSvg = (name) => {
+    const l = logos[name];
+    if (!l) return '';
+    return `<svg class="logo logo-${name}" viewBox="0 0 ${l.w} ${l.h}" aria-hidden="true" focusable="false">` +
+      `<path fill="currentColor" fill-rule="evenodd" d="${l.d}"/></svg>`;
+  };
+  const icon = logos.monogram
+    ? `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -80 ${logos.monogram.w + 56} 260">` +
+      `<rect x="-28" y="-80" width="${logos.monogram.w + 56}" height="260" rx="48" fill="#05060a"/>` +
+      `<path fill="#fff" fill-rule="evenodd" d="${logos.monogram.d}"/></svg>`)}">`
+    : '';
   const fontFace = `@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;` +
     `src:url(data:font/woff2;base64,${font.toString('base64')}) format("woff2");}`;
   const out = html
+    .replace('<!--ICON-->', () => icon)
+    .replace(/<!--LOGO:(\w+)-->/g, (_, name) => logoSvg(name))
     .replace('<!--STYLE-->', () => `<style>${fontFace}\n${css}</style>`)
     .replace('<!--SCRIPT-->', () => `<script>${js.replace(/<\/script/g, '<\\/script')}</script>`);
   await mkdir(path.dirname(outPath), { recursive: true });

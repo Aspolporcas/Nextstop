@@ -25,6 +25,9 @@ lounge ou suíte e confere a vista do palco daquele lugar antes de reservar.
 - **Dados do mapa:** `src/data/venue.json`, gerado a partir de `docs/mapa-original.png` por
   `python3 tools/digitize/build_venue.py` (precisa de `opencv-python-headless` e `numpy`).
   Posições, formatos, números e capacidades vêm do mapa impresso.
+- **Marca:** os logos oficiais ficam em `docs/brand/` (PNGs enviados pela Vila JK). O site usa a versão
+  vetorial `src/brand/logo.json`, gerada por `python3 tools/brand/trace_logo.py`; o build a embute no HTML
+  (cabeçalho, abertura, carregamento e ícone da aba) e o telão do palco em 3D desenha o mesmo traçado.
 
 ### Suposições (o mapa impresso não informa)
 
@@ -50,6 +53,8 @@ src/app/                     estado, painéis, pontos numerados, vista 360°
 src/world/                   mundo 3D em three.js (cenário, câmeras, luzes)
 src/world-flat.js            mapa 2D de reserva (Canvas 2D)
 src/data/venue.json          dados digitalizados do mapa
+src/brand/                   logos da Vila JK em vetor (logo.json) e desenho em canvas
+tools/brand/                 script que vetoriza os logos de docs/brand
 tools/digitize/              script que gera venue.json a partir da imagem
 tools/shot.mjs               capturas de tela automáticas (Playwright)
 ```

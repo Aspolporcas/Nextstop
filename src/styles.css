@@ -49,8 +49,9 @@ body[data-view="map"] #shade { opacity: .75; }
   pointer-events: none;
 }
 #top > * { pointer-events: auto; }
-.brand { grid-area: brand; display: grid; gap: 3px; font-size: 11px; letter-spacing: .16em; }
-.brand strong { font-weight: 700; }
+.logo { display: block; height: 1em; width: auto; overflow: visible; }
+.brand { grid-area: brand; display: grid; gap: 7px; font-size: 11px; letter-spacing: .16em; justify-items: start; }
+.brand strong { display: block; font-size: 15px; line-height: 1; }
 .brand span, .credit { color: var(--muted); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; }
 .credit { grid-area: credit; align-self: start; text-align: right; }
 .tabs {
@@ -104,8 +105,9 @@ body[data-view="map"] #shade { opacity: .75; }
   position: fixed; z-index: 9; left: var(--pad); right: var(--pad); bottom: calc(clamp(28px, 8vh, 72px) + var(--safe-b));
   max-width: 560px; text-shadow: 0 2px 22px rgba(0, 0, 0, .6);
 }
-#hero h1 { font-size: clamp(42px, 6.4vw, 68px); line-height: 1; font-weight: 600; letter-spacing: -.02em; }
-#hero p { margin-top: 12px; font-size: clamp(14px, 1.25vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, .84); max-width: 46ch; }
+#hero h1 { font-size: clamp(46px, 7vw, 76px); line-height: 1; filter: drop-shadow(0 2px 22px rgba(0, 0, 0, .55)); }
+#hero h1 .logo { max-width: 100%; }
+#hero p { margin-top: 18px; font-size: clamp(14px, 1.25vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, .84); max-width: 46ch; }
 .hero-row { margin-top: 18px; display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
 .stats { display: flex; gap: 24px; }
 .stats div { display: grid; }
@@ -268,7 +270,7 @@ body[data-flat] #p-thumb { display: none !important; }
   position: fixed; z-index: 60; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: var(--bg);
   transition: opacity .9s var(--ease), visibility 0s .9s;
 }
-#loader strong { font-size: 13px; letter-spacing: .34em; }
+#loader strong { display: block; font-size: 44px; line-height: 1; margin-bottom: 8px; }
 #loader span { font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 #loader i { width: 120px; height: 1px; background: rgba(255, 255, 255, .16); overflow: hidden; position: relative; margin-top: 6px; }
 #loader i::after { content: ""; position: absolute; inset: 0; background: #fff; transform: translateX(-100%); animation: load 1.3s var(--ease) infinite; }
