@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060a">
+<title>Vila JK · Mapa imersivo</title>
+<!--STYLE-->
+</head>
+<body data-view="loading">
+
+<div id="backdrop" aria-hidden="true"></div>
+<div id="stage"><canvas id="gl" aria-label="Maquete 3D da Vila JK"></canvas></div>
+<div id="shade" aria-hidden="true"></div>
+
+<div id="hotspots" aria-label="Lugares no mapa"></div>
+<div id="markers"></div>
+
+<header id="top">
+  <div class="brand">
+    <strong>VILA JK</strong>
+    <span>MAPA STANDARD 1</span>
+  </div>
+  <nav class="tabs" aria-label="Seções">
+    <button type="button" data-tab="lugares" aria-pressed="true">Lugares</button>
+    <button type="button" data-tab="palco" aria-pressed="false">Palco</button>
+    <button type="button" data-tab="bares" aria-pressed="false">Bares</button>
+  </nav>
+  <div class="credit" id="credit"></div>
+</header>
+
+<button type="button" id="recenter" class="round" aria-label="Recentralizar o mapa" title="Recentralizar o mapa">
+  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3l6.5 17L12 16.2 5.5 20z" fill="currentColor"/></svg>
+</button>
+
+<div id="levels" class="pills" role="group" aria-label="Filtrar por nível"></div>
+
+<section id="hero" aria-labelledby="hero-title">
+  <h1 id="hero-title">Vila JK</h1>
+  <p>Escolha seu lugar para a noite. Veja o salão de cima, toque em uma mesa ou lounge e confira a vista do palco antes de reservar.</p>
+  <div class="hero-row">
+    <button type="button" class="btn solid" id="cta">Escolher lugar</button>
+    <dl class="stats" id="stats"></dl>
+  </div>
+</section>
+
+<aside id="preview" aria-hidden="true">
+  <div class="thumb"><canvas width="320" height="200"></canvas></div>
+  <div class="preview-text">
+    <strong></strong>
+    <span></span>
+    <em>Clique para abrir · vista 360°</em>
+  </div>
+</aside>
+
+<section id="panel" aria-live="polite">
+  <button type="button" class="link" id="open-list">← Lista de lugares</button>
+  <div class="panel-body">
+    <div class="panel-info">
+      <div class="kicker" id="p-kicker"></div>
+      <div class="panel-main">
+        <div class="num" id="p-num"></div>
+        <div>
+          <h2 id="p-title"></h2>
+          <p id="p-desc"></p>
+        </div>
+        <button type="button" id="p-thumb" aria-label="Ver a vista deste lugar"><canvas width="320" height="200"></canvas></button>
+      </div>
+    </div>
+    <div class="panel-actions" id="p-actions">
+      <button type="button" class="btn solid" id="p-view">Ver daqui</button>
+      <a class="btn ghost" id="p-book" target="_blank" rel="noopener">Reservar</a>
+    </div>
+  </div>
+  <div class="legend" id="legend" role="group" aria-label="Filtrar por categoria"></div>
+</section>
+
+<section id="scene-caption">
+  <button type="button" class="link" data-goto="lugares">← Lugares</button>
+  <h2 id="sc-title"></h2>
+  <p id="sc-desc"></p>
+  <div class="cards" id="sc-cards"></div>
+  <button type="button" class="btn solid" id="sc-cta" data-goto="lugares">Escolher lugar</button>
+</section>
+
+<aside id="list" aria-hidden="true" aria-label="Lista de lugares">
+  <div class="list-head">
+    <strong>Lugares</strong>
+    <button type="button" class="round" id="close-list" aria-label="Fechar lista">✕</button>
+  </div>
+  <input type="search" id="list-search" placeholder="Buscar: lounge 12, mesa 55…" aria-label="Buscar lugar">
+  <div class="list-body" id="list-body"></div>
+</aside>
+
+<section id="viewer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="v-title">
+  <div class="viewer-card">
+    <div class="viewer-frame" id="viewer-frame">
+      <div class="compass" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="22" fill="rgba(8,10,16,.55)" stroke="rgba(255,255,255,.35)"/><g id="compass-wedge"><path d="M24 24 L13 6 A21 21 0 0 1 35 6 Z" fill="rgba(255,255,255,.75)"/></g><circle cx="24" cy="24" r="2.4" fill="#fff"/></svg>
+        <div><b id="v-deg">0°</b><span>de 360° · vista ao vivo</span></div>
+      </div>
+      <button type="button" class="round" id="v-close" aria-label="Fechar vista">✕</button>
+      <button type="button" class="round nav prev" id="v-prev" aria-label="Lugar anterior">‹</button>
+      <button type="button" class="round nav next" id="v-next" aria-label="Próximo lugar">›</button>
+      <div class="drag-hint" id="v-hint">‹ Arraste para olhar ›</div>
+    </div>
+    <div class="viewer-foot">
+      <div>
+        <div class="kicker" id="v-kicker"></div>
+        <h2 id="v-title"></h2>
+        <p id="v-desc"></p>
+      </div>
+      <a class="btn solid" id="v-book" target="_blank" rel="noopener">Reservar</a>
+    </div>
+  </div>
+</section>
+
+<div id="loader" role="status">
+  <strong>VILA JK</strong>
+  <span id="loader-text">Montando o salão…</span>
+  <i></i>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!--SCRIPT-->
+</body>
+</html>

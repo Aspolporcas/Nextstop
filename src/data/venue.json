@@ -1,0 +1,2911 @@
+{
+ "meta": {
+  "name": "Vila JK",
+  "map": "Mapa Standard 1",
+  "units": "m",
+  "scale": 0.05,
+  "axes": "x: direita do mapa, z: para baixo no mapa (palco fica em -x). Em three.js use (x, altura, z).",
+  "note": "rot/face são ângulos atan2(dz, dx) no plano x-z; em three.js rotation.y = -rot. Alturas dos níveis são suposição (o mapa é 2D)."
+ },
+ "categories": {
+  "suite": {
+   "label": "Suíte",
+   "capacity": 20,
+   "color": "#0E71B6"
+  },
+  "lounge15": {
+   "label": "Lounge",
+   "capacity": 15,
+   "color": "#EB5C1C"
+  },
+  "lounge10": {
+   "label": "Lounge",
+   "capacity": 10,
+   "color": "#63277F"
+  },
+  "mesa6": {
+   "label": "Mesa",
+   "capacity": 6,
+   "color": "#2DAA64"
+  },
+  "mesa4": {
+   "label": "Mesa",
+   "capacity": 4,
+   "color": "#E4007D"
+  }
+ },
+ "levels": [
+  {
+   "id": "pista",
+   "label": "Pista",
+   "h": 0.0
+  },
+  {
+   "id": "camarote",
+   "label": "Camarote",
+   "h": 1.2
+  },
+  {
+   "id": "mezanino",
+   "label": "Mezanino",
+   "h": 2.4
+  }
+ ],
+ "outline": [
+  [
+   -32.15,
+   -2.55
+  ],
+  [
+   -30.7,
+   -5.05
+  ],
+  [
+   -28.45,
+   -8.35
+  ],
+  [
+   -26.0,
+   -11.5
+  ],
+  [
+   -23.8,
+   -14.0
+  ],
+  [
+   -21.7,
+   -16.0
+  ],
+  [
+   -18.65,
+   -18.35
+  ],
+  [
+   -16.3,
+   -19.8
+  ],
+  [
+   -13.65,
+   -21.1
+  ],
+  [
+   -11.35,
+   -21.95
+  ],
+  [
+   12.6,
+   -21.95
+  ],
+  [
+   12.6,
+   -12.05
+  ],
+  [
+   24.05,
+   -12.05
+  ],
+  [
+   24.05,
+   -8.4
+  ],
+  [
+   32.1,
+   -8.4
+  ],
+  [
+   32.1,
+   19.95
+  ],
+  [
+   25.2,
+   19.95
+  ],
+  [
+   24.2,
+   18.65
+  ],
+  [
+   -4.6,
+   18.65
+  ],
+  [
+   -4.6,
+   21.95
+  ],
+  [
+   -32.1,
+   21.95
+  ]
+ ],
+ "platforms": [
+  {
+   "id": "camarote-arco",
+   "level": "camarote",
+   "poly": [
+    [
+     -28.15,
+     -2.45
+    ],
+    [
+     -26.75,
+     -4.2
+    ],
+    [
+     -25.15,
+     -5.9
+    ],
+    [
+     -24.0,
+     -7.0
+    ],
+    [
+     -23.05,
+     -7.7
+    ],
+    [
+     -22.75,
+     -8.05
+    ],
+    [
+     -20.15,
+     -9.9
+    ],
+    [
+     -18.45,
+     -10.85
+    ],
+    [
+     -18.2,
+     -11.0
+    ],
+    [
+     -17.55,
+     -11.4
+    ],
+    [
+     -15.45,
+     -12.35
+    ],
+    [
+     -13.75,
+     -12.9
+    ],
+    [
+     -13.5,
+     -13.05
+    ],
+    [
+     -10.9,
+     -13.8
+    ],
+    [
+     -9.35,
+     -14.05
+    ],
+    [
+     -9.15,
+     -14.35
+    ],
+    [
+     7.6,
+     -14.35
+    ],
+    [
+     7.6,
+     -8.4
+    ],
+    [
+     -9.15,
+     -8.4
+    ],
+    [
+     -9.35,
+     -8.55
+    ],
+    [
+     -10.8,
+     -8.55
+    ],
+    [
+     -10.9,
+     -8.45
+    ],
+    [
+     -10.95,
+     -6.15
+    ],
+    [
+     -12.6,
+     -5.6
+    ],
+    [
+     -13.5,
+     -5.3
+    ],
+    [
+     -13.75,
+     -5.2
+    ],
+    [
+     -16.9,
+     -4.05
+    ],
+    [
+     -18.15,
+     -3.7
+    ],
+    [
+     -18.4,
+     -3.6
+    ],
+    [
+     -22.05,
+     -2.25
+    ],
+    [
+     -22.75,
+     -2.1
+    ],
+    [
+     -23.05,
+     -1.95
+    ],
+    [
+     -26.6,
+     -0.7
+    ],
+    [
+     -28.15,
+     -0.75
+    ]
+   ]
+  },
+  {
+   "id": "camarote-lounge10",
+   "level": "camarote",
+   "poly": [
+    [
+     12.65,
+     -12.0
+    ],
+    [
+     24.05,
+     -12.0
+    ],
+    [
+     24.05,
+     -8.4
+    ],
+    [
+     12.65,
+     -8.4
+    ]
+   ]
+  },
+  {
+   "id": "mezanino",
+   "level": "mezanino",
+   "poly": [
+    [
+     -32.15,
+     -2.55
+    ],
+    [
+     -30.7,
+     -5.05
+    ],
+    [
+     -28.45,
+     -8.35
+    ],
+    [
+     -26.0,
+     -11.5
+    ],
+    [
+     -23.8,
+     -14.0
+    ],
+    [
+     -21.7,
+     -16.0
+    ],
+    [
+     -18.65,
+     -18.35
+    ],
+    [
+     -16.3,
+     -19.8
+    ],
+    [
+     -13.65,
+     -21.1
+    ],
+    [
+     -11.35,
+     -21.95
+    ],
+    [
+     12.6,
+     -21.95
+    ],
+    [
+     12.6,
+     -14.35
+    ],
+    [
+     -9.15,
+     -14.35
+    ],
+    [
+     -9.35,
+     -14.05
+    ],
+    [
+     -10.9,
+     -13.8
+    ],
+    [
+     -13.5,
+     -13.05
+    ],
+    [
+     -13.75,
+     -12.9
+    ],
+    [
+     -15.45,
+     -12.35
+    ],
+    [
+     -17.55,
+     -11.4
+    ],
+    [
+     -18.2,
+     -11.0
+    ],
+    [
+     -18.45,
+     -10.85
+    ],
+    [
+     -20.15,
+     -9.9
+    ],
+    [
+     -22.75,
+     -8.05
+    ],
+    [
+     -23.05,
+     -7.7
+    ],
+    [
+     -24.0,
+     -7.0
+    ],
+    [
+     -25.15,
+     -5.9
+    ],
+    [
+     -26.75,
+     -4.2
+    ],
+    [
+     -28.15,
+     -2.45
+    ],
+    [
+     -32.1,
+     -2.55
+    ]
+   ]
+  }
+ ],
+ "stage": {
+  "poly": [
+   [
+    -23.95,
+    -1.5
+   ],
+   [
+    -24.4,
+    -1.4
+   ],
+   [
+    -24.65,
+    -1.25
+   ],
+   [
+    -26.1,
+    -0.8
+   ],
+   [
+    -26.5,
+    -0.6
+   ],
+   [
+    -32.1,
+    -0.6
+   ],
+   [
+    -32.1,
+    11.6
+   ],
+   [
+    -22.95,
+    11.55
+   ],
+   [
+    -22.7,
+    10.0
+   ],
+   [
+    -22.55,
+    7.95
+   ],
+   [
+    -22.6,
+    4.4
+   ],
+   [
+    -22.7,
+    3.3
+   ],
+   [
+    -23.05,
+    1.25
+   ],
+   [
+    -23.35,
+    0.1
+   ]
+  ],
+  "focus": [
+   -22.55,
+   5.05
+  ],
+  "h": 1.5
+ },
+ "ring": {
+  "x": -19.43,
+  "z": 5.41,
+  "rIn": 13.28,
+  "rOut": 14.08
+ },
+ "bars": [
+  {
+   "id": "bar-topo",
+   "label": "Bar",
+   "level": "mezanino",
+   "x": -3.73,
+   "z": -20.73,
+   "w": 14.95,
+   "d": 2.35
+  },
+  {
+   "id": "bar-central",
+   "label": "Bar central",
+   "level": "pista",
+   "x": 14.7,
+   "z": 5.08,
+   "w": 7.3,
+   "d": 15.05,
+   "island": {
+    "x": 14.7,
+    "z": 5.08,
+    "w": 5.5,
+    "d": 13.25
+   }
+  },
+  {
+   "id": "bar-fundo",
+   "label": "Bar",
+   "level": "pista",
+   "note": "nicho para fora da parede sul",
+   "x": -25.15,
+   "z": 22.73,
+   "w": 7.9,
+   "d": 1.65
+  }
+ ],
+ "exits": [
+  {
+   "id": "saida-norte",
+   "label": "Saída · Fumódromo",
+   "level": "mezanino",
+   "dir": [
+    0,
+    -1
+   ],
+   "x": 8.12,
+   "z": -20.68,
+   "w": 8.65,
+   "d": 2.25
+  },
+  {
+   "id": "saida-oeste",
+   "label": "Saída · Fumódromo",
+   "level": "pista",
+   "dir": [
+    -1,
+    0
+   ],
+   "note": "fora da parede oeste",
+   "x": -33.3,
+   "z": 17.6,
+   "w": 2.3,
+   "d": 8.8
+  }
+ ],
+ "stairs": [
+  {
+   "id": "escada-a",
+   "from": "pista",
+   "to": "mezanino",
+   "up": [
+    0,
+    -1
+   ],
+   "x": 10.08,
+   "z": -11.4,
+   "w": 4.75,
+   "d": 5.9
+  },
+  {
+   "id": "escada-b",
+   "from": "pista",
+   "to": "camarote",
+   "up": [
+    -1,
+    0
+   ],
+   "x": -8.18,
+   "z": -7.2,
+   "w": 5.05,
+   "d": 2.2
+  }
+ ],
+ "blocks": [
+  {
+   "id": "apoio",
+   "label": "Apoio",
+   "level": "camarote",
+   "x": 22.58,
+   "z": -10.15,
+   "w": 2.65,
+   "d": 3.4
+  },
+  {
+   "id": "bastidor",
+   "label": "Bastidor",
+   "level": "pista",
+   "x": -30.2,
+   "z": -1.55,
+   "w": 3.8,
+   "d": 2.0
+  }
+ ],
+ "places": [
+  {
+   "id": "S1",
+   "kind": "suite",
+   "number": 1,
+   "name": "Suíte 1",
+   "capacity": 20,
+   "level": "mezanino",
+   "shape": "poly",
+   "x": -26.36,
+   "z": -7.54,
+   "poly": [
+    [
+     -21.05,
+     -9.7
+    ],
+    [
+     -24.3,
+     -12.85
+    ],
+    [
+     -24.5,
+     -12.9
+    ],
+    [
+     -26.85,
+     -10.15
+    ],
+    [
+     -28.9,
+     -7.4
+    ],
+    [
+     -31.25,
+     -3.8
+    ],
+    [
+     -31.8,
+     -2.7
+    ],
+    [
+     -28.3,
+     -2.7
+    ],
+    [
+     -27.0,
+     -4.3
+    ],
+    [
+     -25.15,
+     -6.25
+    ],
+    [
+     -23.25,
+     -7.95
+    ],
+    [
+     -21.05,
+     -9.55
+    ]
+   ],
+   "stageDist": 13.2,
+   "face": 1.2769
+  },
+  {
+   "id": "L2",
+   "kind": "lounge15",
+   "number": 2,
+   "name": "Lounge 2",
+   "capacity": 15,
+   "level": "camarote",
+   "shape": "poly",
+   "x": -25.2,
+   "z": -3.49,
+   "poly": [
+    [
+     -23.05,
+     -7.7
+    ],
+    [
+     -24.0,
+     -7.0
+    ],
+    [
+     -25.15,
+     -5.9
+    ],
+    [
+     -26.75,
+     -4.2
+    ],
+    [
+     -26.75,
+     -4.1
+    ],
+    [
+     -28.15,
+     -2.45
+    ],
+    [
+     -28.15,
+     -0.75
+    ],
+    [
+     -26.6,
+     -0.7
+    ],
+    [
+     -23.05,
+     -1.95
+    ]
+   ],
+   "stageDist": 8.9,
+   "face": 1.2699
+  },
+  {
+   "id": "L3",
+   "kind": "lounge10",
+   "number": 3,
+   "name": "Lounge 3",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "poly",
+   "x": -20.5,
+   "z": -6.22,
+   "poly": [
+    [
+     -18.45,
+     -10.85
+    ],
+    [
+     -20.15,
+     -9.9
+    ],
+    [
+     -22.75,
+     -8.05
+    ],
+    [
+     -22.75,
+     -2.1
+    ],
+    [
+     -22.05,
+     -2.25
+    ],
+    [
+     -18.4,
+     -3.6
+    ]
+   ],
+   "stageDist": 11.5,
+   "face": 1.7507
+  },
+  {
+   "id": "L4",
+   "kind": "lounge10",
+   "number": 4,
+   "name": "Lounge 4",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "poly",
+   "x": -15.96,
+   "z": -8.24,
+   "poly": [
+    [
+     -13.75,
+     -12.9
+    ],
+    [
+     -13.95,
+     -12.9
+    ],
+    [
+     -15.45,
+     -12.35
+    ],
+    [
+     -17.55,
+     -11.4
+    ],
+    [
+     -18.2,
+     -11.0
+    ],
+    [
+     -18.15,
+     -3.7
+    ],
+    [
+     -16.9,
+     -4.05
+    ],
+    [
+     -13.75,
+     -5.2
+    ]
+   ],
+   "stageDist": 14.8,
+   "face": 2.0311
+  },
+  {
+   "id": "L5",
+   "kind": "lounge10",
+   "number": 5,
+   "name": "Lounge 5",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "poly",
+   "x": -11.59,
+   "z": -10.06,
+   "poly": [
+    [
+     -9.35,
+     -14.05
+    ],
+    [
+     -10.9,
+     -13.8
+    ],
+    [
+     -13.5,
+     -13.05
+    ],
+    [
+     -13.5,
+     -5.3
+    ],
+    [
+     -13.2,
+     -5.35
+    ],
+    [
+     -13.15,
+     -5.45
+    ],
+    [
+     -12.8,
+     -5.45
+    ],
+    [
+     -12.6,
+     -5.6
+    ],
+    [
+     -10.95,
+     -6.15
+    ],
+    [
+     -10.9,
+     -8.45
+    ],
+    [
+     -10.8,
+     -8.55
+    ],
+    [
+     -9.35,
+     -8.55
+    ]
+   ],
+   "stageDist": 18.7,
+   "face": 2.1983
+  },
+  {
+   "id": "L6",
+   "kind": "lounge10",
+   "number": 6,
+   "name": "Lounge 6",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "rect",
+   "x": -7.05,
+   "z": -11.4,
+   "w": 5.8,
+   "d": 4.1,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -5.0,
+     -8.5
+    ],
+    [
+     -9.1,
+     -8.5
+    ],
+    [
+     -9.1,
+     -14.3
+    ],
+    [
+     -5.0,
+     -14.3
+    ]
+   ],
+   "stageDist": 22.6,
+   "face": 2.3265
+  },
+  {
+   "id": "L7",
+   "kind": "lounge10",
+   "number": 7,
+   "name": "Lounge 7",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "rect",
+   "x": -2.75,
+   "z": -11.4,
+   "w": 5.8,
+   "d": 4.0,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -0.75,
+     -8.5
+    ],
+    [
+     -4.75,
+     -8.5
+    ],
+    [
+     -4.75,
+     -14.3
+    ],
+    [
+     -0.75,
+     -14.3
+    ]
+   ],
+   "stageDist": 25.7,
+   "face": 2.4483
+  },
+  {
+   "id": "L8",
+   "kind": "lounge10",
+   "number": 8,
+   "name": "Lounge 8",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "rect",
+   "x": 1.45,
+   "z": -11.4,
+   "w": 5.8,
+   "d": 3.9,
+   "rot": 1.5708,
+   "poly": [
+    [
+     3.4,
+     -8.5
+    ],
+    [
+     -0.5,
+     -8.5
+    ],
+    [
+     -0.5,
+     -14.3
+    ],
+    [
+     3.4,
+     -14.3
+    ]
+   ],
+   "stageDist": 29.1,
+   "face": 2.5407
+  },
+  {
+   "id": "L9",
+   "kind": "lounge10",
+   "number": 9,
+   "name": "Lounge 9",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "rect",
+   "x": 5.55,
+   "z": -11.4,
+   "w": 5.8,
+   "d": 3.8,
+   "rot": 1.5708,
+   "poly": [
+    [
+     7.45,
+     -8.5
+    ],
+    [
+     3.65,
+     -8.5
+    ],
+    [
+     3.65,
+     -14.3
+    ],
+    [
+     7.45,
+     -14.3
+    ]
+   ],
+   "stageDist": 32.6,
+   "face": 2.612
+  },
+  {
+   "id": "L10",
+   "kind": "lounge10",
+   "number": 10,
+   "name": "Lounge 10",
+   "capacity": 10,
+   "level": "camarote",
+   "shape": "rect",
+   "x": 16.82,
+   "z": -10.2,
+   "w": 8.35,
+   "d": 3.4,
+   "rot": 0.0,
+   "poly": [
+    [
+     21.0,
+     -8.5
+    ],
+    [
+     12.65,
+     -8.5
+    ],
+    [
+     12.65,
+     -11.9
+    ],
+    [
+     21.0,
+     -11.9
+    ]
+   ],
+   "stageDist": 42.2,
+   "face": 2.772
+  },
+  {
+   "id": "L11",
+   "kind": "lounge10",
+   "number": 11,
+   "name": "Lounge 11",
+   "capacity": 10,
+   "level": "mezanino",
+   "shape": "rect",
+   "x": -17.89,
+   "z": -15.79,
+   "w": 4.66,
+   "d": 2.66,
+   "rot": -0.6435,
+   "poly": [
+    [
+     -18.96,
+     -13.33
+    ],
+    [
+     -20.56,
+     -15.46
+    ],
+    [
+     -16.83,
+     -18.25
+    ],
+    [
+     -15.23,
+     -16.13
+    ]
+   ],
+   "stageDist": 21.4,
+   "face": 1.7908
+  },
+  {
+   "id": "L12",
+   "kind": "lounge10",
+   "number": 12,
+   "name": "Lounge 12",
+   "capacity": 10,
+   "level": "mezanino",
+   "shape": "rect",
+   "x": -6.1,
+   "z": -17.05,
+   "w": 4.6,
+   "d": 2.6,
+   "rot": 0.0,
+   "poly": [
+    [
+     -3.8,
+     -15.75
+    ],
+    [
+     -8.4,
+     -15.75
+    ],
+    [
+     -8.4,
+     -18.35
+    ],
+    [
+     -3.8,
+     -18.35
+    ]
+   ],
+   "stageDist": 27.6,
+   "face": 2.2107
+  },
+  {
+   "id": "L13",
+   "kind": "lounge10",
+   "number": 13,
+   "name": "Lounge 13",
+   "capacity": 10,
+   "level": "mezanino",
+   "shape": "rect",
+   "x": -0.65,
+   "z": -17.03,
+   "w": 4.6,
+   "d": 2.55,
+   "rot": 0.0,
+   "poly": [
+    [
+     1.65,
+     -15.75
+    ],
+    [
+     -2.95,
+     -15.75
+    ],
+    [
+     -2.95,
+     -18.3
+    ],
+    [
+     1.65,
+     -18.3
+    ]
+   ],
+   "stageDist": 31.1,
+   "face": 2.3521
+  },
+  {
+   "id": "L14",
+   "kind": "lounge10",
+   "number": 14,
+   "name": "Lounge 14",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -21.08,
+   "z": 0.12,
+   "w": 3.65,
+   "d": 2.05,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -20.05,
+     1.95
+    ],
+    [
+     -22.1,
+     1.95
+    ],
+    [
+     -22.1,
+     -1.7
+    ],
+    [
+     -20.05,
+     -1.7
+    ]
+   ],
+   "stageDist": 5.1,
+   "face": 1.8606
+  },
+  {
+   "id": "L15",
+   "kind": "lounge10",
+   "number": 15,
+   "name": "Lounge 15",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -21.08,
+   "z": 4.83,
+   "w": 3.65,
+   "d": 2.05,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -20.05,
+     6.65
+    ],
+    [
+     -22.1,
+     6.65
+    ],
+    [
+     -22.1,
+     3.0
+    ],
+    [
+     -20.05,
+     3.0
+    ]
+   ],
+   "stageDist": 1.5,
+   "face": 2.993
+  },
+  {
+   "id": "L16",
+   "kind": "lounge10",
+   "number": 16,
+   "name": "Lounge 16",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -21.08,
+   "z": 9.52,
+   "w": 3.65,
+   "d": 2.05,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -20.05,
+     11.35
+    ],
+    [
+     -22.1,
+     11.35
+    ],
+    [
+     -22.1,
+     7.7
+    ],
+    [
+     -20.05,
+     7.7
+    ]
+   ],
+   "stageDist": 4.7,
+   "face": -1.8885
+  },
+  {
+   "id": "L17",
+   "kind": "lounge15",
+   "number": 17,
+   "name": "Lounge 17",
+   "capacity": 15,
+   "level": "pista",
+   "shape": "rect",
+   "x": -21.88,
+   "z": 13.1,
+   "w": 3.65,
+   "d": 2.0,
+   "rot": 0.0,
+   "poly": [
+    [
+     -20.05,
+     14.1
+    ],
+    [
+     -23.7,
+     14.1
+    ],
+    [
+     -23.7,
+     12.1
+    ],
+    [
+     -20.05,
+     12.1
+    ]
+   ],
+   "stageDist": 8.1,
+   "face": -1.6538
+  },
+  {
+   "id": "L18",
+   "kind": "lounge10",
+   "number": 18,
+   "name": "Lounge 18",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -11.93,
+   "z": 10.78,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -10.85,
+     12.7
+    ],
+    [
+     -13.0,
+     12.7
+    ],
+    [
+     -13.0,
+     8.85
+    ],
+    [
+     -10.85,
+     8.85
+    ]
+   ],
+   "stageDist": 12.1,
+   "face": -2.6468
+  },
+  {
+   "id": "L19",
+   "kind": "lounge10",
+   "number": 19,
+   "name": "Lounge 19",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -11.93,
+   "z": 5.95,
+   "w": 3.9,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -10.85,
+     7.9
+    ],
+    [
+     -13.0,
+     7.9
+    ],
+    [
+     -13.0,
+     4.0
+    ],
+    [
+     -10.85,
+     4.0
+    ]
+   ],
+   "stageDist": 10.7,
+   "face": -3.057
+  },
+  {
+   "id": "L20",
+   "kind": "lounge10",
+   "number": 20,
+   "name": "Lounge 20",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -11.93,
+   "z": 1.12,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -10.85,
+     3.05
+    ],
+    [
+     -13.0,
+     3.05
+    ],
+    [
+     -13.0,
+     -0.8
+    ],
+    [
+     -10.85,
+     -0.8
+    ]
+   ],
+   "stageDist": 11.3,
+   "face": 2.7872
+  },
+  {
+   "id": "L21",
+   "kind": "lounge10",
+   "number": 21,
+   "name": "Lounge 21",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -4.62,
+   "z": 6.8,
+   "w": 3.85,
+   "d": 2.2,
+   "rot": 0.0,
+   "poly": [
+    [
+     -2.7,
+     7.9
+    ],
+    [
+     -6.55,
+     7.9
+    ],
+    [
+     -6.55,
+     5.7
+    ],
+    [
+     -2.7,
+     5.7
+    ]
+   ],
+   "stageDist": 18.0,
+   "face": -3.0443
+  },
+  {
+   "id": "L22",
+   "kind": "lounge10",
+   "number": 22,
+   "name": "Lounge 22",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -4.62,
+   "z": 3.33,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 0.0,
+   "poly": [
+    [
+     -2.7,
+     4.4
+    ],
+    [
+     -6.55,
+     4.4
+    ],
+    [
+     -6.55,
+     2.25
+    ],
+    [
+     -2.7,
+     2.25
+    ]
+   ],
+   "stageDist": 18.0,
+   "face": 3.046
+  },
+  {
+   "id": "L23",
+   "kind": "lounge10",
+   "number": 23,
+   "name": "Lounge 23",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 1.2,
+   "z": -7.28,
+   "w": 3.6,
+   "d": 2.05,
+   "rot": 0.0,
+   "poly": [
+    [
+     3.0,
+     -6.25
+    ],
+    [
+     -0.6,
+     -6.25
+    ],
+    [
+     -0.6,
+     -8.3
+    ],
+    [
+     3.0,
+     -8.3
+    ]
+   ],
+   "stageDist": 26.8,
+   "face": 2.6627
+  },
+  {
+   "id": "L24",
+   "kind": "lounge10",
+   "number": 24,
+   "name": "Lounge 24",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 2.1,
+   "z": 1.82,
+   "w": 3.9,
+   "d": 2.15,
+   "rot": 0.0,
+   "poly": [
+    [
+     4.05,
+     2.9
+    ],
+    [
+     0.15,
+     2.9
+    ],
+    [
+     0.15,
+     0.75
+    ],
+    [
+     4.05,
+     0.75
+    ]
+   ],
+   "stageDist": 24.9,
+   "face": 3.0113
+  },
+  {
+   "id": "L25",
+   "kind": "lounge10",
+   "number": 25,
+   "name": "Lounge 25",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 2.1,
+   "z": 4.88,
+   "w": 3.9,
+   "d": 2.15,
+   "rot": 0.0,
+   "poly": [
+    [
+     4.05,
+     5.95
+    ],
+    [
+     0.15,
+     5.95
+    ],
+    [
+     0.15,
+     3.8
+    ],
+    [
+     4.05,
+     3.8
+    ]
+   ],
+   "stageDist": 24.7,
+   "face": 3.1347
+  },
+  {
+   "id": "L26",
+   "kind": "lounge10",
+   "number": 26,
+   "name": "Lounge 26",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 2.1,
+   "z": 7.93,
+   "w": 3.9,
+   "d": 2.15,
+   "rot": 0.0,
+   "poly": [
+    [
+     4.05,
+     9.0
+    ],
+    [
+     0.15,
+     9.0
+    ],
+    [
+     0.15,
+     6.85
+    ],
+    [
+     4.05,
+     6.85
+    ]
+   ],
+   "stageDist": 24.8,
+   "face": -3.0253
+  },
+  {
+   "id": "L27",
+   "kind": "lounge10",
+   "number": 27,
+   "name": "Lounge 27",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": -1.55,
+   "z": 17.05,
+   "w": 3.9,
+   "d": 2.2,
+   "rot": 0.0,
+   "poly": [
+    [
+     0.4,
+     18.15
+    ],
+    [
+     -3.5,
+     18.15
+    ],
+    [
+     -3.5,
+     15.95
+    ],
+    [
+     0.4,
+     15.95
+    ]
+   ],
+   "stageDist": 24.2,
+   "face": -2.6224
+  },
+  {
+   "id": "L28",
+   "kind": "lounge10",
+   "number": 28,
+   "name": "Lounge 28",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 3.48,
+   "z": 17.05,
+   "w": 3.85,
+   "d": 2.2,
+   "rot": 0.0,
+   "poly": [
+    [
+     5.4,
+     18.15
+    ],
+    [
+     1.55,
+     18.15
+    ],
+    [
+     1.55,
+     15.95
+    ],
+    [
+     5.4,
+     15.95
+    ]
+   ],
+   "stageDist": 28.7,
+   "face": -2.7096
+  },
+  {
+   "id": "L29",
+   "kind": "lounge10",
+   "number": 29,
+   "name": "Lounge 29",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 6.38,
+   "z": 9.53,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     7.45,
+     11.45
+    ],
+    [
+     5.3,
+     11.45
+    ],
+    [
+     5.3,
+     7.6
+    ],
+    [
+     7.45,
+     7.6
+    ]
+   ],
+   "stageDist": 29.3,
+   "face": -2.988
+  },
+  {
+   "id": "L30",
+   "kind": "lounge10",
+   "number": 30,
+   "name": "Lounge 30",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 6.38,
+   "z": 4.73,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     7.45,
+     6.65
+    ],
+    [
+     5.3,
+     6.65
+    ],
+    [
+     5.3,
+     2.8
+    ],
+    [
+     7.45,
+     2.8
+    ]
+   ],
+   "stageDist": 28.9,
+   "face": 3.1305
+  },
+  {
+   "id": "L31",
+   "kind": "lounge10",
+   "number": 31,
+   "name": "Lounge 31",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 6.38,
+   "z": -0.12,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     7.45,
+     1.8
+    ],
+    [
+     5.3,
+     1.8
+    ],
+    [
+     5.3,
+     -2.05
+    ],
+    [
+     7.45,
+     -2.05
+    ]
+   ],
+   "stageDist": 29.4,
+   "face": 2.9648
+  },
+  {
+   "id": "L32",
+   "kind": "lounge10",
+   "number": 32,
+   "name": "Lounge 32",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 27.43,
+   "z": 14.7,
+   "w": 3.9,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     28.5,
+     16.65
+    ],
+    [
+     26.35,
+     16.65
+    ],
+    [
+     26.35,
+     12.75
+    ],
+    [
+     28.5,
+     12.75
+    ]
+   ],
+   "stageDist": 50.9,
+   "face": -2.9509
+  },
+  {
+   "id": "L33",
+   "kind": "lounge10",
+   "number": 33,
+   "name": "Lounge 33",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 27.43,
+   "z": 9.88,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     28.5,
+     11.8
+    ],
+    [
+     26.35,
+     11.8
+    ],
+    [
+     26.35,
+     7.95
+    ],
+    [
+     28.5,
+     7.95
+    ]
+   ],
+   "stageDist": 50.2,
+   "face": -3.0453
+  },
+  {
+   "id": "L34",
+   "kind": "lounge10",
+   "number": 34,
+   "name": "Lounge 34",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 27.43,
+   "z": 5.08,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     28.5,
+     7.0
+    ],
+    [
+     26.35,
+     7.0
+    ],
+    [
+     26.35,
+     3.15
+    ],
+    [
+     28.5,
+     3.15
+    ]
+   ],
+   "stageDist": 50.0,
+   "face": -3.141
+  },
+  {
+   "id": "L35",
+   "kind": "lounge10",
+   "number": 35,
+   "name": "Lounge 35",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 27.43,
+   "z": 0.23,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     28.5,
+     2.15
+    ],
+    [
+     26.35,
+     2.15
+    ],
+    [
+     26.35,
+     -1.7
+    ],
+    [
+     28.5,
+     -1.7
+    ]
+   ],
+   "stageDist": 50.2,
+   "face": 3.0455
+  },
+  {
+   "id": "L36",
+   "kind": "lounge10",
+   "number": 36,
+   "name": "Lounge 36",
+   "capacity": 10,
+   "level": "pista",
+   "shape": "rect",
+   "x": 27.43,
+   "z": -4.58,
+   "w": 3.85,
+   "d": 2.15,
+   "rot": 1.5708,
+   "poly": [
+    [
+     28.5,
+     -2.65
+    ],
+    [
+     26.35,
+     -2.65
+    ],
+    [
+     26.35,
+     -6.5
+    ],
+    [
+     28.5,
+     -6.5
+    ]
+   ],
+   "stageDist": 50.9,
+   "face": 2.9512
+  },
+  {
+   "id": "M41",
+   "kind": "mesa6",
+   "number": 41,
+   "name": "Mesa 41",
+   "capacity": 6,
+   "level": "mezanino",
+   "shape": "rect",
+   "x": -21.28,
+   "z": -13.29,
+   "w": 2.05,
+   "d": 1.33,
+   "rot": -0.6327,
+   "poly": [
+    [
+     -21.71,
+     -12.14
+    ],
+    [
+     -22.5,
+     -13.22
+    ],
+    [
+     -20.85,
+     -14.43
+    ],
+    [
+     -20.06,
+     -13.35
+    ]
+   ],
+   "stageDist": 18.4,
+   "face": 1.6399
+  },
+  {
+   "id": "M42",
+   "kind": "mesa4",
+   "number": 42,
+   "name": "Mesa 42",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": -12.77,
+   "z": -19.63,
+   "r": 0.82,
+   "stageDist": 26.5,
+   "face": 1.9481
+  },
+  {
+   "id": "M43",
+   "kind": "mesa4",
+   "number": 43,
+   "name": "Mesa 43",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": -10.26,
+   "z": -16.99,
+   "r": 0.82,
+   "stageDist": 25.2,
+   "face": 2.0795
+  },
+  {
+   "id": "M44",
+   "kind": "mesa4",
+   "number": 44,
+   "name": "Mesa 44",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": 3.58,
+   "z": -16.99,
+   "r": 0.83,
+   "stageDist": 34.2,
+   "face": 2.4409
+  },
+  {
+   "id": "M45",
+   "kind": "mesa4",
+   "number": 45,
+   "name": "Mesa 45",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": 5.81,
+   "z": -17.0,
+   "r": 0.82,
+   "stageDist": 35.9,
+   "face": 2.4807
+  },
+  {
+   "id": "M46",
+   "kind": "mesa4",
+   "number": 46,
+   "name": "Mesa 46",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": 8.04,
+   "z": -16.99,
+   "r": 0.82,
+   "stageDist": 37.7,
+   "face": 2.5172
+  },
+  {
+   "id": "M47",
+   "kind": "mesa4",
+   "number": 47,
+   "name": "Mesa 47",
+   "capacity": 4,
+   "level": "mezanino",
+   "shape": "circle",
+   "x": 10.29,
+   "z": -17.01,
+   "r": 0.83,
+   "stageDist": 39.6,
+   "face": 2.5501
+  },
+  {
+   "id": "M48",
+   "kind": "mesa6",
+   "number": 48,
+   "name": "Mesa 48",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -29.38,
+   "z": 19.25,
+   "w": 2.0,
+   "d": 1.25,
+   "rot": 1.5708,
+   "poly": [
+    [
+     -28.75,
+     20.25
+    ],
+    [
+     -30.0,
+     20.25
+    ],
+    [
+     -30.0,
+     18.25
+    ],
+    [
+     -28.75,
+     18.25
+    ]
+   ],
+   "stageDist": 15.8,
+   "face": -1.1225
+  },
+  {
+   "id": "M49",
+   "kind": "mesa4",
+   "number": 49,
+   "name": "Mesa 49",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -29.77,
+   "z": 15.63,
+   "r": 0.82,
+   "stageDist": 12.8,
+   "face": -0.972
+  },
+  {
+   "id": "M50",
+   "kind": "mesa4",
+   "number": 50,
+   "name": "Mesa 50",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -26.3,
+   "z": 14.48,
+   "r": 0.82,
+   "stageDist": 10.1,
+   "face": -1.1923
+  },
+  {
+   "id": "M51",
+   "kind": "mesa6",
+   "number": 51,
+   "name": "Mesa 51",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -22.35,
+   "z": 17.55,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     -21.35,
+     18.2
+    ],
+    [
+     -23.35,
+     18.2
+    ],
+    [
+     -23.35,
+     16.9
+    ],
+    [
+     -21.35,
+     16.9
+    ]
+   ],
+   "stageDist": 12.5,
+   "face": -1.5868
+  },
+  {
+   "id": "M52",
+   "kind": "mesa4",
+   "number": 52,
+   "name": "Mesa 52",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -17.14,
+   "z": 10.88,
+   "r": 0.83,
+   "stageDist": 8.0,
+   "face": -2.3188
+  },
+  {
+   "id": "M53",
+   "kind": "mesa4",
+   "number": 53,
+   "name": "Mesa 53",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.55,
+   "z": 9.1,
+   "r": 0.83,
+   "stageDist": 5.7,
+   "face": -2.35
+  },
+  {
+   "id": "M54",
+   "kind": "mesa4",
+   "number": 54,
+   "name": "Mesa 54",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.54,
+   "z": 6.89,
+   "r": 0.83,
+   "stageDist": 4.4,
+   "face": -2.7114
+  },
+  {
+   "id": "M55",
+   "kind": "mesa4",
+   "number": 55,
+   "name": "Mesa 55",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.54,
+   "z": 4.69,
+   "r": 0.82,
+   "stageDist": 4.0,
+   "face": 3.0521
+  },
+  {
+   "id": "M56",
+   "kind": "mesa4",
+   "number": 56,
+   "name": "Mesa 56",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.54,
+   "z": 2.5,
+   "r": 0.83,
+   "stageDist": 4.8,
+   "face": 2.5752
+  },
+  {
+   "id": "M57",
+   "kind": "mesa4",
+   "number": 57,
+   "name": "Mesa 57",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.54,
+   "z": 0.32,
+   "r": 0.83,
+   "stageDist": 6.2,
+   "face": 2.274
+  },
+  {
+   "id": "M58",
+   "kind": "mesa4",
+   "number": 58,
+   "name": "Mesa 58",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -18.54,
+   "z": -1.97,
+   "r": 0.83,
+   "stageDist": 8.1,
+   "face": 2.0898
+  },
+  {
+   "id": "M59",
+   "kind": "mesa4",
+   "number": 59,
+   "name": "Mesa 59",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -16.45,
+   "z": -2.75,
+   "r": 0.83,
+   "stageDist": 9.9,
+   "face": 2.2345
+  },
+  {
+   "id": "M60",
+   "kind": "mesa4",
+   "number": 60,
+   "name": "Mesa 60",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -14.35,
+   "z": -3.49,
+   "r": 0.82,
+   "stageDist": 11.8,
+   "face": 2.3359
+  },
+  {
+   "id": "M61",
+   "kind": "mesa6",
+   "number": 61,
+   "name": "Mesa 61",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -14.1,
+   "z": 20.2,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     -13.1,
+     20.85
+    ],
+    [
+     -15.1,
+     20.85
+    ],
+    [
+     -15.1,
+     19.55
+    ],
+    [
+     -13.1,
+     19.55
+    ]
+   ],
+   "stageDist": 17.3,
+   "face": -2.0796
+  },
+  {
+   "id": "M62",
+   "kind": "mesa6",
+   "number": 62,
+   "name": "Mesa 62",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -11.73,
+   "z": 17.5,
+   "w": 2.05,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     -10.7,
+     18.15
+    ],
+    [
+     -12.75,
+     18.15
+    ],
+    [
+     -12.75,
+     16.85
+    ],
+    [
+     -10.7,
+     16.85
+    ]
+   ],
+   "stageDist": 16.5,
+   "face": -2.2863
+  },
+  {
+   "id": "M63",
+   "kind": "mesa4",
+   "number": 63,
+   "name": "Mesa 63",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -10.44,
+   "z": 15.45,
+   "r": 0.83,
+   "stageDist": 16.0,
+   "face": -2.432
+  },
+  {
+   "id": "M64",
+   "kind": "mesa4",
+   "number": 64,
+   "name": "Mesa 64",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -8.16,
+   "z": 15.45,
+   "r": 0.82,
+   "stageDist": 17.8,
+   "face": -2.5158
+  },
+  {
+   "id": "M65",
+   "kind": "mesa6",
+   "number": 65,
+   "name": "Mesa 65",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -7.75,
+   "z": 20.2,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     -6.75,
+     20.85
+    ],
+    [
+     -8.75,
+     20.85
+    ],
+    [
+     -8.75,
+     19.55
+    ],
+    [
+     -6.75,
+     19.55
+    ]
+   ],
+   "stageDist": 21.2,
+   "face": -2.3445
+  },
+  {
+   "id": "M66",
+   "kind": "mesa6",
+   "number": 66,
+   "name": "Mesa 66",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -6.83,
+   "z": 17.48,
+   "w": 2.05,
+   "d": 1.35,
+   "rot": 0.0,
+   "poly": [
+    [
+     -7.85,
+     16.8
+    ],
+    [
+     -5.8,
+     16.8
+    ],
+    [
+     -5.8,
+     18.15
+    ],
+    [
+     -7.85,
+     18.15
+    ]
+   ],
+   "stageDist": 20.0,
+   "face": -2.4725
+  },
+  {
+   "id": "M67",
+   "kind": "mesa4",
+   "number": 67,
+   "name": "Mesa 67",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -11.93,
+   "z": -2.28,
+   "r": 0.83,
+   "stageDist": 12.9,
+   "face": 2.5375
+  },
+  {
+   "id": "M68",
+   "kind": "mesa6",
+   "number": 68,
+   "name": "Mesa 68",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -9.9,
+   "z": -4.58,
+   "w": 2.2,
+   "d": 1.45,
+   "rot": 0.0,
+   "poly": [
+    [
+     -8.8,
+     -3.85
+    ],
+    [
+     -11.0,
+     -3.85
+    ],
+    [
+     -11.0,
+     -5.3
+    ],
+    [
+     -8.8,
+     -5.3
+    ]
+   ],
+   "stageDist": 15.9,
+   "face": 2.4909
+  },
+  {
+   "id": "M69",
+   "kind": "mesa6",
+   "number": 69,
+   "name": "Mesa 69",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": -5.65,
+   "z": 9.53,
+   "w": 2.2,
+   "d": 1.45,
+   "rot": 0.0,
+   "poly": [
+    [
+     -4.55,
+     10.25
+    ],
+    [
+     -6.75,
+     10.25
+    ],
+    [
+     -6.75,
+     8.8
+    ],
+    [
+     -4.55,
+     8.8
+    ]
+   ],
+   "stageDist": 17.5,
+   "face": -2.8825
+  },
+  {
+   "id": "M70",
+   "kind": "mesa4",
+   "number": 70,
+   "name": "Mesa 70",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -2.92,
+   "z": 9.52,
+   "r": 0.82,
+   "stageDist": 20.1,
+   "face": -2.9177
+  },
+  {
+   "id": "M71",
+   "kind": "mesa4",
+   "number": 71,
+   "name": "Mesa 71",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -5.75,
+   "z": 0.64,
+   "r": 0.82,
+   "stageDist": 17.4,
+   "face": 2.8849
+  },
+  {
+   "id": "M72",
+   "kind": "mesa4",
+   "number": 72,
+   "name": "Mesa 72",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -3.47,
+   "z": 0.63,
+   "r": 0.83,
+   "stageDist": 19.6,
+   "face": 2.914
+  },
+  {
+   "id": "M73",
+   "kind": "mesa4",
+   "number": 73,
+   "name": "Mesa 73",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -1.78,
+   "z": 14.27,
+   "r": 0.82,
+   "stageDist": 22.7,
+   "face": -2.7238
+  },
+  {
+   "id": "M74",
+   "kind": "mesa6",
+   "number": 74,
+   "name": "Mesa 74",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": 0.7,
+   "z": 14.3,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     1.7,
+     14.95
+    ],
+    [
+     -0.3,
+     14.95
+    ],
+    [
+     -0.3,
+     13.65
+    ],
+    [
+     1.7,
+     13.65
+    ]
+   ],
+   "stageDist": 25.0,
+   "face": -2.7629
+  },
+  {
+   "id": "M75",
+   "kind": "mesa6",
+   "number": 75,
+   "name": "Mesa 75",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": 3.6,
+   "z": 12.45,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 0.0,
+   "poly": [
+    [
+     4.6,
+     13.1
+    ],
+    [
+     2.6,
+     13.1
+    ],
+    [
+     2.6,
+     11.8
+    ],
+    [
+     4.6,
+     11.8
+    ]
+   ],
+   "stageDist": 27.2,
+   "face": -2.8658
+  },
+  {
+   "id": "M76",
+   "kind": "mesa4",
+   "number": 76,
+   "name": "Mesa 76",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": -0.99,
+   "z": -1.42,
+   "r": 0.83,
+   "stageDist": 22.5,
+   "face": 2.8501
+  },
+  {
+   "id": "M77",
+   "kind": "mesa4",
+   "number": 77,
+   "name": "Mesa 77",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 1.28,
+   "z": -1.41,
+   "r": 0.83,
+   "stageDist": 24.7,
+   "face": 2.8769
+  },
+  {
+   "id": "M78",
+   "kind": "mesa4",
+   "number": 78,
+   "name": "Mesa 78",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 3.55,
+   "z": -1.43,
+   "r": 0.83,
+   "stageDist": 26.9,
+   "face": 2.8982
+  },
+  {
+   "id": "M79",
+   "kind": "mesa4",
+   "number": 79,
+   "name": "Mesa 79",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 6.37,
+   "z": -3.66,
+   "r": 0.82,
+   "stageDist": 30.2,
+   "face": 2.8491
+  },
+  {
+   "id": "M80",
+   "kind": "mesa4",
+   "number": 80,
+   "name": "Mesa 80",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 5.48,
+   "z": -7.11,
+   "r": 0.82,
+   "stageDist": 30.6,
+   "face": 2.7323
+  },
+  {
+   "id": "M81",
+   "kind": "mesa4",
+   "number": 81,
+   "name": "Mesa 81",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 10.21,
+   "z": 17.35,
+   "r": 0.82,
+   "stageDist": 35.0,
+   "face": -2.7824
+  },
+  {
+   "id": "M82",
+   "kind": "mesa4",
+   "number": 82,
+   "name": "Mesa 82",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 12.48,
+   "z": 17.35,
+   "r": 0.83,
+   "stageDist": 37.1,
+   "face": -2.8039
+  },
+  {
+   "id": "M83",
+   "kind": "mesa4",
+   "number": 83,
+   "name": "Mesa 83",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 14.81,
+   "z": 17.35,
+   "r": 0.83,
+   "stageDist": 39.3,
+   "face": -2.8235
+  },
+  {
+   "id": "M84",
+   "kind": "mesa4",
+   "number": 84,
+   "name": "Mesa 84",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 17.05,
+   "z": 17.35,
+   "r": 0.82,
+   "stageDist": 41.5,
+   "face": -2.8404
+  },
+  {
+   "id": "M85",
+   "kind": "mesa4",
+   "number": 85,
+   "name": "Mesa 85",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 19.29,
+   "z": 17.36,
+   "r": 0.82,
+   "stageDist": 43.6,
+   "face": -2.8555
+  },
+  {
+   "id": "M86",
+   "kind": "mesa6",
+   "number": 86,
+   "name": "Mesa 86",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": 23.7,
+   "z": 11.15,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 1.5708,
+   "poly": [
+    [
+     24.35,
+     12.15
+    ],
+    [
+     23.05,
+     12.15
+    ],
+    [
+     23.05,
+     10.15
+    ],
+    [
+     24.35,
+     10.15
+    ]
+   ],
+   "stageDist": 46.7,
+   "face": -3.0105
+  },
+  {
+   "id": "M87",
+   "kind": "mesa4",
+   "number": 87,
+   "name": "Mesa 87",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 23.68,
+   "z": 8.08,
+   "r": 0.83,
+   "stageDist": 46.3,
+   "face": -3.0761
+  },
+  {
+   "id": "M88",
+   "kind": "mesa6",
+   "number": 88,
+   "name": "Mesa 88",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": 23.7,
+   "z": 5.05,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 1.5708,
+   "poly": [
+    [
+     24.35,
+     6.05
+    ],
+    [
+     23.05,
+     6.05
+    ],
+    [
+     23.05,
+     4.05
+    ],
+    [
+     24.35,
+     4.05
+    ]
+   ],
+   "stageDist": 46.2,
+   "face": 3.1416
+  },
+  {
+   "id": "M89",
+   "kind": "mesa4",
+   "number": 89,
+   "name": "Mesa 89",
+   "capacity": 4,
+   "level": "pista",
+   "shape": "circle",
+   "x": 23.7,
+   "z": 2.02,
+   "r": 0.83,
+   "stageDist": 46.3,
+   "face": 3.0762
+  },
+  {
+   "id": "M90",
+   "kind": "mesa6",
+   "number": 90,
+   "name": "Mesa 90",
+   "capacity": 6,
+   "level": "pista",
+   "shape": "rect",
+   "x": 23.7,
+   "z": -1.0,
+   "w": 2.0,
+   "d": 1.3,
+   "rot": 1.5708,
+   "poly": [
+    [
+     24.35,
+     0.0
+    ],
+    [
+     23.05,
+     0.0
+    ],
+    [
+     23.05,
+     -2.0
+    ],
+    [
+     24.35,
+     -2.0
+    ]
+   ],
+   "stageDist": 46.6,
+   "face": 3.0115
+  }
+ ]
+}
