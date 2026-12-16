@@ -320,8 +320,7 @@ export function buildArch(venue, M) {
       G.dark.add(CBOX, mat4(cx, h0 + H / 2, cz, len, H, 0.62, ry), rgb(0x8d9a9e));
       G.gloss.add(CBOX, mat4(cx + fx * 0.04, h0 + H + 0.035, cz + fz * 0.04, len + 0.08, 0.07, 0.8, ry), rgb(0xc9d2d4));
       // frente branca lisa acesa de ciano (mais clara em cima) + rodapé recuado escuro com fita ciano
-      G.emis.wall(a, b, h0 + 0.14, h0 + 0.62, left, [0.10, 0.36, 0.43]);
-      G.emis.wall(a, b, h0 + 0.62, h0 + H - 0.02, left, [0.16, 0.46, 0.52]);
+      G.emis.wall(a, b, h0 + 0.14, h0 + H - 0.02, left, [0.13, 0.42, 0.48]);
       G.emis.wall([a[0] + fx * 0.006, a[1] + fz * 0.006], [b[0] + fx * 0.006, b[1] + fz * 0.006], h0 + H - 0.05, h0 + H - 0.02, left, mul(CYAN, 1.5));
       G.dark.wall(a, b, h0, h0 + 0.14, left, rgb(0x050607));
       G.emis.wall([a[0] + fx * 0.004, a[1] + fz * 0.004], [b[0] + fx * 0.004, b[1] + fz * 0.004], h0 + 0.1, h0 + 0.14, left, mul(CYAN, 2.2));
@@ -329,15 +328,15 @@ export function buildArch(venue, M) {
       const rnd = rng(77), yT = h0 + H + 0.07;
       for (const [t0, n, blue] of [[-0.44, 9, false], [-0.31, 6, true], [-0.12, 5, false], [0.06, 7, false], [0.2, 5, true], [0.4, 4, false]]) {
         for (let k = 0; k < n; k++) {
-          const t = t0 * len + (k % 5) * 0.105, d = -0.14 + Math.floor(k / 5) * 0.12 + (rnd() - 0.5) * 0.02, hh = 0.2 + rnd() * 0.2;
-          G.gloss.add(CYL, mat4(cx + tx * t + fx * d, yT + hh / 2, cz + tz * t + fz * d, 0.042, hh, 0.042), blue ? [0.03, 0.2, 0.75] : [0.62, 0.7, 0.74]);
+          const t = t0 * len + (k % 5) * 0.095, d = -0.14 + Math.floor(k / 5) * 0.11 + (rnd() - 0.5) * 0.02, hh = 0.12 + rnd() * 0.2;
+          G.gloss.add(CYL, mat4(cx + tx * t + fx * d, yT + hh / 2, cz + tz * t + fz * d, 0.036, hh, 0.036), blue ? [0.03, 0.2, 0.75] : [0.62, 0.7, 0.74]);
         }
       }
       return;
     }
     const light = style === 'light';
     G.dark.add(CBOX, mat4(cx, h0 + 0.53, cz, len, 1.06, 0.62, ry), light ? rgb(0x8a857d) : C_DARK);
-    G.gloss.add(CBOX, mat4(cx + fx * 0.06, h0 + 1.1, cz + fz * 0.06, len + 0.1, 0.07, 0.86, ry), light ? rgb(0xc4bdb0) : rgb(0x0a0a0c));
+    (light ? G.dark : G.gloss).add(CBOX, mat4(cx + fx * 0.06, h0 + 1.1, cz + fz * 0.06, len + 0.1, 0.07, 0.86, ry), light ? rgb(0xd2cbbd) : rgb(0x0a0a0c)); // ilha: tampo claro fosco (lê claro sob a luz do bar)
     // frente de ônix: a face olha para f
     G.onyx.wall(a, b, h0 + 0.1, h0 + 1.0, left, [1, 1, 1], 0, len / 3.2, 0, 1);
     const e0 = [a[0] + fx * 0.11, a[1] + fz * 0.11], e1 = [b[0] + fx * 0.11, b[1] + fz * 0.11];
@@ -402,7 +401,7 @@ export function buildArch(venue, M) {
       G.emis.wall([a[0] + fx * 0.02, a[1] + fz * 0.02], [c[0] + fx * 0.02, c[1] + fz * 0.02], h0 + 2.78, h0 + 2.84, left, mul(AMBER, 3.2));
     }
     anchors[b.id] = new THREE.Vector3(b.x + fx * 0.3, h0 + 2.75, b.z + fz * 0.3);
-    anchors[b.id + ':info'] = { island: false, x: b.x, z: b.z, w: b.w, d: b.d, h: h0, f: [fx, fz], t: [tx, tz], len };
+    anchors[b.id + ':info'] = { island: false, x: b.x, z: b.z, w: b.w, d: b.d, h: h0, f: [fx, fz], t: [tx, tz], len, sign: !!niche };
   }
 
   // ------------------------------------------------------------------ nichos (bar do fundo, saída oeste): caixa para fora da parede
@@ -458,7 +457,7 @@ export function buildArch(venue, M) {
     const dw = 0.92, dh = 2.1, bw = xb - bx0, cxs = [bx0 + bw * 0.27, bx0 + bw * 0.7];
     cxs.forEach((cx, k) => {
       // pictograma grande em contorno âmbar (a cabeça passa por cima da porta), discreto
-      G.sign.wall([cx - 0.82, zf + 0.012], [cx + 0.82, zf + 0.012], h0 + 0.04, h0 + 0.04 + 3.0, true, [0.42, 0.42, 0.42], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
+      G.sign.wall([cx - 1.1, zf + 0.012], [cx + 1.1, zf + 0.012], h0 + 0.04, h0 + 0.04 + 2.75, true, [0.42, 0.42, 0.42], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
       // porta marrom (cor própria, para ler como marrom na penumbra), com almofadas e puxador
       G.dark.box(cx, h0 + dh / 2, zf + 0.03, dw + 0.1, dh + 0.05, 0.04, rgb(0x1c0d08));
       G.emis.wall([cx - dw / 2, zf + 0.055], [cx + dw / 2, zf + 0.055], h0 + 0.02, h0 + dh, true, [0.105, 0.042, 0.024]);

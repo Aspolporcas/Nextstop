@@ -28,7 +28,7 @@ export function makeScreen(a, logoTex, U) {
         vec3 col = mix(uPal[0], uPal[1], smoothstep(0.2, 0.9, bands + (p.x * 0.3)));
         col = mix(col, uPal[2], smoothstep(0.55, 1.0, n * 0.75) * 0.7);
         float glow = exp(-r * r * 2.6);
-        col = col * (0.22 + 0.8 * pow(bands, 2.0)) + uPal[1] * rings * 0.55 * (1.0 - glow * 0.6) + uPal[0] * glow * 0.5;
+        col = col * (0.22 + 0.8 * bands * bands) + uPal[1] * rings * 0.55 * (1.0 - glow * 0.6) + uPal[0] * glow * 0.5;
         // colunas verticais lentas
         float colsN = noise(vec2(floor(uv.x * 46.0), floor(t * 3.0)));
         col *= 0.72 + 0.5 * smoothstep(0.55, 1.0, colsN) * (0.5 + 0.5 * sin(uv.y * 9.0 - t * 9.0 + colsN * 6.0));
@@ -64,13 +64,14 @@ export function makeBeams(defs, U) {
         vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         mat3 nm = mat3(modelViewMatrix) * mat3(instanceMatrix);
         // normal aproximada do cone (radial): suficiente para o esmaecimento de borda
-        vN = normalize(nm * vec3(position.x, 0.0, position.z) / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1.0, dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)));
-        vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+        vN = nm * vec3(position.x, 0.0, position.z) / max(vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1.0, dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)), vec3(1e-6));
+        vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; varying float vT; varying vec3 vN; varying vec3 vV; uniform float uK; uniform float uTime;
-      void main(){ float rim = abs(dot(normalize(vN), normalize(vV)));
-        float edge = pow(rim, 2.2);
-        float along = pow(1.0 - vT, 1.7) * smoothstep(0.0, 0.03, vT);
-        gl_FragColor = vec4(vC * edge * along * uK, 1.0); }`,
+      void main(){ // (sem normalize() de vetor nulo nem pow() de base 0: NaN em GPUs da Apple)
+        float rim = abs(dot(vN * inversesqrt(max(dot(vN, vN), 1e-8)), vV * inversesqrt(max(dot(vV, vV), 1e-8))));
+        float edge = pow(clamp(rim, 1e-4, 1.0), 2.2);
+        float along = pow(clamp(1.0 - vT, 1e-4, 1.0), 1.7) * smoothstep(0.0, 0.03, vT);
+        gl_FragColor = vec4(clamp(vC * edge * along * uK, 0.0, 16.0), 1.0); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
   });
   const mesh = new THREE.InstancedMesh(g, mat, n);
@@ -99,11 +100,11 @@ export class FloorReflection {
     this.U = U; this.cam = new THREE.PerspectiveCamera(); this.cam.layers.set(1); this.cam.matrixAutoUpdate = true;
     this.rt = null; this._t = new THREE.Vector3(); this._u = new THREE.Vector3(); this._f = new THREE.Vector3();
   }
-  setSize(w, h, type) {
+  setSize(w, h, type, colorSpace = THREE.LinearSRGBColorSpace) {
     const rw = Math.max(64, Math.min(960, Math.round(w / 2))), rh = Math.max(64, Math.min(600, Math.round(h / 2)));
     if (this.rt && this.rt.width === rw && this.rt.height === rh) return;
     this.rt?.dispose();
-    this.rt = new THREE.WebGLRenderTarget(rw, rh, { type, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    this.rt = new THREE.WebGLRenderTarget(rw, rh, { type, colorSpace, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   }
   render(renderer, scene, camera) {
     const c = this.cam;
@@ -124,27 +125,32 @@ export class FloorReflection {
 
 // ---------------------------------------------------------------- pós-processamento
 const FS_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-function fsMat(frag, uniforms, extra = {}) { return new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra }); }
+// cor da cena saneada: NaN/Inf viram preto e o valor tem teto (um único pixel inválido num alvo HalfFloat se espalha pela cadeia de mips do bloom)
+const SANE = 'vec3 sane(vec3 c){ if (any(isnan(c)) || any(isinf(c))) return vec3(0.0); return clamp(c, vec3(0.0), vec3(16.0)); }\n';
+function fsMat(frag, uniforms, extra = {}) { return new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: 'precision highp float;\n' + SANE + frag, precision: 'highp', uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra }); }
 
 export class Post {
-  constructor(renderer, U) {
+  // hdr=false força alvos de 8 bits (guardados em sRGB para não dar faixas no escuro): não há como guardar NaN/Inf
+  // nem valores acima de 1, ao custo de um bloom mais contido. É o caminho usado no iOS e sem a extensão de float.
+  constructor(renderer, U, { hdr = true } = {}) {
     this.r = renderer; this.U = U;
     const gl = renderer.getContext();
-    this.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    this.hdr = hdr && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    this.colorSpace = this.hdr ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
     this.tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)).setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2)));
     this.tri.frustumCulled = false;
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.mPre = fsMat(`varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uThr;
-      vec3 pf(vec2 o){ vec3 c = min(texture2D(tSrc, vUv + o * uTexel).rgb, vec3(24.0)); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0); k = k * k / (k + 0.6); return c * (k / max(l, 1e-4)); }
-      void main(){ gl_FragColor = vec4((pf(vec2(-1, -1)) + pf(vec2(1, -1)) + pf(vec2(-1, 1)) + pf(vec2(1, 1))) * 0.25, 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThr: { value: 0.85 } });
+      vec3 pf(vec2 o){ vec3 c = sane(texture2D(tSrc, vUv + o * uTexel).rgb); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0); k = k * k / (k + 0.6); return c * (k / max(l, 1e-4)); }
+      void main(){ gl_FragColor = vec4((pf(vec2(-1, -1)) + pf(vec2(1, -1)) + pf(vec2(-1, 1)) + pf(vec2(1, 1))) * 0.25, 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uThr: U.bloomThr });
     this.mDown = fsMat(`varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel;
       void main(){ vec3 c = texture2D(tSrc, vUv).rgb * 4.0;
         c += texture2D(tSrc, vUv + vec2(-1, -1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(1, -1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(-1, 1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(1, 1) * uTexel).rgb;
-        gl_FragColor = vec4(c / 8.0, 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
+        gl_FragColor = vec4(sane(c / 8.0), 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.mUp = fsMat(`varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uW;
       void main(){ vec3 c = texture2D(tSrc, vUv + vec2(-1, -1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(1, -1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(-1, 1) * uTexel).rgb + texture2D(tSrc, vUv + vec2(1, 1) * uTexel).rgb;
-        gl_FragColor = vec4(c * 0.25 * uW, 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uW: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
+        gl_FragColor = vec4(sane(c * 0.25 * uW), 1.0); }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uW: { value: 1 } }, { blending: THREE.AdditiveBlending, transparent: true });
     this.mFinal = fsMat(`varying vec2 vUv; uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uBloom; uniform float uExposure; uniform float uVig; uniform float uTime; uniform vec2 uRes; uniform float uGrain; uniform vec3 uTint; uniform float uCorner;
       vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
       vec3 aces(vec3 color){
@@ -153,7 +159,7 @@ export class Post {
         color = inM * color; color = RRTAndODTFit(color); color = outM * color; return clamp(color, 0.0, 1.0); }
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
-        vec3 c = texture2D(tScene, vUv).rgb; vec3 b = texture2D(tBloom, vUv).rgb;
+        vec3 c = sane(texture2D(tScene, vUv).rgb); vec3 b = sane(texture2D(tBloom, vUv).rgb);
         c += b * uBloom;
         vec2 q = vUv - 0.5; float asp = uRes.x / uRes.y; q.x *= mix(1.0, asp, 0.5);
         float v = smoothstep(0.95, 0.25, length(q)); c *= mix(1.0, v, uVig);
@@ -164,10 +170,10 @@ export class Post {
         // gradação: sombras azul-petróleo, altas luzes quentes
         float l = dot(c, vec3(0.299, 0.587, 0.114));
         c = mix(c, c * uTint, (1.0 - l) * 0.55);
-        c = pow(c, vec3(1.0 / 2.2));
+        c = pow(max(c, vec3(1e-5)), vec3(1.0 / 2.2));
         c += (hash(vUv * uRes + fract(uTime) * 91.0) - 0.5) * uGrain;
         gl_FragColor = vec4(c, 1.0); }`,
-      { tScene: { value: null }, tBloom: { value: null }, uBloom: U.bloom, uExposure: U.exposure, uVig: U.vignette, uTime: U.time, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 }, uCorner: U.corner, uTint: { value: new THREE.Color(0.86, 1.0, 1.1) } });
+      { tScene: { value: null }, tBloom: { value: null }, uBloom: U.bloom, uExposure: U.exposure, uVig: U.vignette, uTime: U.time, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 }, uCorner: U.corner, uTint: U.tint });
     this.sets = new Map();
     this.bloomOn = true; this.msaa = 4;
   }
@@ -177,9 +183,9 @@ export class Post {
     const samples = key === 'main' ? this.msaa : 0;
     if (s && s.w === w && s.h === h && s.samples === samples) return s;
     if (s) this.free(s);
-    s = { w, h, samples, scene: new THREE.WebGLRenderTarget(w, h, { type: this.type, depthBuffer: true, samples }), mips: [] };
+    s = { w, h, samples, scene: new THREE.WebGLRenderTarget(w, h, { type: this.type, colorSpace: this.colorSpace, depthBuffer: true, samples }), mips: [] };
     let mw = Math.max(2, w >> 1), mh = Math.max(2, h >> 1);
-    for (let i = 0; i < 5 && mw >= 2 && mh >= 2; i++) { s.mips.push(new THREE.WebGLRenderTarget(mw, mh, { type: this.type, depthBuffer: false })); mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1); }
+    for (let i = 0; i < 5 && mw >= 2 && mh >= 2; i++) { s.mips.push(new THREE.WebGLRenderTarget(mw, mh, { type: this.type, colorSpace: this.colorSpace, depthBuffer: false })); mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1); }
     this.sets.set(key, s); return s;
   }
   free(s) { s.scene.dispose(); s.mips.forEach((m) => m.dispose()); s.out?.dispose(); }

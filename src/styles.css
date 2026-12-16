@@ -107,7 +107,8 @@ body[data-viewer] #roof { filter: blur(14px); opacity: .45; pointer-events: none
 /* ── modo dia / noite ────────────────────────────────────────────────── */
 #daylight { position: fixed; z-index: 10; right: var(--pad); bottom: calc(14px + var(--safe-b)); }
 body[data-view="loading"] #daylight, body[data-noday] #daylight { opacity: 0; visibility: hidden; pointer-events: none; }
-body[data-view="map"] #daylight { bottom: auto; top: clamp(60px, 9vh, 76px); }
+body[data-view="map"] #daylight { bottom: auto; right: auto; left: var(--pad); top: calc(clamp(104px, 17vh, 132px) + 46px); }
+@media (max-width: 720px) { body[data-view="map"] #daylight { top: 154px; padding: 0 11px; } body[data-view="map"] #daylight span { display: none; } }
 body[data-viewer] #daylight { filter: blur(14px); opacity: .45; pointer-events: none; }
 #daylight[aria-pressed="true"] { background: #fff; color: #0b0d12; border-color: #fff; }
 /* de dia o fundo é claro: o que fica solto sobre ele passa a ser escuro */

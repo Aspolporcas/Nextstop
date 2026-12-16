@@ -6,6 +6,32 @@ import { MOON_GLSL } from './roof.js';
 // oclusão de contato pintada (mesmo enquadramento do mapa de luz), amostrada pela posição no mundo
 const AO_GLSL = `texture2D(uAO, vec2((vWp.x - (${LM.x0.toFixed(1)})) / ${(LM.x1 - LM.x0).toFixed(1)}, 1.0 - (vWp.z - (${LM.z0.toFixed(1)})) / ${(LM.z1 - LM.z0).toFixed(1)})).r`;
 
+// Saneamento da cor de saída (bug do iPhone: piso branco estourado no mapa). Em GPUs da Apple, pow() com base ~0 e
+// divisões por ~0 viram NaN/Inf; num alvo HalfFloat isso passa pelo bloom e se espalha. Toda saída de material passa
+// por aqui: NaN/Inf viram preto e o valor tem teto. \`cap\` é uma expressão GLSL (float).
+const SAFE_OUT = (cap = '16.0') => `
+        if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);
+        outgoingLight = clamp(outgoingLight, vec3(0.0), vec3(${cap}));
+        #include <opaque_fragment>`;
+// Modo dia: "luzes de serviço acesas". Os materiais são escuros (casa noturna); em vez de multiplicar luzes reais, cada
+// material ganha um levante difuso proporcional a uDay, sombreado como luz hemisférica (mais claro para cima).
+const DAY_GLSL = (mul, add) => `
+        { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float dH = 0.6 + 0.4 * dot(normal, dUp);
+          totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * ${mul.toFixed(2)} + vec3(${add.toFixed(3)})); }`;
+// encadeia um remendo de modo dia (e o saneamento) num material padrão do three
+function dayPatch(mat, U, mul, add) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    if (prev) prev(s, r);
+    s.uniforms.uDay = U.day;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + DAY_GLSL(mul, add));
+    if (s.fragmentShader.includes('#include <opaque_fragment>')) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  mat.customProgramCacheKey = () => `${key}|day-${mul}-${add}`;
+}
+
 export function makeMaterials(T, U) {
   const M = {};
   const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -14,13 +40,13 @@ export function makeMaterials(T, U) {
   M.floor = std({ color: 0x0c0e11, roughness: 0.3, metalness: 0.0, emissive: 0xffffff, emissiveMap: T.lightmap, emissiveIntensity: 1.0 });
   M.floor.envMapIntensity = 0.35;
   M.floor.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uRefl: U.refl, uReflVP: U.reflVP, uReflK: U.reflK, uNoise: U.noise, uMapMix: U.mapMix, uAO: { value: T.ao }, uRoofA: U.roofA, uRoofB: U.roofB, uMapTint: { value: new THREE.Color(0.032, 0.049, 0.066) } });
+    Object.assign(s.uniforms, { uRefl: U.refl, uReflVP: U.reflVP, uReflK: U.reflK, uNoise: U.noise, uMapMix: U.mapMix, uAO: { value: T.ao }, uRoofA: U.roofA, uRoofB: U.roofB, uDay: U.day, uMapTint: { value: new THREE.Color(0.032, 0.049, 0.066) } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vWp; uniform sampler2D uRefl; uniform sampler2D uNoise; uniform sampler2D uAO; uniform mat4 uReflVP; uniform float uReflK; uniform float uMapMix; uniform vec3 uMapTint; uniform vec4 uRoofA; uniform vec4 uRoofB;
+        varying vec3 vWp; uniform sampler2D uRefl; uniform sampler2D uNoise; uniform sampler2D uAO; uniform mat4 uReflVP; uniform float uReflK; uniform float uMapMix; uniform float uDay; uniform vec3 uMapTint; uniform vec4 uRoofA; uniform vec4 uRoofB;
         ${MOON_GLSL}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float fAO = ${AO_GLSL};
@@ -31,33 +57,42 @@ export function makeMaterials(T, U) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // vista de cima: o piso vira maquete iluminada (poças de luz mais vivas, base azul-petróleo, sombra de contato)
         totalEmissiveRadiance *= mix(1.0, fAO, 0.55) * (1.0 + 1.1 * uMapMix);
-        totalEmissiveRadiance += uMapTint * uMapMix * (0.75 + 0.5 * fN2) * fAO;
-        // teto aberto: poça de luar fria e fraca sob o furo
-        totalEmissiveRadiance += vec3(0.020, 0.036, 0.060) * moonPool(vWp, uRoofA, uRoofB) * (1.0 - 0.6 * uMapMix) * (0.8 + 0.4 * fN2) * mix(1.0, fAO, 0.5);`)
+        totalEmissiveRadiance *= 1.0 - 0.75 * uDay; // de dia as poças de luz artificial quase somem
+        totalEmissiveRadiance += uMapTint * uMapMix * (0.75 + 0.5 * fN2) * fAO * (1.0 - uDay);
+        // teto aberto: poça de luar fria e fraca sob o furo (de dia: sol quente e claro). Desligada na vista de cima.
+        totalEmissiveRadiance += mix(vec3(0.020, 0.036, 0.060), vec3(0.26, 0.22, 0.15), uDay) * moonPool(vWp, uRoofA, uRoofB) * (1.0 - uMapMix) * (0.8 + 0.4 * fN2) * mix(1.0, fAO, 0.5);
+        // modo dia: piso claro e neutro (cimento polido); na vista de cima vira papel de planta, com sombra de contato
+        totalEmissiveRadiance += uDay * mix(vec3(0.20, 0.205, 0.21) * (0.85 + 0.3 * fN2) * (1.0 - 0.35 * fJoint), vec3(1.05, 1.06, 1.08), uMapMix) * mix(1.0, fAO, 0.6);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         {
           // as luzes analíticas não são objetos visíveis: o brilho especular direto delas no piso vira um borrão; quem
           // desenha os reflexos é a passada planar (emissivos, telão, feixes)
           reflectedLight.directSpecular *= 0.12;
+        }
+        // reflexo planar: desligado na vista de cima (uReflK → 0 e/ou modo mapa). Lá o olhar é perpendicular ao piso:
+        // 1 − n·v ≈ 0 e pow() de base ~0 dava NaN em GPUs da Apple (piso branco estourado no iPhone).
+        if (uReflK > 0.01 && uMapMix < 0.97) {
           vec4 rc = uReflVP * vec4(vWp, 1.0);
-          vec2 ruv = rc.xy / rc.w * 0.5 + 0.5;
+          vec2 ruv = clamp(rc.xy / max(rc.w, 1e-3) * 0.5 + 0.5, vec2(-0.5), vec2(1.5));
           ruv += (vec2(fN1, texture2D(uNoise, vWp.zx * 0.19 + 0.5).g) - 0.5) * 0.014;
           float ndv = saturate(dot(normal, normalize(vViewPosition)));
           float lod = 1.0 + fN2 * 1.6 + fJoint;
           vec3 refl = textureLod(uRefl, ruv, lod).rgb * 0.6 + textureLod(uRefl, ruv, lod + 2.0).rgb * 0.4;
-          float fres = 0.07 + 0.93 * pow(1.0 - ndv, 3.2);
-          reflectedLight.indirectSpecular += refl * fres * uReflK * (1.12 - fN2 * 0.3) * (1.0 - fJoint * 0.6) * mix(1.0, fAO, 0.3);
-        }`);
+          float fres = 0.07 + 0.93 * pow(clamp(1.0 - ndv, 1e-4, 1.0), 3.2);
+          reflectedLight.indirectSpecular += min(refl, vec3(16.0)) * fres * uReflK * (1.0 - uMapMix) * (1.12 - fN2 * 0.3) * (1.0 - fJoint * 0.6) * mix(1.0, fAO, 0.3);
+        }`)
+      // teto de emissão do piso: folgado nas tomadas internas, baixo na vista de cima (nunca branco estourado)
+      .replace('#include <opaque_fragment>', SAFE_OUT('mix(16.0, 0.8 + 0.9 * uDay, uMapMix)'));
   };
 
   // ---------- pisos das plataformas (camarote/mezanino): madeira escura acetinada ----------
   M.plat = std({ color: 0x1d1611, roughness: 0.46, metalness: 0.0, emissive: 0xffffff, emissiveMap: T.lightmap, emissiveIntensity: 1.0, vertexColors: true });
   M.plat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uAO: { value: T.ao }, uRoofA: U.roofA, uRoofB: U.roofB });
+    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uAO: { value: T.ao }, uRoofA: U.roofA, uRoofB: U.roofB, uDay: U.day });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform sampler2D uNoise; uniform sampler2D uAO; uniform vec4 uRoofA; uniform vec4 uRoofB;' + MOON_GLSL)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform sampler2D uNoise; uniform sampler2D uAO; uniform vec4 uRoofA; uniform vec4 uRoofB;' + MOON_GLSL)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float pk = fract(vWp.x / 0.22 + floor(vWp.z / 1.9) * 0.37); float pn = texture2D(uNoise, vec2(floor(vWp.x / 0.22) * 0.13, vWp.z * 0.05)).g;
         diffuseColor.rgb *= (0.7 + 0.6 * pn) * (1.0 - 0.5 * smoothstep(0.93, 1.0, pk));`)
@@ -65,7 +100,11 @@ export function makeMaterials(T, U) {
         float pAO = ${AO_GLSL};
         totalEmissiveRadiance *= mix(1.0, pAO, 0.5);
         totalEmissiveRadiance += diffuseColor.rgb * 0.75 * uMapMix * pAO;
-        totalEmissiveRadiance += vec3(0.016, 0.030, 0.050) * moonPool(vWp, uRoofA, uRoofB) * (1.0 - 0.6 * uMapMix);`);
+        totalEmissiveRadiance *= 1.0 - 0.75 * uDay;
+        totalEmissiveRadiance += mix(vec3(0.016, 0.030, 0.050), vec3(0.22, 0.18, 0.12), uDay) * moonPool(vWp, uRoofA, uRoofB) * (1.0 - uMapMix);
+        // modo dia: madeira clara; na vista de cima, um tom abaixo do piso (lê o desnível como na planta)
+        totalEmissiveRadiance += uDay * mix(diffuseColor.rgb * 9.0 + vec3(0.06, 0.05, 0.04), vec3(0.80, 0.78, 0.74) * (0.9 + 0.2 * pn), uMapMix) * mix(1.0, pAO, 0.5);`)
+      .replace('#include <opaque_fragment>', SAFE_OUT('mix(16.0, 0.8 + 0.9 * uDay, uMapMix)'));
   };
 
   M.wall = std({ color: 0xffffff, map: T.wall.map, emissive: 0xffffff, emissiveMap: T.wall.emissive, emissiveIntensity: 1.15, roughness: 0.78, metalness: 0.05 });
@@ -88,10 +127,10 @@ export function makeMaterials(T, U) {
   M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9) });
   M.ground = new THREE.MeshBasicMaterial({ map: T.lightmap, color: new THREE.Color(0.5, 0.5, 0.5) });
   M.ground.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise });
+    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform sampler2D uNoise;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform vec3 uPaper; uniform sampler2D uNoise;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           // vista de cima: o prédio pousa numa base de maquete (halo suave em volta + malha de 5 m quase invisível)
@@ -101,8 +140,16 @@ export function makeMaterials(T, U) {
           float gl = smoothstep(0.486, 0.5, max(gr.x, gr.y));
           float gn = texture2D(uNoise, vWp.xz * 0.045).g;
           diffuseColor.rgb += uMapMix * gg * (vec3(0.02, 0.032, 0.042) * (0.7 + 0.6 * gn) + vec3(0.014, 0.024, 0.03) * gl);
+          // modo dia: fundo claro e liso (papel), sem a grade escura
+          diffuseColor.rgb = mix(diffuseColor.rgb, uPaper, uDay);
         }`);
   };
+  M.marquee = new THREE.MeshBasicMaterial({ map: T.marquee, color: new THREE.Color(1.55, 1.55, 1.55), alphaTest: 0.4 }); // letreiro e estante do bar ao lado do palco
+  dayPatch(M.wall, U, 0, 0.0); // a parede clareia pelo próprio mapa de cor (ver abaixo)
+  { const prev = M.wall.onBeforeCompile; M.wall.onBeforeCompile = (s, r) => { prev(s, r);
+      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= 1.0 - 0.6 * uDay; totalEmissiveRadiance += uDay * (diffuseColor.rgb * 2.6 + vec3(0.07, 0.065, 0.06));`); }; M.wall.customProgramCacheKey = () => 'wall-day'; }
+  dayPatch(M.dark, U, 9, 0.12); dayPatch(M.metal, U, 1.2, 0.05); dayPatch(M.gloss, U, 5, 0.06); dayPatch(M.ceil, U, 0, 0.16); dayPatch(M.roof, U, 2, 0.12);
   M.cap = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.27, 0.33), transparent: true, opacity: 0, fog: false, depthWrite: false });
 
   // ---------- vidro: transmissão falsa (alfa por Fresnel, especular não atenuado) ----------
@@ -111,9 +158,11 @@ export function makeMaterials(T, U) {
   M.glass.blending = THREE.CustomBlending; M.glass.blendSrc = THREE.OneFactor; M.glass.blendDst = THREE.OneMinusSrcAlphaFactor;
   M.glass.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      float gF = pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 3.0);
+      float gF = pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 1e-4, 1.0), 3.0);
       float gA = mix(0.10, 0.8, gF);
-      gl_FragColor = vec4(totalDiffuse * gA + totalSpecular * (0.35 + 0.65 * gF) + totalEmissiveRadiance, gA);`);
+      vec3 gC = totalDiffuse * gA + totalSpecular * (0.35 + 0.65 * gF) + totalEmissiveRadiance;
+      if (any(isnan(gC)) || any(isinf(gC))) gC = vec3(0.0);
+      gl_FragColor = vec4(min(gC, vec3(16.0)), gA);`);
   };
 
   // ---------- móveis ----------
@@ -134,9 +183,9 @@ export function makeMaterials(T, U) {
 
 // Estado por lugar (textura N×2: linha 0 = [realce, apagado, próprio, –], linha 1 = cor do LED) lido no vértice.
 // lamp: luminária de mesa "virtual" por instância (um ponto de luz analítico, sem custo de luz dinâmica).
-function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn = false, mapGlow = 0.02, mapLift = 0.0 } = {}) {
+function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn = false, mapGlow = 0.02, mapLift = 0.0, dayMul = 6, dayAdd = 0.1 } = {}) {
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix, uLampCol: U.lampCol });
+    Object.assign(s.uniforms, { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix, uLampCol: U.lampCol, uDay: U.day });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uState; uniform float uStateW;
@@ -151,7 +200,7 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         ${lamp ? 'vLamp = vec4((viewMatrix * vec4(aLamp.xyz, 1.0)).xyz, aLamp.w);' : ''}
         ${hideOwn ? 'transformed *= 1.0 - step(0.5, vPS.b);' : ''}`);
     const pars = `#include <common>
-        varying vec4 vPS; varying vec3 vPC; varying float vKind; uniform float uMapMix; uniform vec3 uLampCol;
+        varying vec4 vPS; varying vec3 vPC; varying float vKind; uniform float uMapMix; uniform float uDay; uniform vec3 uLampCol;
         ${lamp ? 'varying vec4 vLamp;' : ''}`;
     if (basic) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', pars)
@@ -173,18 +222,19 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
           vec3 e = mix(fill, led, isLed) * on;
           e = mix(e, vec3(dot(e, vec3(0.33))) * 0.6, vPS.g * 0.7);
           totalEmissiveRadiance += e;
-        }` : `#include <emissivemap_fragment>
-        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);`);
+        }` + DAY_GLSL(0, 0.05) : `#include <emissivemap_fragment>
+        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(dayMul, dayAdd));
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
     // tampo da base: contra a luz do palco, o brilho especular rasante lavava a cor (virava uma placa esbranquiçada)
     if (base) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15;');
     if (lamp) {
       s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         {
           // luminária de mesa do próprio lugar + rebatimento colorido do LED da base (vindo de baixo)
-          vec3 lv = vLamp.xyz - geometryPosition; float d2 = dot(lv, lv);
+          vec3 lv = vLamp.xyz - geometryPosition; float d2 = max(dot(lv, lv), 1e-4);
           IncidentLight lampLight; lampLight.direction = lv * inversesqrt(d2);
           float on = (1.0 - 0.9 * vPS.g);
-          lampLight.color = uLampCol * vLamp.w * on / (0.35 + d2); lampLight.visible = true;
+          lampLight.color = uLampCol * vLamp.w * on * (1.0 - 0.7 * uDay) / (0.35 + d2); lampLight.visible = true;
           RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
           vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
           float under = saturate(0.5 - 0.5 * dot(geometryNormal, upV));
@@ -193,5 +243,5 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
     }
   };
   // os remendos diferem por opção: chaves de cache distintas evitam que o three reutilize o programa errado
-  mat.customProgramCacheKey = () => `place-${lamp}-${base}-${basic}-${hideOwn}-${mapGlow}-${mapLift}`;
+  mat.customProgramCacheKey = () => `place-${lamp}-${base}-${basic}-${hideOwn}-${mapGlow}-${mapLift}-${dayMul}-${dayAdd}`;
 }

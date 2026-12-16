@@ -33,7 +33,7 @@ const yawOf = (dx, dz) => Math.atan2(-dz, dx); // rotação Y que leva o eixo X 
 
 function geoms() {
   const g = {};
-  const T_DARK = rgb(0x131316), T_TOP = rgb(0x6d6861), T_LEG = rgb(0x1d1d21); // tampo claro dos bistrôs, pés escuros
+  const T_DARK = rgb(0x131316), T_TOP = rgb(0xa9a399), T_LEG = rgb(0x1d1d21); // tampo claro dos bistrôs, pés escuros
   g.cushion = chamferBox(0.11);
   { // mesa baixa de lounge (unidade: 1 × 1 em planta)
     const G = new Geo(); const cb = chamferBox(0.05);
@@ -49,14 +49,18 @@ function geoms() {
     G.add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 20), new THREE.Matrix4().makeTranslation(0, 0.017, 0), T_LEG);
     g.bistroR = G.build();
   }
-  { // bistrô retangular (mesa de 6)
-    const G = new Geo(); const cb = chamferBox(0.06);
-    G.add(cb, new THREE.Matrix4().compose(new THREE.Vector3(0, 1.08, 0), new THREE.Quaternion(), new THREE.Vector3(1.5, 0.05, 0.64)), T_TOP);
-    for (const x of [-0.46, 0.46]) {
-      G.add(new THREE.CylinderGeometry(0.032, 0.032, 1.04, 8), new THREE.Matrix4().makeTranslation(x, 0.54, 0), T_LEG);
-      G.add(new THREE.CylinderGeometry(0.2, 0.22, 0.03, 16), new THREE.Matrix4().makeTranslation(x, 0.017, 0), T_LEG);
-    }
-    g.bistroQ = G.build();
+  { // gomo vertical do encosto capitonê: meio cilindro (largura 1 em x, altura 1, saliência 0,5 em +z)
+    g.rib = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, false, -Math.PI / 2, Math.PI);
+  }
+  { // pedestal preto de separador (base redonda + haste + ponteira) e a barra que liga dois pedestais (unidade em x)
+    const G = new Geo(), blk = rgb(0x17181b);
+    G.add(new THREE.CylinderGeometry(0.15, 0.17, 0.03, 14), new THREE.Matrix4().makeTranslation(0, 0.015, 0), blk);
+    G.add(new THREE.CylinderGeometry(0.024, 0.024, 0.93, 8, 1, true), new THREE.Matrix4().makeTranslation(0, 0.49, 0), blk);
+    G.add(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), new THREE.Matrix4().makeTranslation(0, 0.965, 0), blk);
+    g.post = G.build();
+    const B = new Geo();
+    B.add(new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true).rotateZ(Math.PI / 2), null, blk);
+    g.rail = B.build();
   }
   { // assento alto de balcão de bar
     const G = new Geo(); const leather = rgb(0x1a1310), brass = rgb(0x7d6a4c);
@@ -114,7 +118,8 @@ export function buildPlaces(venue, arch, M, U) {
     cushion: new Inst(geo.cushion, M.cushion, 1400, { color: true, reflect: true }),
     lowTable: new Inst(geo.lowTable, M.table, 60, { reflect: true }),
     bistroR: new Inst(geo.bistroR, M.bistro, 40, { reflect: true }),
-    bistroQ: new Inst(geo.bistroQ, M.bistro, 20, { reflect: true }),
+    rib: new Inst(geo.rib, M.cushion, 2600, { color: true }), // gomos do encosto (fora do reflexo: o encosto liso já reflete)
+    post: new Inst(geo.post, M.stool, 420), rail: new Inst(geo.rail, M.stool, 420),
     barStool: new Inst(geo.barStool, M.stool, 80), // só nos balcões dos bares (as mesas são bistrôs para ficar em pé)
     bucket: new Inst(geo.bucket, M.bucket, 60),
     bottle: new Inst(geo.bottle, M.bucket, 60),
@@ -127,14 +132,40 @@ export function buildPlaces(venue, arch, M, U) {
   const dark = new THREE.Color(0.02, 0.02, 0.024);
 
   // Trecho de sofá: módulos de assento + encosto sobre uma base. along = direção do comprimento, back = lado do encosto.
+  const RIB_W = 0.2; // largura de cada gomo do capitonê
   const sofaSeg = (cx, cz, ax, az, bx, bz, len, D, y0, idx, kind, lamp) => {
     const ry = yawOf(ax, az), n = Math.max(1, Math.round(len / 0.82)), mod = len / n;
     I.cushion.add(TRS(cx, y0 + 0.12, cz, len, 0.24, D, ry), idx, lamp, dark);
-    const seatC = velvet[kind], backC = velvet[kind].clone().multiplyScalar(1.18);
+    const seatC = velvet[kind], backC = velvet[kind].clone().multiplyScalar(1.22);
     for (let i = 0; i < n; i++) {
       const t = -len / 2 + mod * (i + 0.5), px = cx + ax * t, pz = cz + az * t;
       I.cushion.add(TRS(px - bx * 0.09, y0 + 0.335, pz - bz * 0.09, mod - 0.025, 0.2, D - 0.2, ry), idx, lamp, seatC);
-      I.cushion.add(TRS(px + bx * (D / 2 - 0.11), y0 + 0.57, pz + bz * (D / 2 - 0.11), mod - 0.03, 0.5, 0.21, ry), idx, lamp, backC);
+    }
+    // encosto capitonê (modelo do cliente): costas lisas + gomos verticais salientes na frente
+    I.cushion.add(TRS(cx + bx * (D / 2 - 0.075), y0 + 0.55, cz + bz * (D / 2 - 0.075), len - 0.02, 0.58, 0.13, ry), idx, lamp, seatC);
+    const nr = Math.max(2, Math.round(len / RIB_W)), rw = len / nr;
+    // o lado redondo do gomo (+z local) tem de olhar para a frente do sofá (−b)
+    const flip = (-az) * (-bx) + ax * (-bz) < 0 ? Math.PI : 0;
+    for (let i = 0; i < nr; i++) {
+      const t = -len / 2 + rw * (i + 0.5);
+      I.rib.add(TRS(cx + ax * t + bx * (D / 2 - 0.145), y0 + 0.585, cz + az * t + bz * (D / 2 - 0.145), rw * 0.97, 0.56, 0.17, ry + flip), idx, lamp, backC);
+    }
+  };
+  // Separador de fila em volta do lounge (modelo do cliente): pedestais pretos ligados por barra. `path` = pontos da
+  // planta; trechos colados em parede/desnível ou que repetem a cerca do vizinho são pulados.
+  const fenceSegs = [], fencePosts = [];
+  const fence = (path, h, idx, lamp) => {
+    const post = (x, z) => { if (fencePosts.some((q) => Math.abs(q[2] - h) < 0.3 && Math.hypot(q[0] - x, q[1] - z) < 0.42)) return; fencePosts.push([x, z, h]); I.post.add(TRS(x, h, z, 1, 1, 1, 0), idx, lamp); };
+    for (let i = 0; i + 1 < path.length; i++) {
+      const a = path[i], b = path[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.5) continue;
+      const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ux = dx / L, uz = dz / L;
+      const open = (q) => inside(q[0], q[1]) && Math.abs(platAt(q[0], q[1]) - h) < 0.1;
+      if (![[mx + uz * 0.55, mz - ux * 0.55], [mx - uz * 0.55, mz + ux * 0.55]].every(open)) continue; // parede ou borda de plataforma: já há guarda-corpo
+      if (fenceSegs.some((q) => Math.abs(q.h - h) < 0.3 && Math.hypot(q.mx - mx, q.mz - mz) < 0.6 && Math.abs(q.ux * uz - q.uz * ux) < 0.25)) continue;
+      fenceSegs.push({ mx, mz, ux, uz, h });
+      const n = Math.max(1, Math.round(L / 1.9)), ry = yawOf(ux, uz);
+      for (let k = 0; k <= n; k++) post(a[0] + dx * (k / n), a[1] + dz * (k / n));
+      I.rail.add(TRS(mx, h + 0.93, mz, L, 0.05, 0.05, ry), idx, lamp);
     }
   };
   // Conjunto em U: f = direção da abertura (frente), S = largura, F = profundidade. Devolve onde senta o "olho".
@@ -160,12 +191,14 @@ export function buildPlaces(venue, arch, M, U) {
   // entre os assentos possíveis, o mais recuado em relação ao palco (vista livre por cima da mesa)
   const farthest = (seats, f) => seats.reduce((a, b) => (b[0] * f[0] + b[1] * f[1] < a[0] * f[0] + a[1] * f[1] - 0.05 ? b : a));
   venue.places.forEach((p, idx) => {
-    const h = LH[p.level] ?? 0, y0 = h + BASE_H;
     const poly = p.shape === 'circle' ? circlePoly(p.x, p.z, p.r, 30) : dedupe(ccw(p.poly));
+    // altura local: a do nível, ou a do patamar da arquibancada do camarote em que o lugar está (x,z não mudam)
+    const pc = p.shape === 'poly' ? centroid(poly) : [p.x, p.z], hp = platAt(pc[0], pc[1]);
+    const h = hp > 0 && Math.abs(hp - (LH[p.level] ?? 0)) < 1.15 ? hp : (LH[p.level] ?? 0), y0 = h + BASE_H;
     const f = [Math.cos(p.face), Math.sin(p.face)];
     const isLounge = p.kind !== 'mesa4' && p.kind !== 'mesa6';
     const col = led[p.kind] || new THREE.Color(1, 1, 1);
-    const [ccx, ccz] = p.shape === 'poly' ? centroid(poly) : [p.x, p.z];
+    const [ccx, ccz] = pc;
     const rec = { id: p.id, idx, kind: p.kind, level: p.level, h, poly, cx: p.x, cz: p.z, f, isLounge, color: col, src: p };
     let eye = [p.x, p.z], top = 0.9;
 
@@ -180,9 +213,10 @@ export function buildPlaces(venue, arch, M, U) {
       top = 1.12;
       const u = [Math.cos(p.rot), Math.sin(p.rot)], v = [-u[1], u[0]];
       const lamp = [p.x, y0 + 1.45, p.z, 0.85];
-      I.bistroQ.add(TRS(p.x, y0, p.z, 1, 1, 1, yawOf(u[0], u[1])), idx, lamp);
+      // mesa de 6: o mesmo bistrô do modelo do cliente (tampo redondo claro, um pé central fino, base redonda), maior
+      I.bistroR.add(TRS(p.x, y0, p.z, 1.38, 1, 1.38, 0), idx, lamp);
       I.lamp.add(TRS(p.x, y0 + 1.105, p.z, 0.5, 0.42, 0.5, 0), idx, null, CANDLE_C); glows.push([p.x, y0 + 1.165, p.z, 0.36, idx]);
-      I.bottle.add(TRS(p.x + u[0] * 0.4, y0 + 1.105, p.z + u[1] * 0.4, 1, 1, 1, 0.5), idx, lamp); void v;
+      I.bottle.add(TRS(p.x + u[0] * 0.3, y0 + 1.105, p.z + u[1] * 0.3, 1, 1, 1, 0.5), idx, lamp); void v;
       const sgn = u[0] * f[0] + u[1] * f[1] > 0 ? -1 : 1; // em pé na cabeceira mais distante do palco
       eye = [p.x + u[0] * sgn * 1.3, p.z + u[1] * sgn * 1.3];
     } else if (p.shape === 'rect') {
@@ -203,6 +237,11 @@ export function buildPlaces(venue, arch, M, U) {
       const S = Math.min(best.S, 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
       const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx, p.kind);
       eye = farthest(r.seats, f);
+      { // separador nos fundos e nas laterais; a frente (lado aberto do U) fica livre
+        const nn = best.n, ss = [-nn[1], nn[0]], hs = best.S / 2 - 0.04, hf = best.F / 2 - 0.04;
+        const P = (a, b) => [p.x + ss[0] * a * hs + nn[0] * b * hf, p.z + ss[1] * a * hs + nn[1] * b * hf];
+        fence([P(-1, 0.55), P(-1, -1), P(1, -1), P(1, 0.55)], h, idx, [r.table[0], y0 + 0.78, r.table[1], 1.0]);
+      }
     } else {
       // pegada poligonal (arcos do camarote, suíte): retângulos inscritos orientados para o palco
       const s = [-f[1], f[0]];
@@ -307,12 +346,12 @@ export function buildPlaces(venue, arch, M, U) {
   const base = new THREE.Mesh(baseG.build(), M.base); base.frustumCulled = false; base.matrixAutoUpdate = false; base.layers.enable(1); group.add(base);
   const skirtGeo = skirtG.build();
   const skirt = new THREE.Mesh(skirtGeo, new THREE.ShaderMaterial({
-    uniforms: { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix },
+    uniforms: { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix, uDay: U.day },
     vertexShader: `uniform sampler2D uState; uniform float uStateW; attribute vec2 aExtra; varying vec3 vC; varying float vT; varying vec2 vS;
       void main(){ vec4 st = texture2D(uState, vec2((aExtra.x + 0.5) / uStateW, 0.25)); vC = texture2D(uState, vec2((aExtra.x + 0.5) / uStateW, 0.75)).rgb;
         vT = aExtra.y; vS = st.rg; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 vC; varying float vT; varying vec2 vS; uniform float uMapMix;
-      void main(){ float a = pow(1.0 - vT, 2.6); gl_FragColor = vec4(vC * a * (0.2 + 0.9 * vS.x + 0.16 * uMapMix) * (1.0 - 0.92 * vS.y), 1.0); }`,
+    fragmentShader: `varying vec3 vC; varying float vT; varying vec2 vS; uniform float uMapMix; uniform float uDay;
+      void main(){ float a = pow(clamp(1.0 - vT, 1e-4, 1.0), 2.6); gl_FragColor = vec4(vC * a * (0.2 + 0.9 * vS.x + 0.16 * uMapMix) * (1.0 - 0.92 * vS.y) * (1.0 - 0.75 * uDay), 1.0); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
   skirt.frustumCulled = false; skirt.matrixAutoUpdate = false; skirt.renderOrder = 2; group.add(skirt);
@@ -343,7 +382,7 @@ export function buildPlaces(venue, arch, M, U) {
     uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uK: { value: k }, uTime: U.time, uAmt: { value: 0 }, uMapMix: U.mapMix, uWhite: { value: white } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `varying vec2 vUv; uniform vec3 uColor; uniform float uK; uniform float uTime; uniform float uAmt; uniform float uMapMix; uniform float uWhite;
-      void main(){ float a = pow(1.0 - vUv.y, 2.4); float p = 0.82 + 0.18 * sin(uTime * 2.2 - vUv.y * 7.0);
+      void main(){ float a = pow(clamp(1.0 - vUv.y, 1e-4, 1.0), 2.4); float p = 0.82 + 0.18 * sin(uTime * 2.2 - vUv.y * 7.0);
         vec3 c = mix(uColor, vec3(dot(uColor, vec3(0.4)) + 0.25), uWhite);
         gl_FragColor = vec4(c * a * p * uK * uAmt * (2.6 - 0.5 * uMapMix), 1.0); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,

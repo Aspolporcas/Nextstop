@@ -67,7 +67,8 @@ export function makeLightmap(venue, places) {
   for (const b of venue.bars) {
     // ilha: só um filete âmbar em volta (o miolo fica escuro, como o balcão); bares de parede: derrame à frente
     if (b.island) glow(ctx, 'rgb(255,140,44)', 1.1 * sx, 0.6, () => { ctx.lineWidth = 0.7; ctx.strokeRect(b.x - b.w / 2 + 0.2, b.z - b.d / 2 + 0.2, b.w - 0.4, b.d - 0.4); });
-    else glow(ctx, 'rgb(255,150,50)', 1.6 * sx, 0.7, () => { ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d); });
+    // o bar ao lado do palco (nicho fora da parede) é ciano frio
+    else glow(ctx, pointInPoly(b.x, b.z, venue.outline) ? 'rgb(255,150,50)' : 'rgb(50,200,235)', 1.6 * sx, 0.7, () => { ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d); });
   }
   for (const e of venue.exits) radial(e.x, e.z, 4, '40,255,140', 0.22);
   // frente do palco: leve derrame frio
@@ -184,17 +185,103 @@ export function makeSign() {
   ctx.fillStyle = '#f2fff8'; ctx.font = `700 108px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('SAÍDA', 256, 102);
   // pictogramas: célula de 256 × 320 px (v de 0 a 0,625)
-  ctx.strokeStyle = '#ff7a1a'; ctx.lineWidth = 9; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = '#ff8f2e'; ctx.lineWidth = 8; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const fig = (ox, female) => {
     const cx = ox + 128, y0 = 200;
     ctx.beginPath(); ctx.arc(cx, y0 + 44, 30, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath();
-    if (female) { ctx.moveTo(cx - 34, y0 + 92); ctx.lineTo(cx + 34, y0 + 92); ctx.lineTo(cx + 92, y0 + 300); ctx.lineTo(cx - 92, y0 + 300); ctx.closePath(); }
+    if (female) { ctx.moveTo(cx - 96, y0 + 300); ctx.lineTo(cx - 50, y0 + 118); ctx.quadraticCurveTo(cx - 46, y0 + 92, cx - 22, y0 + 92); ctx.lineTo(cx + 22, y0 + 92); ctx.quadraticCurveTo(cx + 46, y0 + 92, cx + 50, y0 + 118); ctx.lineTo(cx + 96, y0 + 300); }
     else { ctx.moveTo(cx - 80, y0 + 300); ctx.lineTo(cx - 80, y0 + 124); ctx.quadraticCurveTo(cx - 80, y0 + 92, cx - 48, y0 + 92); ctx.lineTo(cx + 48, y0 + 92); ctx.quadraticCurveTo(cx + 80, y0 + 92, cx + 80, y0 + 124); ctx.lineTo(cx + 80, y0 + 300); }
     ctx.stroke();
   };
   fig(0, false); fig(256, true);
   return tex(c);
+}
+
+// Atlas do bar ao lado do palco (foto do cliente). Em cima (v ≥ 0,625 aprox.): letreiro "#BRILHA JK" em letras-caixa
+// vermelhas com lâmpadas (fundo transparente, recortado por alphaTest). Embaixo: estante escura de nichos com fundo
+// âmbar, garrafas, fitas verticais de LED e o neon amarelo do patrocinador que aparece na foto (liberado pelo cliente).
+export function makeMarquee() {
+  const W = 2048, H = 1024, SH = 352, Y1 = 384, c = canvas(W, H), ctx = c.getContext('2d'), rnd = rng(33);
+  ctx.clearRect(0, 0, W, H);
+  // ---- letreiro
+  {
+    const text = '#BRILHA JK', font = (px) => `900 ${px}px "Arial Black", "Helvetica Neue", Impact, ${FONT}`;
+    let px = 300; ctx.font = font(px); px = Math.floor(px * Math.min(1, (W - 90) / ctx.measureText(text).width, 1)); px = Math.min(px, 300);
+    const t = canvas(W, SH), tc = t.getContext('2d');
+    tc.font = font(px); tc.textAlign = 'center'; tc.textBaseline = 'middle'; tc.fillStyle = '#fff'; tc.fillText(text, W / 2, SH / 2 + 6);
+    const id = tc.getImageData(0, 0, W, SH).data, inside = (x, y) => x >= 0 && y >= 0 && x < W && y < SH && id[((y | 0) * W + (x | 0)) * 4 + 3] > 140;
+    ctx.font = font(px); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#3d0a05'; for (let k = 1; k <= 7; k++) ctx.fillText(text, W / 2 + k * 1.4, SH / 2 + 6 + k * 1.6); // caixa (profundidade)
+    const g = ctx.createLinearGradient(0, 40, 0, SH - 40); g.addColorStop(0, '#d8402a'); g.addColorStop(1, '#a8241a');
+    ctx.fillStyle = g; ctx.fillText(text, W / 2, SH / 2 + 6);
+    ctx.lineWidth = 5; ctx.strokeStyle = '#e8563a'; ctx.strokeText(text, W / 2, SH / 2 + 6);
+    // lâmpadas: pontos de uma grade que caem bem dentro do traço das letras
+    const step = Math.round(px * 0.135), m = Math.round(px * 0.045);
+    for (let y = step / 2; y < SH; y += step) for (let x = step / 2; x < W; x += step) {
+      // procura na célula o ponto mais "no meio do traço"
+      let best = null;
+      for (let oy = -step / 2; oy < step / 2; oy += 3) for (let ox = -step / 2; ox < step / 2; ox += 3) {
+        const X = x + ox, Y = y + oy; if (!inside(X, Y)) continue;
+        let d = 0; while (d < 14 && inside(X + d * 2, Y) && inside(X - d * 2, Y) && inside(X, Y + d * 2) && inside(X, Y - d * 2)) d++;
+        if (d * 2 >= m && (!best || d > best.d)) best = { X, Y, d };
+      }
+      if (!best) continue;
+      const r = Math.max(7, px * 0.034), gg = ctx.createRadialGradient(best.X, best.Y, 0, best.X, best.Y, r * 2.2);
+      gg.addColorStop(0, 'rgba(255,250,235,1)'); gg.addColorStop(0.38, 'rgba(255,226,170,1)'); gg.addColorStop(0.5, 'rgba(255,170,90,0.55)'); gg.addColorStop(1, 'rgba(255,120,50,0)');
+      ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(best.X, best.Y, r * 2.2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+  }
+  // ---- estante de nichos
+  {
+    const h = H - Y1; ctx.fillStyle = '#0a0807'; ctx.fillRect(0, Y1, W, h);
+    const cols = 12, cw = W / cols, rows = 3, rh = h / rows;
+    for (let cx = 0; cx < cols; cx++) for (let r = 0; r < rows; r++) {
+      const x0 = cx * cw + 16, y0 = Y1 + r * rh + 16, w = cw - 32, hh = rh - 30, neon = (cx === 6 && r === 1), ring = (cx === 3 && r === 1);
+      if (!neon && !ring && rnd() < 0.34) continue; // nicho fechado (painel escuro)
+      ctx.fillStyle = '#060504'; ctx.fillRect(x0 - 5, y0 - 5, w + 10, hh + 10);
+      if (neon || ring) { ctx.fillStyle = '#120d09'; ctx.fillRect(x0, y0, w, hh); }
+      else {
+        const g = ctx.createRadialGradient(x0 + w / 2, y0 + hh * 0.5, 4, x0 + w / 2, y0 + hh * 0.5, w * 0.8);
+        g.addColorStop(0, '#ff9c48'); g.addColorStop(0.7, '#c45a1c'); g.addColorStop(1, '#7a3210');
+        ctx.fillStyle = g; ctx.fillRect(x0, y0, w, hh);
+        ctx.strokeStyle = 'rgba(255,190,120,0.9)'; ctx.lineWidth = 4; ctx.strokeRect(x0 + 2, y0 + 2, w - 4, hh - 4); // fita no contorno do nicho
+        let bx = x0 + 14; // garrafas em silhueta
+        while (bx < x0 + w - 22) {
+          const bw = 13 + rnd() * 8, bh = hh * (0.46 + rnd() * 0.22), by = y0 + hh - 6;
+          ctx.fillStyle = ['#1a0d06', '#2a1208', '#10140c', '#1c1206'][Math.floor(rnd() * 4)];
+          ctx.fillRect(bx, by - bh * 0.66, bw, bh * 0.66); ctx.fillRect(bx + bw * 0.32, by - bh, bw * 0.36, bh * 0.4);
+          ctx.fillStyle = 'rgba(255,220,170,0.35)'; ctx.fillRect(bx + 2, by - bh * 0.6, 2, bh * 0.5);
+          bx += bw + 5 + rnd() * 7;
+        }
+      }
+      const mx = x0 + w / 2, my = y0 + hh / 2;
+      if (ring) { // neon circular genérico
+        ctx.save(); ctx.shadowColor = '#ffd76a'; ctx.shadowBlur = 16; ctx.strokeStyle = '#fff1b8'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(mx, my, Math.min(w, hh) * 0.36, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      if (neon) { // neon amarelo do patrocinador (como na foto): pássaro estilizado em contorno + nome em cursiva simples
+        ctx.save(); ctx.shadowColor = '#ffd400'; ctx.shadowBlur = 14; ctx.strokeStyle = '#ffe94a'; ctx.fillStyle = '#ffe94a'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const u = Math.min(w, hh) / 100, bx0 = mx - 20 * u, by0 = y0 + hh * 0.1;
+        ctx.beginPath(); // corvo de perfil: cabeça, bico, dorso, cauda, peito
+        ctx.moveTo(bx0 + 4 * u, by0 + 14 * u); ctx.lineTo(bx0 - 8 * u, by0 + 17 * u); ctx.lineTo(bx0 + 3 * u, by0 + 20 * u);
+        ctx.quadraticCurveTo(bx0 + 2 * u, by0 + 40 * u, bx0 + 20 * u, by0 + 46 * u); ctx.lineTo(bx0 + 46 * u, by0 + 50 * u); ctx.lineTo(bx0 + 30 * u, by0 + 36 * u);
+        ctx.quadraticCurveTo(bx0 + 26 * u, by0 + 12 * u, bx0 + 12 * u, by0 + 8 * u); ctx.quadraticCurveTo(bx0 + 6 * u, by0 + 8 * u, bx0 + 4 * u, by0 + 14 * u);
+        ctx.moveTo(bx0 + 16 * u, by0 + 46 * u); ctx.lineTo(bx0 + 14 * u, by0 + 56 * u); ctx.moveTo(bx0 + 23 * u, by0 + 47 * u); ctx.lineTo(bx0 + 22 * u, by0 + 56 * u);
+        ctx.stroke();
+        ctx.font = `italic 700 ${Math.round(21 * u)}px "Brush Script MT", "Snell Roundhand", "Segoe Script", cursive`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        let fs = 21 * u; while (ctx.measureText('Jose Cuervo').width > w - 14 && fs > 8) { fs -= 1; ctx.font = `italic 700 ${Math.round(fs)}px "Brush Script MT", "Snell Roundhand", "Segoe Script", cursive`; }
+        ctx.fillText('Jose Cuervo', mx, y0 + hh * 0.8);
+        ctx.restore();
+      }
+    }
+    // fitas verticais de LED âmbar entre alguns nichos
+    for (const cx of [2, 5, 7, 10]) {
+      const x = cx * cw; ctx.save(); ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 22; ctx.fillStyle = '#ffd9a8';
+      ctx.fillRect(x - 4, Y1 + h * 0.22, 8, h * 0.5); ctx.restore();
+    }
+  }
+  return tex(c, { aniso: 8 });
 }
 
 // Prateleira de bar retroiluminada: painel âmbar, linhas de prateleira e silhuetas de garrafas.

@@ -74,6 +74,11 @@ export class Rig {
         return this.lookPose(p, V(info.x - 0.4, info.h + 1.55, info.z + 0.6), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0 });
       }
       const [fx, fzz] = info.f, [tx, tz] = info.t, d = P ? 6.4 : 4.3, side = info.len * (P ? 0.36 : 0.4);
+      if (info.sign) { // bar ao lado do palco: mais recuado e olhando mais alto, para o letreiro do teto caber no quadro (como na foto do cliente)
+        const dd = P ? 11.5 : 7.6, ps = V(info.x + fx * dd + tx * info.len * 0.46, info.h + 1.5, info.z + fzz * dd + tz * info.len * 0.46);
+        return this.lookPose(ps, V(info.x - tx * info.len * 0.05, info.h + 2.25, info.z - tz * info.len * 0.05), this.vfov(50, 44, 74), { drift: 0.25, mapMix: 0,
+          light: { pos: V(info.x + fx * 2.6, info.h + 2.7, info.z + fzz * 2.6), k: 40 } });
+      }
       const p = V(info.x + fx * d + tx * side, info.h + 1.95, info.z + fzz * d + tz * side);
       return this.lookPose(p, V(info.x - tx * info.len * 0.12, info.h + 1.5, info.z - tz * info.len * 0.12), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0,
         light: { pos: V(info.x + fx * 2.6 + tx * info.len * 0.1, info.h + 2.7, info.z + fzz * 2.6 + tz * info.len * 0.1), k: 95 } });

@@ -104,19 +104,19 @@ export function makeSky(U, CEIL) {
   const az = (ROOF.MOON_AZ_DEG * Math.PI) / 180, el = (ROOF.MOON_EL_DEG * Math.PI) / 180;
   const moon = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.time, uMoon: { value: moon }, uGain: U.skyK },
+    uniforms: { uTime: U.time, uMoon: { value: moon }, uGain: U.skyK, uDay: U.day },
     vertexShader: 'varying vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; }',
-    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uMoon; uniform float uGain;
+    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uMoon; uniform float uGain; uniform float uDay;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main(){
-        vec3 d = normalize(vDir); float el = clamp(d.y, 0.0, 1.0);
+        vec3 d = vDir * inversesqrt(max(dot(vDir, vDir), 1e-8)); float el = clamp(d.y, 0.0, 1.0);
         // gradiente azul-petróleo profundo + brilho quente de cidade perto do horizonte
         vec3 col = mix(vec3(0.010, 0.034, 0.058), vec3(0.002, 0.009, 0.022), smoothstep(0.08, 0.8, el));
-        col += vec3(0.20, 0.085, 0.035) * pow(1.0 - el, 7.0);
+        col += vec3(0.20, 0.085, 0.035) * pow(clamp(1.0 - el, 1e-4, 1.0), 7.0);
         // véu de nuvem bem tênue, iluminado por baixo pela cidade
-        vec2 sp = d.xz / (1.0 + d.y);
+        vec2 sp = d.xz / max(1.0 + d.y, 0.05);
         float cl = noise(sp * 5.0 + vec2(uTime * 0.004, 0.0)) * 0.6 + noise(sp * 13.0 - vec2(0.0, uTime * 0.006)) * 0.4;
         col += vec3(0.016, 0.013, 0.014) * smoothstep(0.5, 0.9, cl) * (1.0 - 0.6 * el);
         // estrelas: uma por célula (poucas), com no mínimo ~1 px e cintilação sutil
@@ -133,7 +133,17 @@ export function makeSky(U, CEIL) {
         float mare = 0.82 + 0.18 * noise(d.xz * 90.0 + d.y * 40.0);
         col = mix(col, vec3(1.0, 0.96, 0.86) * 1.5 * mare, disc);
         col += vec3(0.5, 0.62, 0.8) * (0.055 * exp(-ang * 14.0) + 0.16 * exp(-ang * 70.0)) * (1.0 - disc);
-        gl_FragColor = vec4(col * uGain, 1.0);
+        // modo dia: céu azul-claro com nuvens leves e o sol no lugar da lua (valores contidos: nada estourado)
+        if (uDay > 0.001) {
+          vec3 dcol = mix(vec3(0.62, 0.78, 0.95), vec3(0.20, 0.42, 0.80), smoothstep(0.0, 0.9, el));
+          float dc = noise(sp * 3.2 + vec2(uTime * 0.006, 0.0)) * 0.55 + noise(sp * 7.5 - vec2(0.0, uTime * 0.009)) * 0.3 + noise(sp * 17.0) * 0.15;
+          dcol = mix(dcol, vec3(1.0, 1.0, 0.98), smoothstep(0.52, 0.78, dc) * 0.85);
+          float sun = smoothstep(0.03, 0.022, ang);
+          dcol = mix(dcol, vec3(1.9, 1.75, 1.4), sun);
+          dcol += vec3(1.0, 0.9, 0.7) * (0.22 * exp(-ang * 9.0) + 0.5 * exp(-ang * 40.0)) * (1.0 - sun);
+          col = mix(col, dcol * 0.9, uDay);
+        }
+        gl_FragColor = vec4(clamp(col * uGain, 0.0, 16.0), 1.0);
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });

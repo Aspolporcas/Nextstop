@@ -2,7 +2,7 @@
 // até 4 luzes dinâmicas, vidro com transmissão falsa, emissivos + bloom). Ponto de entrada: createWorld.
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from './util.js';
-import { makeLightmap, makeFloorAO, makeWallTextures, makeNoise, makeSign, makeShelf, makeLogo, makeOnyx, makeEnvironment } from './textures.js';
+import { makeLightmap, makeFloorAO, makeWallTextures, makeNoise, makeSign, makeShelf, makeMarquee, makeLogo, makeOnyx, makeEnvironment } from './textures.js';
 import { makeMaterials } from './materials.js';
 import { buildArch, CEIL, CUT } from './arch.js';
 import { buildPlaces } from './places.js';
@@ -37,6 +37,8 @@ export async function createWorld({ canvas, venue } = {}) {
     palette: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
     // teto retrátil: deslocamento das folhas, poça de luar (cx, cz, rIn, abertura) / (ev.x, ev.z, v0, v1) e ganho do céu
     roofShift: { value: new THREE.Vector3() }, roofA: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, venue.ring.rIn, 0) }, roofB: { value: new THREE.Vector4(0, 1, 0, 0) }, skyK: { value: 1 },
+    // modo dia/noite (0 = noite, 1 = dia), cor do "papel" do fundo no mapa de dia, gradação final e limiar do bloom
+    day: { value: 0 }, paper: { value: new THREE.Color(1.5, 1.52, 1.56) }, tint: { value: new THREE.Color(0.86, 1.0, 1.1) }, bloomThr: { value: 0.85 },
   };
 
   // ------------------------------------------------------------ cena
@@ -46,7 +48,7 @@ export async function createWorld({ canvas, venue } = {}) {
   const envRT = makeEnvironment(renderer);
   scene.environment = envRT.texture; scene.environmentIntensity = 0.55;
 
-  const T = { noise: makeNoise(), sign: makeSign(), shelf: makeShelf(), logo: makeLogo(), onyx: makeOnyx(), wall: makeWallTextures(CEIL), lightmap: null };
+  const T = { noise: makeNoise(), sign: makeSign(), shelf: makeShelf(), marquee: makeMarquee(), logo: makeLogo(), onyx: makeOnyx(), wall: makeWallTextures(CEIL), lightmap: null };
   U.noise.value = T.noise;
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true; U.refl.value = black;
 
@@ -75,7 +77,14 @@ export async function createWorld({ canvas, venue } = {}) {
 
   // ------------------------------------------------------------ câmera, pós, reflexo
   const rig = new Rig(venue, arch, P);
-  const post = new Post(renderer, U);
+  // Alvos de cor: HalfFloat (HDR) onde é confiável; no iOS/iPadOS (WebKit) usamos 8 bits em sRGB — foi lá que o mapa
+  // apareceu com o piso branco estourado, e num alvo de 8 bits não há NaN/Inf nem valor acima de 1 para o bloom espalhar.
+  // canvas.dataset.hdr = 'on' | 'off' (ou ?hdr=on|off na URL) força um dos caminhos para teste.
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const isIOS = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1);
+  let hdrPref = String((canvas.dataset && canvas.dataset.hdr) || 'auto').toLowerCase();
+  try { const m = /[?&]hdr=(on|off)\b/.exec(location.search); if (m) hdrPref = m[1]; } catch { /* sem location */ }
+  const post = new Post(renderer, U, { hdr: hdrPref === 'on' ? true : hdrPref === 'off' ? false : !isIOS });
   const refl = new FloorReflection(U);
   const thumbCam = new THREE.PerspectiveCamera();
   let cssW = canvas.clientWidth || 1280, cssH = canvas.clientHeight || 800, dpr = 1, pxW = 2, pxH = 2, reflOn = true;
@@ -106,7 +115,7 @@ export async function createWorld({ canvas, venue } = {}) {
     pxW = Math.max(2, Math.round(cssW * dpr)); pxH = Math.max(2, Math.round(cssH * dpr));
     renderer.setSize(pxW, pxH, false);
     post.msaa = tier.msaa; post.bloomOn = tier.bloom; reflOn = tier.refl;
-    refl.setSize(pxW, pxH, post.type);
+    refl.setSize(pxW, pxH, post.type, post.colorSpace);
     rig.resize(cssW, cssH);
   }
 
@@ -130,23 +139,44 @@ export async function createWorld({ canvas, venue } = {}) {
   }
   applyRoof();
 
+  // ------------------------------------------------------------ dia / noite (estado + animação)
+  const DAY_MS = 1800;
+  const daySt = { value: 0, target: 0, moving: false, from: 0, s: 0, dur: 1, resolve: null, fresh: false };
+  const NIGHT_BG = new THREE.Color(0x020304), NIGHT_FOG = new THREE.Color(0x07141b), DAY_FOG = new THREE.Color(0.5, 0.53, 0.56);
+  const NIGHT_TINT = new THREE.Color(0.86, 1.0, 1.1), DAY_TINT = new THREE.Color(1.0, 1.0, 1.0), DAY_BG_IN = new THREE.Color(0.32, 0.36, 0.4);
+  function settleDay() { const r = daySt.resolve; daySt.resolve = null; if (r) r(); }
+  function stepDay(dt) {
+    if (!daySt.moving) return;
+    if (daySt.fresh) { daySt.fresh = false; return; }
+    daySt.s = Math.min(1, daySt.s + dt / daySt.dur);
+    const e = 0.5 - 0.5 * Math.cos(Math.PI * daySt.s);
+    daySt.value = daySt.s >= 1 ? daySt.target : lerp(daySt.from, daySt.target, e);
+    if (daySt.s >= 1) { daySt.moving = false; settleDay(); }
+  }
+
   // ------------------------------------------------------------ estado visual por vista
   const tmp = new THREE.Vector3(), c0 = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color();
   function applyView(cam, mapMix, cut, pose, corner = 0) {
     const seat = pose && pose.seat; U.corner.value = corner;
     U.mapMix.value = mapMix;
+    const day = daySt.value; U.day.value = day;
     const cutT = smoothstep(0.1, 0.92, cut);
     clipPlane.constant = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT);
     const above = cam.position.y > CEIL - 0.1;
     arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, folhas do teto e céu
-    beams.visible = cut < 0.6; U.beamK.value = 1 - smoothstep(0.1, 0.6, cut);
+    beams.visible = cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
     const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;
     const ro = roofSt.open; // teto aberto: um toque de luar no ambiente e um pouco menos de névoa
-    hemi.intensity = lerp(0.2 + 0.09 * ro, 2.4, mapMix);
-    scene.fog.density = lerp(0.0072 * (1 - 0.16 * ro), 0.0006, smoothstep(0, 0.7, Math.max(mapMix, cut)));
+    hemi.intensity = lerp(0.2 + 0.09 * ro, 2.4, mapMix) + 1.2 * day;
+    scene.fog.density = lerp(0.0072 * (1 - 0.16 * ro), 0.0006, smoothstep(0, 0.7, Math.max(mapMix, cut))) * (1 - 0.85 * day);
+    scene.fog.color.copy(NIGHT_FOG).lerp(DAY_FOG, day);
+    // fundo: de noite quase preto; de dia, "papel" claro na vista de cima (e cinza-azulado por trás do corte nas internas)
+    c0.copy(DAY_BG_IN).lerp(U.paper.value, smoothstep(0.3, 0.9, mapMix)); scene.background.copy(NIGHT_BG).lerp(c0, day);
+    renderer.setClearColor(scene.background, 1);
+    U.tint.value.copy(NIGHT_TINT).lerp(DAY_TINT, day); U.bloomThr.value = lerp(0.85, 2.4, day);
     scene.environmentIntensity = lerp(0.55, 0.8, mapMix);
     U.reflK.value = 1 - smoothstep(0.25, 0.8, cut);
-    U.bloom.value = lerp(0.16, 0.085, mapMix); U.vignette.value = lerp(0.85, 0.3, mapMix); U.exposure.value = lerp(0.6, 0.66, mapMix);
+    U.bloom.value = lerp(0.16, 0.085, mapMix) * (1 - 0.6 * day); U.vignette.value = lerp(0.85, 0.3, mapMix) * (1 - 0.75 * day); U.exposure.value = lerp(0.6, 0.66, mapMix);
     // luz de preenchimento: acompanha a câmera (logo à frente e acima), como um rebatedor de fotógrafo
     cam.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(-1, 0, 0); tmp.normalize();
     // 4ª luz: no assento é um pendente quente logo acima de quem olha; nas tomadas gerais, luz de serviço alta no meio da pista
@@ -190,7 +220,7 @@ export async function createWorld({ canvas, venue } = {}) {
     const rawDt = last ? (now - last) / 1000 : 0.016; last = now;
     const dt = clamp(rawDt, 0, 0.25); time += dt;
     // o voo anda no relógio real (até 1 s por quadro): com fps baixo ele continua durando o que foi pedido
-    rig.update(dt, time, clamp(rawDt, 0, 1)); stepRoof(clamp(rawDt, 0, 1)); P.update(dt); animate(time);
+    rig.update(dt, time, clamp(rawDt, 0, 1)); stepRoof(clamp(rawDt, 0, 1)); stepDay(clamp(rawDt, 0, 1)); P.update(dt); animate(time);
     renderMain();
     stat.fps = lerp(stat.fps || 1 / Math.max(rawDt, 1e-3), 1 / Math.max(rawDt, 1e-3), 0.1);
     adapt(rawDt);
@@ -203,7 +233,7 @@ export async function createWorld({ canvas, venue } = {}) {
     start() { if (running || disposed) return; running = true; last = 0; raf = requestAnimationFrame(frame); },
     stop() { running = false; cancelAnimationFrame(raf); },
     dispose() {
-      if (disposed) return; world.stop(); disposed = true; listeners.clear(); rig.cancel(); roofSt.moving = false; roofSt.target = roofSt.open; settleRoof(); // resolve o voo e o movimento do teto pendentes
+      if (disposed) return; world.stop(); disposed = true; listeners.clear(); rig.cancel(); roofSt.moving = false; roofSt.target = roofSt.open; settleRoof(); daySt.moving = false; daySt.target = daySt.value; settleDay(); // resolve o voo e o movimento do teto pendentes
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
       for (const k in T) { const t = T[k]; if (t && t.dispose) t.dispose(); else if (t) Object.values(t).forEach((x) => x.dispose && x.dispose()); }
       envRT.dispose(); post.dispose(); refl.dispose(); U.state.value && U.state.value.dispose(); renderer.dispose();
@@ -244,6 +274,29 @@ export async function createWorld({ canvas, venue } = {}) {
       } catch (e) { console.warn('[world] setRoof falhou', e); return Promise.resolve(); }
     },
     roof() { return { open: roofSt.open, target: roofSt.target, moving: roofSt.moving }; },
+    // Modo dia/noite. on: true/false ou 0..1 (0 = noite, 1 = dia). Resolve ao chegar ou ao ser substituída; nunca rejeita.
+    setDaylight(on, opts) {
+      try {
+        let tgt = on === true ? 1 : on === false ? 0 : Number(on);
+        if (!isFinite(tgt)) { console.warn('[world] setDaylight: valor inválido', on); return Promise.resolve(); }
+        tgt = clamp(tgt, 0, 1);
+        const o = opts && typeof opts === 'object' ? opts : {};
+        let dur = o.duration === undefined || o.duration === null ? DAY_MS : Number(o.duration);
+        if (!isFinite(dur) || dur < 0) dur = DAY_MS;
+        settleDay(); // a chamada anterior (se houver) resolve aqui
+        if (disposed) return Promise.resolve();
+        const dist = Math.abs(tgt - daySt.value);
+        daySt.target = tgt;
+        if (o.immediate === true || dur === 0 || dist < 1e-4) {
+          daySt.value = tgt; daySt.moving = false;
+          if (!running) renderMain();
+          return Promise.resolve();
+        }
+        daySt.from = daySt.value; daySt.s = 0; daySt.dur = Math.max(0.05, (dur / 1000) * dist); daySt.moving = true; daySt.fresh = true;
+        return new Promise((res) => { daySt.resolve = res; });
+      } catch (e) { console.warn('[world] setDaylight falhou', e); return Promise.resolve(); }
+    },
+    daylight() { return { value: daySt.value, target: daySt.target, moving: daySt.moving }; },
     mapPan(dx, dy) { if (isFinite(dx) && isFinite(dy)) rig.mapPan(dx, dy); },
     mapZoom(factor, clientX, clientY) {
       const b = canvas.getBoundingClientRect();
