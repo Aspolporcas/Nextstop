@@ -13,6 +13,21 @@ const WARM = rgb(0xffb070), WARM_W = rgb(0xffd9b0), TEAL = rgb(0x39c6e0), AMBER 
 const RINGC = [1.0, 0.74, 0.46]; // anel de luz: branco-quente (não compete com as cores de categoria)
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const SV0 = 0.625; // atlas das placas: SAÍDA na faixa de cima (v ≥ SV0), pictogramas dos banheiros embaixo
+const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
+// Camarote em arquibancada (modelo do cliente): a plataforma indicada é fatiada em patamares, um por lounge, que
+// descem em direção ao palco. O patamar onde chega a escada fica na altura nominal do nível; cada patamar mais longe
+// do palco sobe `up`, cada um mais perto desce `down`. Só alturas mudam: x,z dos lugares ficam como em venue.json.
+export const CAM_TIERS = { platform: 'camarote-arco', up: 0.25, down: 0.15, railMin: 0.5 };
+// recorta um polígono pela faixa x0 ≤ x ≤ x1 (Sutherland–Hodgman, um semiplano de cada vez)
+function clipX(poly, x, keepGreater) {
+  const out = [], ins = (q) => (keepGreater ? q[0] >= x : q[0] <= x);
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], ia = ins(a), ib = ins(b);
+    if (ia) out.push(a);
+    if (ia !== ib) { const t = (x - a[0]) / (b[0] - a[0]); out.push([x, a[1] + (b[1] - a[1]) * t]); }
+  }
+  return out;
+}
 const C_DARK = rgb(0x0d0e10), C_DARK2 = rgb(0x17181c), C_METAL = rgb(0x8a8f98), C_BLACKM = rgb(0x26282c), C_BRASS = rgb(0xb08a4a);
 
 function beamBetween(geo, a, b, t, col) {
@@ -30,16 +45,36 @@ const mat4 = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(new TH
 export function buildArch(venue, M) {
   const LH = Object.fromEntries(venue.levels.map((l) => [l.id, l.h]));
   const outline = dedupe(ccw(venue.outline));
-  const plats = venue.platforms.map((p) => ({ ...p, h: LH[p.level], poly: dedupe(ccw(p.poly)) }));
+  const plats = [];
+  for (const p of venue.platforms) {
+    const base = { ...p, h: LH[p.level], poly: dedupe(ccw(p.poly)) };
+    const ls = p.id !== CAM_TIERS.platform ? [] : venue.places.filter((q) => q.level === p.level && q.poly && pointInPoly(q.x, q.z, base.poly))
+      .map((q) => ({ x0: Math.min(...q.poly.map((v) => v[0])), x1: Math.max(...q.poly.map((v) => v[0])) })).sort((a, b) => a.x0 - b.x0);
+    if (ls.length < 2) { plats.push(base); continue; }
+    // divisórias no meio do vão entre lounges vizinhos; patamar de referência = onde chega a escada do nível
+    const div = ls.slice(0, -1).map((l, i) => (l.x1 + ls[i + 1].x0) / 2);
+    const st = venue.stairs.find((s) => s.to === p.level), sx = st ? st.x + st.up[0] * (st.w / 2 + 0.4) : ls[0].x0;
+    let ref = div.findIndex((d) => sx < d); if (ref < 0) ref = ls.length - 1;
+    const hMax = Math.max(...venue.levels.map((l) => l.h)) - 0.15;
+    ls.forEach((l, i) => {
+      let poly = base.poly;
+      if (i > 0) poly = clipX(poly, div[i - 1], true);
+      if (i < ls.length - 1) poly = clipX(poly, div[i], false);
+      poly = dedupe(poly); if (poly.length < 3) return;
+      const h = Math.min(hMax, base.h + (i > ref ? (i - ref) * CAM_TIERS.up : (i - ref) * CAM_TIERS.down));
+      plats.push({ ...p, id: `${p.id}:${i}`, tier: true, h, poly });
+    });
+  }
   const stage = { ...venue.stage, poly: dedupe(ccw(venue.stage.poly)) };
   const platAt = (x, z) => { let h = 0; for (const p of plats) if (p.h > h && pointInPoly(x, z, p.poly)) h = p.h; return h; };
   const floorAt = (x, z) => Math.max(platAt(x, z), pointInPoly(x, z, stage.poly) ? stage.h : 0);
   const inside = (x, z) => pointInPoly(x, z, outline);
   const stairRects = venue.stairs.map((s) => ({ ...s, x0: s.x - s.w / 2, x1: s.x + s.w / 2, z0: s.z - s.d / 2, z1: s.z + s.d / 2 }));
-  const inStair = (x, z, m = 0.08) => stairRects.some((s) => x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m);
+  // boca de escada: borda atravessada por quem sobe/desce (perpendicular ao sentido do lance); as laterais levam guarda-corpo
+  const stairMouth = (x, z, ux, uz, m = 0.08) => stairRects.some((s) => x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m && Math.abs(ux * s.up[0] + uz * s.up[1]) < 0.5);
 
   const G = { floor: new Geo(), plat: new Geo(), wall: new Geo(), dark: new Geo(), metal: new Geo(), gloss: new Geo(), emis: new Geo(), glass: new Geo(),
-    shelf: new Geo(), onyx: new Geo(), sign: new Geo(), ceil: new Geo(), rigMetal: new Geo(), rigEmis: new Geo(), cap: new Geo() };
+    shelf: new Geo(), onyx: new Geo(), sign: new Geo(), ceil: new Geo(), rigMetal: new Geo(), rigEmis: new Geo(), cap: new Geo(), marquee: new Geo() };
   const beams = [];      // feixes de luz (definição; a malha instanciada fica em fx.js)
   const barStools = [];  // banquetas de bar (instanciadas em places.js)
   const anchors = {};    // âncoras de rótulo: bares e palco
@@ -110,11 +145,15 @@ export function buildArch(venue, M) {
         // filete de LED logo abaixo da borda
         const e0 = [p0[0] + ox * 0.012, p0[1] + oz * 0.012], e1 = [p1[0] + ox * 0.012, p1[1] + oz * 0.012];
         G.emis.wall(e0, e1, p.h - 0.11, p.h - 0.04, false, mul(WARM, 3.4));
-        if (inStair(qx, qz)) continue; // boca de escada: sem guarda-corpo
-        const g0 = [p0[0] - ox * 0.05, p0[1] - oz * 0.05], g1 = [p1[0] - ox * 0.05, p1[1] - oz * 0.05];
-        G.glass.wall(g0, g1, p.h + 0.02, p.h + 1.06, false, [1, 1, 1]);
-        beamBetween(G.metal, [g0[0], p.h + 1.08, g0[1]], [g1[0], p.h + 1.08, g1[1]], 0.045, C_BRASS);
-        beamBetween(G.metal, [g0[0], p.h + 0.03, g0[1]], [g1[0], p.h + 0.03, g1[1]], 0.05, C_BLACKM);
+        if (stairMouth(qx, qz, ux, uz)) continue; // boca de escada: sem guarda-corpo
+        if (p.tier && p.h - low < CAM_TIERS.railMin) continue; // degrau entre patamares da arquibancada: sem guarda-corpo
+        // guarda-corpo preto (montantes + corrimão + barra intermediária), como no modelo do cliente
+        const g0 = [p0[0] - ox * 0.06, p0[1] - oz * 0.06], g1 = [p1[0] - ox * 0.06, p1[1] - oz * 0.06];
+        beamBetween(G.dark, [g0[0], p.h + 1.05, g0[1]], [g1[0], p.h + 1.05, g1[1]], 0.065, C_RAIL);
+        beamBetween(G.dark, [g0[0], p.h + 0.56, g0[1]], [g1[0], p.h + 0.56, g1[1]], 0.03, C_RAIL);
+        beamBetween(G.dark, [g0[0], p.h + 0.1, g0[1]], [g1[0], p.h + 0.1, g1[1]], 0.03, C_RAIL);
+        if (k % 2 === 0) beamBetween(G.dark, [g0[0], p.h, g0[1]], [g0[0], p.h + 1.05, g0[1]], 0.05, C_RAIL);
+        if (k === steps - 1) beamBetween(G.dark, [g1[0], p.h, g1[1]], [g1[0], p.h + 1.05, g1[1]], 0.05, C_RAIL);
         railRuns.push([g0, g1, p.h]);
       }
     }
