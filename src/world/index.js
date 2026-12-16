@@ -310,10 +310,10 @@ export async function createWorld({ canvas, venue } = {}) {
       const cam = rig.cam; tmp.set((x / b.width) * 2 - 1, -(y / b.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
       return P.pick(cam.position, tmp);
     },
-    project(id) {
+    project(id, off) { // off = [dx, dz] em metros: desloca só o rótulo (mesas coladas no 3D, números separados no mapa)
       const r = P.byId.get(id), a = r ? r.anchor : (id === 'stage' ? arch.anchors.stage : (arch.anchors[id] && arch.anchors[id].isVector3 ? arch.anchors[id] : null));
       if (!a) return { x: 0, y: 0, visible: false };
-      tmp.copy(a).project(rig.cam);
+      tmp.copy(a); if (off) { tmp.x += off[0]; tmp.z += off[1]; } tmp.project(rig.cam);
       const x = (tmp.x * 0.5 + 0.5) * cssW, y = (-tmp.y * 0.5 + 0.5) * cssH;
       return { x, y, visible: tmp.z > -1 && tmp.z < 1 && x >= 0 && x <= cssW && y >= 0 && y <= cssH };
     },

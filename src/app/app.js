@@ -206,7 +206,7 @@ export function createApp({ world, venue, flat = false }) {
     screenPos.clear();
     for (const p of places) {
       const node = hs.get(p.id);
-      const pt = world.project(p.id);
+      const pt = world.project(p.id, state.view === 'map' && !state.viewer ? p.mapOff : undefined);
       if (!pt || !pt.visible) { if (node.style.display !== 'none') node.style.display = 'none'; continue; }
       if (node.style.display) node.style.display = '';
       node.style.transform = `translate3d(${pt.x.toFixed(1)}px,${pt.y.toFixed(1)}px,0)`;
