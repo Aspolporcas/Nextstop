@@ -148,6 +148,9 @@ export function makeWallTextures(wallH) {
   ex.globalCompositeOperation = 'lighter';
   ex.fillStyle = 'rgba(255,170,96,0.9)'; ex.fillRect(0, yW - 5, W, 3);
   for (const cx of [W * 0.25, W * 0.75]) { ex.fillStyle = 'rgba(255,226,184,1)'; ex.fillRect(cx - 4, yW + 0.06 * m, 8, 11); }
+  // Pedido do cliente: as paredes da casa são TODAS PRETAS, lisas — sem ripado, arandelas, sanca nem rodapé de luz.
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0a0a0c'; ctx.fillRect(0, 0, W, H);
+  ex.globalCompositeOperation = 'source-over'; ex.globalAlpha = 1; ex.fillStyle = '#000'; ex.fillRect(0, 0, W, H);
   // topo: leve azul-petróleo vindo do teto
   g = ex.createLinearGradient(0, 0, 0, 3.2 * m);
   g.addColorStop(0, 'rgba(20,70,90,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
