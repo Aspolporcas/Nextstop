@@ -31,6 +31,7 @@ export function createApp({ world, venue, flat = false }) {
     bar: null,            // bar em foco na aba Bares
     look: { yaw: 0, pitch: 0, vyaw: 0 },
     roof: false,          // teto retrátil aberto?
+    day: false,           // modo dia (claro)?
   };
   let flight = 0;         // contador para ignorar voos de câmera que foram substituídos
 
@@ -293,6 +294,22 @@ export function createApp({ world, venue, flat = false }) {
     world.setRoof(state.roof, { immediate: immediate || reducedMotion(), duration });
   }
   roofButtons.forEach((b) => b.addEventListener('click', () => { roofTouched = true; setRoof(!state.roof); }));
+
+  // ── modo dia / noite ──────────────────────────────────────────────────
+  const hasDay = !flat && typeof world.setDaylight === 'function';
+  const dayBtn = $('#daylight');
+  if (!hasDay) body.dataset.noday = '';
+  function setDay(on, { immediate = false } = {}) {
+    if (!hasDay) return;
+    state.day = !!on;
+    if (state.day) body.dataset.day = ''; else delete body.dataset.day;
+    dayBtn.setAttribute('aria-pressed', String(state.day));
+    $('span', dayBtn).textContent = state.day ? 'Modo noite' : 'Modo dia';
+    thumbs.clear();
+    world.setDaylight(state.day, { immediate: immediate || reducedMotion() });
+    try { localStorage.setItem('vilajk-dia', state.day ? '1' : '0'); } catch { /* sem armazenamento */ }
+  }
+  dayBtn.addEventListener('click', () => setDay(!state.day));
 
   // ── ponteiro no mapa (arrastar, zoom, toque) e na vista 360° ───────────
   const pointers = new Map();
@@ -598,6 +615,7 @@ export function createApp({ world, venue, flat = false }) {
   function start() {
     renderPanel(); applyFilter(); fitCanvas();
     world.start();
+    try { if (localStorage.getItem('vilajk-dia') === '1') setDay(true, { immediate: true }); } catch { /* sem armazenamento */ }
     const link = readHash();
     if (link.place) {
       setRoof(true, { immediate: true });
@@ -616,5 +634,5 @@ export function createApp({ world, venue, flat = false }) {
     }
   }
 
-  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, openList, closeList };
+  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, setDay, openList, closeList };
 }

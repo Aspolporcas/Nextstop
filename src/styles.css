@@ -104,6 +104,18 @@ body[data-view="map"] #shade { opacity: .75; }
 body:not([data-view="hero"]):not([data-view="scene"]) #roof, body[data-noroof] .roof { opacity: 0; visibility: hidden; pointer-events: none; }
 body[data-viewer] #roof { filter: blur(14px); opacity: .45; pointer-events: none; }
 
+/* ── modo dia / noite ────────────────────────────────────────────────── */
+#daylight { position: fixed; z-index: 10; right: var(--pad); bottom: calc(14px + var(--safe-b)); }
+body[data-view="loading"] #daylight, body[data-noday] #daylight { opacity: 0; visibility: hidden; pointer-events: none; }
+body[data-view="map"] #daylight { bottom: auto; top: clamp(60px, 9vh, 76px); }
+body[data-viewer] #daylight { filter: blur(14px); opacity: .45; pointer-events: none; }
+#daylight[aria-pressed="true"] { background: #fff; color: #0b0d12; border-color: #fff; }
+/* de dia o fundo é claro: o que fica solto sobre ele passa a ser escuro */
+body[data-day][data-view="map"] :is(.brand, .credit, .brand span) { color: #14161c; }
+body[data-day][data-view="map"] #shade { opacity: 0; }
+body[data-day]:is([data-view="hero"], [data-view="scene"]) #shade { opacity: 1; }
+body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 14, 20, .72); }
+
 /* ── botões ──────────────────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; height: 38px; padding: 0 22px; border-radius: 999px;
