@@ -299,7 +299,7 @@ export function createApp({ world, venue, flat = false }) {
   let gesture = null;   // { moved, pinch }
   canvas.addEventListener('pointerdown', (e) => {
     if (state.view !== 'map' && !state.viewer) return;
-    canvas.setPointerCapture?.(e.pointerId);
+    try { canvas.setPointerCapture?.(e.pointerId); } catch { /* ponteiro sintético ou já solto */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) gesture = { moved: 0, pinch: false, x0: e.clientX, y0: e.clientY };
     if (pointers.size === 2) gesture.pinch = true;

@@ -1,0 +1,317 @@
+// Mundo 3D da Vila JK: PBR com luzes reais (ambiente PMREM procedural, piso com reflexo planar,
+// até 4 luzes dinâmicas, vidro com transmissão falsa, emissivos + bloom). Ponto de entrada: createWorld.
+import * as THREE from 'three';
+import { clamp, lerp, smoothstep } from './util.js';
+import { makeLightmap, makeFloorAO, makeWallTextures, makeNoise, makeSign, makeShelf, makeLogo, makeOnyx, makeEnvironment } from './textures.js';
+import { makeMaterials } from './materials.js';
+import { buildArch, CEIL, CUT } from './arch.js';
+import { buildPlaces } from './places.js';
+import { makeScreen, makeBeams, FloorReflection, Post } from './fx.js';
+import { Rig } from './camera.js';
+import { ROOF, roofFrame, roofGap, makeSky } from './roof.js';
+
+export async function createWorld({ canvas, venue } = {}) {
+  if (!canvas || !venue || !Array.isArray(venue.places)) throw new Error('createWorld: informe { canvas, venue }.');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  } catch (err) {
+    throw new Error('WebGL indisponível neste navegador/dispositivo: ' + (err && err.message ? err.message : err));
+  }
+  const gl = renderer.getContext();
+  if (!gl || (typeof gl.isContextLost === 'function' && gl.isContextLost())) { renderer.dispose(); throw new Error('WebGL indisponível: contexto perdido.'); }
+  let software = false;
+  try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); software = /swiftshader|llvmpipe|software/i.test(ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''); } catch { /* sem a extensão */ }
+  try { if (document.fonts && document.fonts.load) await Promise.race([document.fonts.load('700 54px Inter'), new Promise((r) => setTimeout(r, 400))]); } catch { /* fonte opcional */ }
+
+  renderer.setPixelRatio(1); renderer.autoClear = false; renderer.info.autoReset = false;
+  renderer.setClearColor(0x020304, 1); renderer.toneMapping = THREE.NoToneMapping;
+  const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1000);
+  renderer.clippingPlanes = [clipPlane];
+
+  // ------------------------------------------------------------ uniformes compartilhados
+  const U = {
+    time: { value: 0 }, mapMix: { value: 0 }, refl: { value: null }, reflVP: { value: new THREE.Matrix4() }, reflK: { value: 1 },
+    noise: { value: null }, state: { value: null }, stateW: { value: 1 }, lampCol: { value: new THREE.Color(1.0, 0.6, 0.32).multiplyScalar(1.7) },
+    beamK: { value: 1 }, corner: { value: 0 }, bloom: { value: 0.16 }, exposure: { value: 0.6 }, vignette: { value: 0.85 },
+    palette: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+    // teto retrátil: deslocamento das folhas, poça de luar (cx, cz, rIn, abertura) / (ev.x, ev.z, v0, v1) e ganho do céu
+    roofShift: { value: new THREE.Vector3() }, roofA: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, venue.ring.rIn, 0) }, roofB: { value: new THREE.Vector4(0, 1, 0, 0) }, skyK: { value: 1 },
+  };
+
+  // ------------------------------------------------------------ cena
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020304);
+  scene.fog = new THREE.FogExp2(0x07141b, 0.0072);
+  const envRT = makeEnvironment(renderer);
+  scene.environment = envRT.texture; scene.environmentIntensity = 0.55;
+
+  const T = { noise: makeNoise(), sign: makeSign(), shelf: makeShelf(), logo: makeLogo(), onyx: makeOnyx(), wall: makeWallTextures(CEIL), lightmap: null };
+  U.noise.value = T.noise;
+  const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true; U.refl.value = black;
+
+  // o mapa de luz precisa saber onde ficam os lugares; os materiais precisam do mapa de luz
+  const prePlaces = venue.places.map((p) => ({ cx: p.x, cz: p.z, isLounge: p.kind !== 'mesa4' && p.kind !== 'mesa6' }));
+  T.lightmap = makeLightmap(venue, prePlaces); T.ao = makeFloorAO(venue);
+  const M = makeMaterials(T, U);
+  const arch = buildArch(venue, M);
+  const P = buildPlaces(venue, arch, M, U);
+  arch.finalize();
+  scene.add(arch.group, P.group);
+  const screen = makeScreen(arch.anchors.screen, T.logo, U); scene.add(screen);
+  const beams = makeBeams(arch.beams, U); scene.add(beams);
+  const sky = makeSky(U, CEIL); arch.rig.add(sky); // céu noturno: só aparece pelo furo do teto
+
+  // ------------------------------------------------------------ luzes reais (4) + hemisférica de preenchimento
+  const KEY_K = 430;
+  const hemi = new THREE.HemisphereLight(0x2c5a70, 0x1c120c, 0.2);
+  const fz = venue.stage.focus[1];
+  const keyL = new THREE.SpotLight(0xffc49a, KEY_K, 70, 0.7, 0.9, 1.5); keyL.position.set(-9.5, 8.6, fz); keyL.target.position.set(-26.5, 1.5, fz);
+  const screenL = new THREE.PointLight(0x40c8ff, 300, 80, 1.6); screenL.position.set(-21.5, 6.4, fz);
+  const barInfo = arch.anchors['bar-central:info'] || { x: 14.7, z: 5, h: 0 };
+  const barL = new THREE.PointLight(0xff9a44, 300, 34, 1.7); barL.position.set(barInfo.x, barInfo.h + 3.2, barInfo.z);
+  const fillL = new THREE.PointLight(0xffb478, 60, 22, 1.7);
+  for (const l of [hemi, keyL, keyL.target, screenL, barL, fillL]) { l.layers.enable(1); scene.add(l); }
+
+  // ------------------------------------------------------------ câmera, pós, reflexo
+  const rig = new Rig(venue, arch, P);
+  const post = new Post(renderer, U);
+  const refl = new FloorReflection(U);
+  const thumbCam = new THREE.PerspectiveCamera();
+  let cssW = canvas.clientWidth || 1280, cssH = canvas.clientHeight || 800, dpr = 1, pxW = 2, pxH = 2, reflOn = true;
+  // Qualidade adaptativa (desce E sobe). Degraus: DPR/MSAA primeiro, por último reflexo planar e bloom.
+  // canvas.dataset.quality = 'low' | 'medium' | 'high' fixa um degrau; 'auto' (padrão) adapta. Em rasterizador por
+  // software (telas de teste) o fps não é medida, então o modo automático fica no degrau cheio.
+  const TIERS = [{ dpr: 2, msaa: 4, bloom: true, refl: true }, { dpr: 1.25, msaa: 4, bloom: true, refl: true }, { dpr: 1, msaa: 2, bloom: true, refl: true },
+    { dpr: 1, msaa: 0, bloom: true, refl: true }, { dpr: 0.8, msaa: 0, bloom: false, refl: false }];
+  const forced = String((canvas.dataset && canvas.dataset.quality) || 'auto').toLowerCase();
+  const quality = { tier: forced === 'low' ? TIERS.length - 1 : forced === 'medium' ? 2 : 0, acc: 0, n: 0, warm: 0, good: 0, ups: 0 };
+  const adaptive = !software && !(forced === 'low' || forced === 'medium' || forced === 'high');
+  function adapt(rawDt) {
+    if (!adaptive || rawDt > 0.25) return;
+    if (quality.warm < 1.5) { quality.warm += rawDt; return; }
+    quality.acc += rawDt; quality.n++;
+    if (quality.acc < 2) return;
+    const avg = (quality.acc / quality.n) * 1000; quality.acc = 0; quality.n = 0;
+    if (avg > 40 && quality.tier < TIERS.length - 1) { quality.tier++; quality.good = 0; applySize(); }
+    else if (avg < 13 && quality.tier > 0 && quality.ups < 3) { if (++quality.good >= 5) { quality.tier--; quality.ups++; quality.good = 0; applySize(); } }
+    else quality.good = 0;
+  }
+  function applySize() {
+    const tier = TIERS[quality.tier], small = Math.min(cssW, cssH) < 520;
+    const cap = Math.min(tier.dpr, small ? 1.5 : 2);
+    dpr = Math.min(window.devicePixelRatio || 1, cap);
+    dpr = Math.min(dpr, Math.sqrt(2.8e6 / Math.max(1, cssW * cssH))); // teto de pixels
+    dpr = Math.max(dpr, Math.min(0.75, tier.dpr));
+    pxW = Math.max(2, Math.round(cssW * dpr)); pxH = Math.max(2, Math.round(cssH * dpr));
+    renderer.setSize(pxW, pxH, false);
+    post.msaa = tier.msaa; post.bloomOn = tier.bloom; reflOn = tier.refl;
+    refl.setSize(pxW, pxH, post.type);
+    rig.resize(cssW, cssH);
+  }
+
+  // ------------------------------------------------------------ teto retrátil (estado + animação)
+  const RF = roofFrame(venue.ring);
+  const roofSt = { open: 0, target: 0, moving: false, from: 0, s: 0, dur: 1, resolve: null };
+  function applyRoof() {
+    const o = roofSt.open, g = roofGap(venue.ring, o);
+    U.roofShift.value.set(RF.ev[0], 0, RF.ev[1]).multiplyScalar(RF.travel * o);
+    U.roofA.value.w = o; U.roofB.value.set(RF.ev[0], RF.ev[1], g[0], g[1]);
+  }
+  function settleRoof() { const r = roofSt.resolve; roofSt.resolve = null; if (r) r(); }
+  function stepRoof(dt) {
+    if (!roofSt.moving) return;
+    if (roofSt.fresh) { roofSt.fresh = false; return; } // o relógio começa no primeiro quadro depois do pedido
+    roofSt.s = Math.min(1, roofSt.s + dt / roofSt.dur);
+    const e = 0.5 - 0.5 * Math.cos(Math.PI * roofSt.s); // parte e chega devagar
+    roofSt.open = roofSt.s >= 1 ? roofSt.target : lerp(roofSt.from, roofSt.target, e);
+    applyRoof();
+    if (roofSt.s >= 1) { roofSt.moving = false; settleRoof(); }
+  }
+  applyRoof();
+
+  // ------------------------------------------------------------ estado visual por vista
+  const tmp = new THREE.Vector3(), c0 = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color();
+  function applyView(cam, mapMix, cut, pose, corner = 0) {
+    const seat = pose && pose.seat; U.corner.value = corner;
+    U.mapMix.value = mapMix;
+    const cutT = smoothstep(0.1, 0.92, cut);
+    clipPlane.constant = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT);
+    const above = cam.position.y > CEIL - 0.1;
+    arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, folhas do teto e céu
+    beams.visible = cut < 0.6; U.beamK.value = 1 - smoothstep(0.1, 0.6, cut);
+    const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;
+    const ro = roofSt.open; // teto aberto: um toque de luar no ambiente e um pouco menos de névoa
+    hemi.intensity = lerp(0.2 + 0.09 * ro, 2.4, mapMix);
+    scene.fog.density = lerp(0.0072 * (1 - 0.16 * ro), 0.0006, smoothstep(0, 0.7, Math.max(mapMix, cut)));
+    scene.environmentIntensity = lerp(0.55, 0.8, mapMix);
+    U.reflK.value = 1 - smoothstep(0.25, 0.8, cut);
+    U.bloom.value = lerp(0.16, 0.085, mapMix); U.vignette.value = lerp(0.85, 0.3, mapMix); U.exposure.value = lerp(0.6, 0.66, mapMix);
+    // luz de preenchimento: acompanha a câmera (logo à frente e acima), como um rebatedor de fotógrafo
+    cam.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(-1, 0, 0); tmp.normalize();
+    // 4ª luz: no assento é um pendente quente logo acima de quem olha; nas tomadas gerais, luz de serviço alta no meio da pista
+    if (seat) { fillL.position.copy(cam.position).addScaledVector(tmp, 0.4); fillL.position.y += 1.6; fillL.intensity = 7; fillL.distance = 10; }
+    else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k; fillL.distance = 22; }
+    else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
+    keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 210 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
+  }
+  function animate(t) {
+    U.time.value = t;
+    const ph = t * 0.035;
+    c0.setHSL(0.56 + 0.04 * Math.sin(ph), 0.95, 0.2, THREE.SRGBColorSpace);
+    c1.setHSL(0.5 + 0.06 * Math.sin(ph * 1.3 + 1.0), 1.0, 0.56, THREE.SRGBColorSpace);
+    c2.setHSL(0.9 + 0.05 * Math.sin(ph * 0.7 + 2.0), 1.0, 0.6, THREE.SRGBColorSpace);
+    const pal = U.palette.value; pal[0].copy(c0); pal[1].copy(c1); pal[2].copy(c2);
+    screenL.color.setRGB(c1.r * 0.62 + c0.r * 0.5 + c2.r * 0.22, c1.g * 0.62 + c0.g * 0.5 + c2.g * 0.22, c1.b * 0.62 + c0.b * 0.5 + c2.b * 0.22);
+    beams.userData.update(t);
+  }
+  const stat = { fps: 0, drawCalls: 0, triangles: 0 };
+  function renderView(cam, key, w, h, out) {
+    if (reflOn && U.reflK.value > 0.02) refl.render(renderer, scene, cam); else U.refl.value = black;
+    const set = post.targets(key, w, h);
+    renderer.setRenderTarget(set.scene); renderer.clear(); renderer.render(scene, cam);
+    post.finish(set, out);
+    renderer.setRenderTarget(null);
+    return set;
+  }
+  function renderMain() {
+    renderer.info.reset();
+    applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner);
+    renderView(rig.cam, 'main', pxW, pxH, null);
+    stat.drawCalls = renderer.info.render.calls; stat.triangles = renderer.info.render.triangles;
+  }
+
+  // ------------------------------------------------------------ laço
+  let raf = 0, running = false, last = 0, time = 0, disposed = false;
+  const listeners = new Set();
+  function frame(now) {
+    if (!running) return;
+    raf = requestAnimationFrame(frame);
+    const rawDt = last ? (now - last) / 1000 : 0.016; last = now;
+    const dt = clamp(rawDt, 0, 0.25); time += dt;
+    // o voo anda no relógio real (até 1 s por quadro): com fps baixo ele continua durando o que foi pedido
+    rig.update(dt, time, clamp(rawDt, 0, 1)); stepRoof(clamp(rawDt, 0, 1)); P.update(dt); animate(time);
+    renderMain();
+    stat.fps = lerp(stat.fps || 1 / Math.max(rawDt, 1e-3), 1 / Math.max(rawDt, 1e-3), 0.1);
+    adapt(rawDt);
+    for (const fn of listeners) { try { fn(dt, time); } catch (e) { console.error(e); } }
+  }
+  const shotChanged = () => { const p = rig.pose; P.setLevel(p && p.level ? p.level : null); P.setOwn(p && p.seat ? p.seat.id : null); };
+
+  const world = {
+    resize(w, h) { if (!(w > 0 && h > 0) || disposed) return; cssW = w; cssH = h; applySize(); if (!running) { rig.update(0, time); renderMain(); } },
+    start() { if (running || disposed) return; running = true; last = 0; raf = requestAnimationFrame(frame); },
+    stop() { running = false; cancelAnimationFrame(raf); },
+    dispose() {
+      if (disposed) return; world.stop(); disposed = true; listeners.clear(); rig.cancel(); roofSt.moving = false; roofSt.target = roofSt.open; settleRoof(); // resolve o voo e o movimento do teto pendentes
+      scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
+      for (const k in T) { const t = T[k]; if (t && t.dispose) t.dispose(); else if (t) Object.values(t).forEach((x) => x.dispose && x.dispose()); }
+      envRT.dispose(); post.dispose(); refl.dispose(); U.state.value && U.state.value.dispose(); renderer.dispose();
+    },
+    onFrame(fn) { if (typeof fn !== 'function') return () => {}; listeners.add(fn); return () => listeners.delete(fn); },
+    flyTo(shot, opts) {
+      if (disposed || typeof shot !== 'string') { console.warn('[world] flyTo: shot inválido', shot); return Promise.resolve(); }
+      const r = rig.flyTo(shot, opts || {});
+      if (!r) return Promise.resolve();
+      shotChanged();
+      if (r.immediate) { // a câmera já está na pose: resolve na hora (project/pick valem imediatamente), com ou sem laço rodando
+        rig.update(0, time, 0); P.update(1); if (!running) { animate(time); renderMain(); }
+        return Promise.resolve();
+      }
+      return r.promise;
+    },
+    currentShot() { return rig.shot; },
+    // Teto retrátil. open: true/false ou 0..1. Resolve ao chegar ou ao ser substituída por outra chamada; nunca rejeita.
+    setRoof(open, opts) {
+      try {
+        let tgt = open === true ? 1 : open === false ? 0 : Number(open);
+        if (!isFinite(tgt)) { console.warn('[world] setRoof: valor inválido', open); return Promise.resolve(); }
+        tgt = clamp(tgt, 0, 1);
+        const o = opts && typeof opts === 'object' ? opts : {};
+        let dur = o.duration === undefined || o.duration === null ? ROOF.DURATION_MS : Number(o.duration);
+        if (!isFinite(dur) || dur < 0) dur = ROOF.DURATION_MS;
+        settleRoof(); // a chamada anterior (se houver) resolve aqui
+        if (disposed) return Promise.resolve();
+        const dist = Math.abs(tgt - roofSt.open);
+        roofSt.target = tgt;
+        if (o.immediate === true || dur === 0 || dist < 1e-4) {
+          roofSt.open = tgt; roofSt.moving = false; applyRoof();
+          if (!running) renderMain();
+          return Promise.resolve();
+        }
+        roofSt.from = roofSt.open; roofSt.s = 0; roofSt.dur = Math.max(0.05, (dur / 1000) * dist); roofSt.moving = true; roofSt.fresh = true;
+        return new Promise((res) => { roofSt.resolve = res; });
+      } catch (e) { console.warn('[world] setRoof falhou', e); return Promise.resolve(); }
+    },
+    roof() { return { open: roofSt.open, target: roofSt.target, moving: roofSt.moving }; },
+    mapPan(dx, dy) { if (isFinite(dx) && isFinite(dy)) rig.mapPan(dx, dy); },
+    mapZoom(factor, clientX, clientY) {
+      const b = canvas.getBoundingClientRect();
+      rig.mapZoom(factor, isFinite(clientX) ? clientX - b.left : undefined, isFinite(clientY) ? clientY - b.top : undefined);
+    },
+    mapReset() { rig.mapReset(); },
+    setLook(yaw, pitch) { rig.setLook(+yaw, +pitch); },
+    pick(clientX, clientY) {
+      const b = canvas.getBoundingClientRect(), x = clientX - b.left, y = clientY - b.top;
+      if (!(x >= 0 && y >= 0 && x <= b.width && y <= b.height)) return null;
+      const cam = rig.cam; tmp.set((x / b.width) * 2 - 1, -(y / b.height) * 2 + 1, 0.5).unproject(cam).sub(cam.position).normalize();
+      return P.pick(cam.position, tmp);
+    },
+    project(id) {
+      const r = P.byId.get(id), a = r ? r.anchor : (id === 'stage' ? arch.anchors.stage : (arch.anchors[id] && arch.anchors[id].isVector3 ? arch.anchors[id] : null));
+      if (!a) return { x: 0, y: 0, visible: false };
+      tmp.copy(a).project(rig.cam);
+      const x = (tmp.x * 0.5 + 0.5) * cssW, y = (-tmp.y * 0.5 + 0.5) * cssH;
+      return { x, y, visible: tmp.z > -1 && tmp.z < 1 && x >= 0 && x <= cssW && y >= 0 && y <= cssH };
+    },
+    setHover(id) { P.setHover(id ?? null); },
+    setSelected(id) { P.setSelected(id ?? null); },
+    setFilter(ids) { P.setFilter(ids ?? null); },
+    renderThumb(shot, w, h) {
+      w = Math.max(2, Math.round(w) || 320); h = Math.max(2, Math.round(h) || 200);
+      const out = document.createElement('canvas'); out.width = w; out.height = h;
+      const ctx = out.getContext('2d'); ctx.fillStyle = '#05070a'; ctx.fillRect(0, 0, w, h);
+      if (disposed) return out;
+      const pose = typeof shot === 'string' ? rig.resolve(shot, w / h, true) : null;
+      if (!pose) { console.warn(`[world] renderThumb: shot desconhecido: ${shot}`); return out; }
+      const ss = w * h <= 640 * 400 ? 2 : 1, W = w * ss, H = h * ss;
+      thumbCam.position.copy(pose.pos); thumbCam.quaternion.copy(pose.quat); thumbCam.fov = pose.fov; thumbCam.aspect = w / h; thumbCam.near = 0.25; thumbCam.far = 600;
+      thumbCam.updateProjectionMatrix(); thumbCam.updateMatrixWorld(true);
+      // estado neutro só para a miniatura: sem filtro/hover/seleção; o foco de nível e o "próprio lugar" são os do shot pedido
+      const halos = P.group.children.filter((o) => o.material && o.material.uniforms && o.material.uniforms.uAmt), vis = halos.map((o) => o.visible);
+      halos.forEach((o) => { o.visible = false; });
+      P.override({ own: pose.seat ? pose.seat.id : null, level: pose.level || null });
+      const keepRefl = reflOn, keepBloom = post.bloomOn; reflOn = true; post.bloomOn = true;
+      const calls = renderer.info.render.calls, tris = renderer.info.render.triangles;
+      try {
+        const set = post.targets('thumb', W, H);
+        if (!set.out) set.out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
+        applyView(thumbCam, pose.mapMix, pose.cut || 0, pose, 0);
+        renderView(thumbCam, 'thumb', W, H, set.out);
+        const buf = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(set.out, 0, 0, W, H, buf);
+        const img = new ImageData(W, H), row = W * 4;
+        for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * row, (H - y) * row), y * row);
+        for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
+        if (ss === 1) ctx.putImageData(img, 0, 0);
+        else { const tc = document.createElement('canvas'); tc.width = W; tc.height = H; tc.getContext('2d').putImageData(img, 0, 0); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(tc, 0, 0, w, h); }
+      } catch (e) { console.warn('[world] renderThumb falhou', e); }
+      halos.forEach((o, i) => { o.visible = vis[i]; });
+      P.override(null); reflOn = keepRefl; post.bloomOn = keepBloom;
+      renderer.info.render.calls = calls; renderer.info.render.triangles = tris;
+      // devolve o estado visual à câmera principal e redesenha (a tela não pode ficar com o quadro da miniatura)
+      renderer.setRenderTarget(null);
+      applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner);
+      return out;
+    },
+    snapshot() {
+      if (disposed) return '';
+      try { renderMain(); return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { console.warn('[world] snapshot falhou', e); return ''; }
+    },
+    stats() { return { fps: stat.fps, drawCalls: stat.drawCalls, triangles: stat.triangles }; },
+  };
+  applySize();
+  shotChanged();
+  rig.update(0, 0); P.update(1); animate(0);
+  renderMain(); // compila os shaders e garante o primeiro quadro
+  return world;
+}

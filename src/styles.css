@@ -100,7 +100,7 @@ body[data-view="map"] #shade { opacity: .75; }
 .roof[aria-pressed="true"] .leaf.a { transform: translateX(-62%); opacity: .35; }
 .roof[aria-pressed="true"] .leaf.b { transform: translateX(62%); opacity: .35; }
 #roof { position: fixed; z-index: 10; right: var(--pad); top: clamp(104px, 17vh, 132px); }
-#v-roof { position: absolute; left: 14px; bottom: 14px; }
+#v-roof { position: absolute; left: 14px; top: 76px; }
 body:not([data-view="hero"]):not([data-view="scene"]) #roof, body[data-noroof] .roof { opacity: 0; visibility: hidden; pointer-events: none; }
 body[data-viewer] #roof { filter: blur(14px); opacity: .45; pointer-events: none; }
 

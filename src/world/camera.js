@@ -1,0 +1,303 @@
+// Câmera: definição dos shots, voo cinematográfico (Bézier na posição + mira interpolada), navegação do mapa e olhar do assento.
+import * as THREE from 'three';
+import { clamp, lerp, easeInOut, damp, bounds } from './util.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const DEG = Math.PI / 180;
+const _tg = new THREE.Vector3(), _up = new THREE.Vector3();
+const MAP_FOV = 26, MAP_TILT = 17 * DEG; // inclinação em relação à vertical
+
+export class Rig {
+  constructor(venue, arch, places) {
+    this.venue = venue; this.arch = arch; this.places = places;
+    this.cam = new THREE.PerspectiveCamera(45, 1.6, 0.25, 600);
+    this.w = 1280; this.h = 800;
+    this.shot = 'hero'; this.pose = null;          // pose de destino (pos, quat, fov)
+    this.fly = null;                               // voo em andamento
+    this.mapMix = 0;                               // 0 = cinematográfico, 1 = vista de cima (iluminação)
+    this.cut = 0;                                  // 0 = prédio inteiro, 1 = corte tipo maquete (paredes baixas, sem teto)
+    this.corner = 0;                               // escurecimento do canto do título (abertura)
+    this.look = { yaw: 0, pitch: 0, cy: 0, cp: 0 }; // olhar do assento (alvo e atual, graus)
+    this.map = null;                               // estado de navegação do mapa
+    this.t = 0; this.arrivedAt = 0;
+    const ob = bounds(venue.outline);
+    // caixa do prédio incluindo os nichos externos (bar do fundo, saída oeste)
+    for (const r of [...venue.bars, ...venue.exits]) { ob.x0 = Math.min(ob.x0, r.x - r.w / 2); ob.x1 = Math.max(ob.x1, r.x + r.w / 2); ob.z0 = Math.min(ob.z0, r.z - r.d / 2); ob.z1 = Math.max(ob.z1, r.z + r.d / 2); }
+    this.bbox = ob;
+    this.pose = this.resolve('hero'); this.apply(this.pose);
+  }
+  get aspect() { return this.w / this.h; }
+  get portrait() { return this.aspect < 0.9; }
+
+  // ---------- shots
+  lookPose(pos, target, fov, extra = {}) {
+    const m = new THREE.Matrix4().lookAt(pos, target, V(0, 1, 0));
+    return { pos: pos.clone(), quat: new THREE.Quaternion().setFromRotationMatrix(m), fov, target: target.clone(), ...extra };
+  }
+  // fov vertical que garante um fov horizontal mínimo (retrato) sem passar de um teto
+  vfov(base, minH, cap = 80) { const need = 2 * Math.atan(Math.tan((minH * DEG) / 2) / this.aspect) / DEG; return clamp(Math.max(base, need), base, cap); }
+
+  resolve(shot, aspectOverride, plain = false) {
+    const keepW = this.w, keepH = this.h;
+    if (aspectOverride) { this.w = aspectOverride * 1000; this.h = 1000; }
+    try { return this._resolve(shot, plain); } finally { this.w = keepW; this.h = keepH; }
+  }
+  _resolve(shot, plain) {
+    const P = this.portrait, st = this.venue.stage, fz = st.focus[1], A = this.arch.anchors;
+    if (shot === 'hero') {
+      // palco/telão embaixo e o círculo do teto retrátil no alto do quadro (dá para ver o céu quando abre)
+      return P ? this.lookPose(V(9.9, 2.6, 9.0), V(-27, 3.5, 5.2), this.vfov(48, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
+        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, 5.0, 7.0), 50, { drift: 1, mapMix: 0, corner: 0.7 });
+    }
+    if (shot === 'stage') {
+      return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
+        : this.lookPose(V(-7.2, 1.75, fz + 2.4), V(-28, 4.6, fz - 0.2), 52, { drift: 0.35, mapMix: 0 });
+    }
+    if (shot === 'bars') {
+      // plano de conjunto visto do leste, baixo (~21°), enquadrando os três bares na área livre da tela
+      const pts = [];
+      for (const b of this.venue.bars) {
+        const i = A[b.id + ':info']; if (!i) continue;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(V(i.x + sx * i.w / 2, i.h, i.z + sz * i.d / 2), V(i.x + sx * i.w / 2, i.h + 3.2, i.z + sz * i.d / 2));
+        if (A[b.id] && A[b.id].isVector3) pts.push(A[b.id].clone());
+      }
+      if (!pts.length) return null;
+      const el = (P ? 30 : 21) * DEG, dir = V(Math.cos(el), Math.sin(el), 0.10).normalize(), fov = P ? 46 : 44, w = this.w, h = this.h;
+      const rect = plain ? { x0: w * 0.06, x1: w * 0.94, y0: h * 0.1, y1: h * 0.9 } : { x0: w * 0.08, x1: w * 0.92, y0: Math.min(110, h * 0.2), y1: h * (P ? 0.66 : 0.72) };
+      const r = this.fitPts(pts, dir, fov, rect);
+      return this.lookPose(r.T.clone().addScaledVector(dir, r.d), r.T, fov, { drift: 0.3, mapMix: 0.3, cut: 0, high: true });
+    }
+    if (shot.startsWith('bar:')) {
+      const info = A[shot.slice(4) + ':info']; if (!info) return null;
+      if (info.island) {
+        const p = V(info.x - info.w / 2 - (P ? 9.5 : 6.2), info.h + 2.35, info.z + info.d / 2 + (P ? 5.5 : 3.6));
+        return this.lookPose(p, V(info.x - 0.4, info.h + 1.55, info.z + 0.6), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0 });
+      }
+      const [fx, fzz] = info.f, [tx, tz] = info.t, d = P ? 6.4 : 4.3, side = info.len * (P ? 0.36 : 0.4);
+      const p = V(info.x + fx * d + tx * side, info.h + 1.95, info.z + fzz * d + tz * side);
+      return this.lookPose(p, V(info.x - tx * info.len * 0.12, info.h + 1.5, info.z - tz * info.len * 0.12), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0,
+        light: { pos: V(info.x + fx * 2.6 + tx * info.len * 0.1, info.h + 2.7, info.z + fzz * 2.6 + tz * info.len * 0.1), k: 95 } });
+    }
+    if (shot.startsWith('seat:')) {
+      const r = this.places.byId.get(shot.slice(5)); if (!r) return null;
+      const tgt = V(st.focus[0], st.h + 1.0, fz);
+      // quem senta colado no palco olharia quase para o teto: limita a subida do olhar a ~22° (o telão continua inteiro no fov)
+      { const d = Math.hypot(tgt.x - r.eye.x, tgt.z - r.eye.z); tgt.y = Math.min(tgt.y, r.eye.y + d * Math.tan(22 * DEG)); }
+      const fov = P ? 76 : clamp(2 * Math.atan(Math.tan(43 * DEG) / this.aspect) / DEG, 46, 72);
+      return this.lookPose(r.eye, tgt, fov, { seat: r, mapMix: 0 });
+    }
+    if (shot === 'map' || shot.startsWith('level:')) {
+      const level = shot === 'map' ? null : shot.slice(6);
+      if (level && !(level in this.arch.LH)) return null;
+      const home = this.mapHome(level, plain);
+      return { ...this.mapPose(home.cx, home.cz, home.zoom, plain), map: true, level, home, mapMix: 1, cut: 1 };
+    }
+    return null;
+  }
+
+  // ---------- mapa: câmera de cima levemente inclinada, mesma orientação do impresso (palco à esquerda, norte em cima)
+  safeRect(plain) {
+    const w = this.w, h = this.h;
+    if (plain) return { x0: w * 0.04, x1: w * 0.96, y0: h * 0.05, y1: h * 0.95 };
+    const side = this.portrait ? 10 : Math.max(24, w * 0.03);
+    return { x0: side, x1: w - side, y0: this.portrait ? 96 : 92, y1: h * 0.7 - 8 };
+  }
+  mapDir() { return V(0, Math.cos(MAP_TILT), Math.sin(MAP_TILT)); } // do alvo para a câmera
+  mapPose(cx, cz, zoom, plain) {
+    const base = this.mapBase(plain), dist = base.dist / zoom, dir = this.mapDir();
+    const target = V(cx, 0, cz), pos = target.clone().addScaledVector(dir, dist);
+    const m = new THREE.Matrix4().lookAt(pos, target, V(0, 0, -1));
+    return { pos, quat: new THREE.Quaternion().setFromRotationMatrix(m), fov: MAP_FOV, target, zoom, cx, cz };
+  }
+  // enquadra uma caixa (em planta) dentro do retângulo livre da tela; devolve centro e distância
+  fit(b, plain, yTop = 1.2) {
+    const rect = this.safeRect(plain), w = this.w, h = this.h, dir = this.mapDir();
+    const cam = new THREE.PerspectiveCamera(MAP_FOV, w / h, 0.5, 2000);
+    let cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, dist = 120;
+    const pts = []; for (const x of [b.x0, b.x1]) for (const z of [b.z0, b.z1]) for (const y of [0, yTop]) pts.push(V(x, y, z));
+    const v = new THREE.Vector3();
+    for (let it = 0; it < 12; it++) {
+      cam.position.set(cx, 0, cz).addScaledVector(dir, dist); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(true);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of pts) { v.copy(p).project(cam); const sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+      const s = Math.max((x1 - x0) / (rect.x1 - rect.x0), (y1 - y0) / (rect.y1 - rect.y0));
+      dist *= lerp(1, s, 0.9);
+      // recentra: px → metros no plano do piso
+      const wpp = (2 * dist * Math.tan((MAP_FOV * DEG) / 2)) / h;
+      cx += (((x0 + x1) / 2) - (rect.x0 + rect.x1) / 2) * wpp * 0.9 / Math.max(s, 0.2);
+      cz += (((y0 + y1) / 2) - (rect.y0 + rect.y1) / 2) * wpp * 0.9 / Math.max(s, 0.2) / Math.cos(MAP_TILT);
+    }
+    return { cx, cz, dist };
+  }
+  // enquadra uma nuvem de pontos olhando ao longo de -dir, dentro de um retângulo da tela (px)
+  fitPts(pts, dir, fov, rect) {
+    const w = this.w, h = this.h, cam = new THREE.PerspectiveCamera(fov, w / h, 0.5, 2000), v = new THREE.Vector3(), rt = new THREE.Vector3(), upv = new THREE.Vector3();
+    const T = new THREE.Vector3(); for (const p of pts) T.add(p); T.multiplyScalar(1 / pts.length);
+    let d = 60;
+    for (let it = 0; it < 16; it++) {
+      cam.position.copy(T).addScaledVector(dir, d); cam.up.set(0, 1, 0); cam.lookAt(T); cam.updateMatrixWorld(true);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of pts) { v.copy(p).project(cam); const sx = (v.x * 0.5 + 0.5) * w, sy = (-v.y * 0.5 + 0.5) * h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+      const s = Math.max((x1 - x0) / (rect.x1 - rect.x0), (y1 - y0) / (rect.y1 - rect.y0));
+      d *= lerp(1, s, 0.9);
+      const wpp = (2 * d * Math.tan((fov * DEG) / 2)) / h, k = 0.8 / Math.max(s, 0.2);
+      rt.setFromMatrixColumn(cam.matrixWorld, 0); upv.setFromMatrixColumn(cam.matrixWorld, 1);
+      T.addScaledVector(rt, (((x0 + x1) / 2) - (rect.x0 + rect.x1) / 2) * wpp * k).addScaledVector(upv, -(((y0 + y1) / 2) - (rect.y0 + rect.y1) / 2) * wpp * k);
+    }
+    return { T, d };
+  }
+  mapBase(plain) {
+    const key = `${this.w}x${this.h}:${plain ? 1 : 0}`;
+    if (this._baseKey !== key || !this._base) { this._base = this.fit(this.bbox, plain, 2.4); this._baseKey = key; }
+    return this._base;
+  }
+  mapHome(level, plain) {
+    const base = this.mapBase(plain);
+    if (!level || level === 'pista') return { cx: base.cx, cz: base.cz, zoom: 1 };
+    const b = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+    for (const p of this.arch.plats) if (p.level === level) for (const [x, z] of p.poly) { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); }
+    if (!isFinite(b.x0)) return { cx: base.cx, cz: base.cz, zoom: 1 };
+    b.x0 -= 1.5; b.x1 += 1.5; b.z0 -= 1.5; b.z1 += 1.5;
+    const f = this.fit(b, plain, this.arch.LH[level] + 1.2);
+    return { cx: f.cx, cz: f.cz, zoom: clamp(base.dist / f.dist, 1, 2.6) };
+  }
+  clampMap(m) {
+    const base = this.mapBase(false), b = this.bbox;
+    m.zoom = clamp(m.zoom, 1, 4);
+    const k = 1 - 1 / m.zoom, hx = ((b.x1 - b.x0) / 2) * k + 0.5 * k, hz = ((b.z1 - b.z0) / 2) * k * 1.25 + 0.5 * k;
+    m.cx = clamp(m.cx, base.cx - hx, base.cx + hx); m.cz = clamp(m.cz, base.cz - hz, base.cz + hz);
+    // o prédio é em L: os cantos da caixa podem ser vazios. Puxa o centro até o lugar mais próximo ficar bem dentro
+    // do quadro (o prédio nunca sai da tela, nem com zoom máximo e arrasto extremo)
+    const dist = base.dist / m.zoom, wpp = (2 * dist * Math.tan((MAP_FOV * DEG) / 2)) / this.h;
+    const vx = (this.w / 2) * wpp * 0.3, vz = ((this.h / 2) * wpp * 0.3) / Math.cos(MAP_TILT);
+    // centro do retângulo livre (acima do painel) no piso, relativo ao alvo da câmera
+    const r = this.safeRect(false), ox = ((r.x0 + r.x1) / 2 - this.w / 2) * wpp, oz = (((r.y0 + r.y1) / 2 - this.h / 2) * wpp) / Math.cos(MAP_TILT);
+    let best = null, bd = Infinity;
+    for (const p of this.places.places) { const dx = (p.cx - (m.cx + ox)) / vx, dz = (p.cz - (m.cz + oz)) / vz, dd = Math.max(Math.abs(dx), Math.abs(dz)); if (dd < bd) { bd = dd; best = p; } }
+    if (best && bd > 1) {
+      const dx = best.cx - (m.cx + ox), dz = best.cz - (m.cz + oz);
+      if (Math.abs(dx) > vx) m.cx += dx - Math.sign(dx) * vx;
+      if (Math.abs(dz) > vz) m.cz += dz - Math.sign(dz) * vz;
+    }
+  }
+  groundAt(px, py, pose) {
+    // ponto do piso sob um pixel, para uma pose de mapa
+    const c = this._tmpCam || (this._tmpCam = new THREE.PerspectiveCamera());
+    c.fov = pose.fov; c.aspect = this.aspect; c.near = 0.5; c.far = 2000; c.updateProjectionMatrix();
+    c.position.copy(pose.pos); c.quaternion.copy(pose.quat); c.updateMatrixWorld(true);
+    const o = c.position, d = V((px / this.w) * 2 - 1, -(py / this.h) * 2 + 1, 0.5).unproject(c).sub(o).normalize();
+    const t = -o.y / d.y; return V(o.x + d.x * t, 0, o.z + d.z * t);
+  }
+  inMap() { return !!(this.pose && this.pose.map); }
+  mapPan(dx, dy) {
+    if (!this.inMap() || !this.map) return;
+    const g = this.map.goal, base = this.mapBase(false), dist = base.dist / g.zoom, wpp = (2 * dist * Math.tan((MAP_FOV * DEG) / 2)) / this.h;
+    g.cx -= dx * wpp; g.cz -= (dy * wpp) / Math.cos(MAP_TILT); this.clampMap(g);
+  }
+  mapZoom(factor, px, py) {
+    if (!this.inMap() || !this.map || !(factor > 0)) return;
+    const g = this.map.goal, before = this.groundAt(px ?? this.w / 2, py ?? this.h / 2, this.mapPose(g.cx, g.cz, g.zoom));
+    const z = clamp(g.zoom * factor, 1, 4);
+    const after = this.groundAt(px ?? this.w / 2, py ?? this.h / 2, this.mapPose(g.cx, g.cz, z));
+    g.zoom = z; g.cx += before.x - after.x; g.cz += before.z - after.z; this.clampMap(g);
+  }
+  mapReset() { if (this.inMap() && this.map) Object.assign(this.map.goal, this.pose.home); }
+
+  // ---------- voo
+  flyTo(shot, { duration = 1.6, immediate = false } = {}) {
+    const pose = this.resolve(shot);
+    if (!pose) { console.warn(`[world] shot desconhecido: ${shot}`); return null; }
+    if (this.fly) { const f = this.fly; this.fly = null; f.resolve(); }
+    this.shot = shot; this.pose = pose; this.look.yaw = this.look.pitch = 0;
+    if (pose.map) this.map = { cur: { cx: pose.cx, cz: pose.cz, zoom: pose.zoom }, goal: { cx: pose.cx, cz: pose.cz, zoom: pose.zoom } }; else this.map = null;
+    if (immediate || duration <= 0) {
+      this.look.cy = this.look.cp = 0; this.mapMix = pose.mapMix; this.cut = pose.cut || 0; this.corner = pose.corner || 0; this.apply(pose); this.arrivedAt = this.t;
+      return { immediate: true };
+    }
+    // o voo interpola posição, ponto de mira e "para cima" (não os quatérnios): a mira anda sempre por dentro do prédio,
+    // então ele nunca sai do quadro no meio do caminho, mesmo entre a vista de cima e um assento
+    const cq = this.cam.quaternion, fwd = V(0, 0, -1).applyQuaternion(cq);
+    const from = { pos: this.cam.position.clone(), target: this.cam.position.clone().addScaledVector(fwd, this.focusDist || 20), up: V(0, 1, 0).applyQuaternion(cq),
+      fov: this.cam.fov, mapMix: this.mapMix, cut: this.cut, corner: this.corner };
+    // ponto de controle: sobe para cortar por cima quando o trajeto é longo e baixo
+    const mid = from.pos.clone().lerp(pose.pos, 0.5), d = from.pos.distanceTo(pose.pos);
+    const lowBoth = Math.max(from.pos.y, pose.pos.y) < 9;
+    if (lowBoth && d > 6) mid.y = Math.max(mid.y, Math.min(7.6, Math.max(from.pos.y, pose.pos.y) + d * 0.22)) + 1.2;
+    else if (!lowBoth) mid.y = Math.max(mid.y, lerp(from.pos.y, pose.pos.y, 0.5) + Math.min(10, d * 0.08));
+    let resolve; const promise = new Promise((r) => { resolve = r; });
+    this.fly = { from, to: pose, mid, t: 0, dur: duration, resolve, fresh: true };
+    return { promise };
+  }
+  apply(pose) { this.focusDist = pose.target ? pose.pos.distanceTo(pose.target) : 20; this.cam.position.copy(pose.pos); this.cam.quaternion.copy(pose.quat); this.cam.fov = pose.fov; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); }
+  setLook(yaw, pitch) { if (!isFinite(yaw) || !isFinite(pitch)) return; this.look.yaw = yaw; this.look.pitch = clamp(pitch, -35, 35); }
+
+  resize(w, h) {
+    this.w = Math.max(1, w); this.h = Math.max(1, h); this._base = null;
+    if (!this.fly) {
+      const pose = this.resolve(this.shot);
+      if (pose) {
+        if (pose.map && this.map) { // mantém o zoom relativo do usuário
+          const rel = this.map.goal.zoom / (this.pose.home?.zoom || 1);
+          this.map.goal = { cx: pose.cx, cz: pose.cz, zoom: pose.zoom * rel }; this.clampMap(this.map.goal); this.map.cur = { ...this.map.goal };
+        }
+        this.pose = pose;
+      }
+    } else { const pose = this.resolve(this.shot); if (pose) { this.fly.to = pose; this.pose = pose; } }
+    this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix();
+  }
+
+  cancel() { if (this.fly) { const f = this.fly; this.fly = null; f.resolve(); } }
+
+  update(dt, t, realDt = dt) {
+    this.t = t; const cam = this.cam; let arrived = false;
+    if (this.fly) {
+      const f = this.fly;
+      // o relógio do voo começa no primeiro quadro depois do pedido (o quadro em curso não conta)
+      if (f.fresh) f.fresh = false; else f.t = Math.min(1, f.t + realDt / f.dur);
+      const e = easeInOut(f.t), a = 1 - e;
+      cam.position.set(
+        a * a * f.from.pos.x + 2 * a * e * f.mid.x + e * e * f.to.pos.x,
+        a * a * f.from.pos.y + 2 * a * e * f.mid.y + e * e * f.to.pos.y,
+        a * a * f.from.pos.z + 2 * a * e * f.mid.z + e * e * f.to.pos.z);
+      // a orientação chega um pouco antes da posição (sensação de "olhar para onde vai")
+      const eq = easeInOut(clamp(f.t * 1.12, 0, 1));
+      if (f.t >= 1) cam.quaternion.copy(f.to.quat);
+      else {
+        _tg.copy(f.from.target).lerp(f.to.target, eq); _up.set(0, 1, 0).applyQuaternion(f.to.quat).multiplyScalar(eq).addScaledVector(f.from.up, 1 - eq);
+        if (_up.lengthSq() < 1e-6) _up.set(0, 1, 0);
+        cam.up.copy(_up.normalize()); cam.lookAt(_tg); cam.up.set(0, 1, 0);
+        this.focusDist = cam.position.distanceTo(_tg);
+      }
+      cam.fov = lerp(f.from.fov, f.to.fov, e); this.mapMix = lerp(f.from.mapMix, f.to.mapMix, e); this.cut = lerp(f.from.cut, f.to.cut || 0, e); this.corner = lerp(f.from.corner, f.to.corner || 0, e);
+      if (f.t >= 1) { this.fly = null; this.arrivedAt = t; this.look.cy = this.look.cp = 0; arrived = true; f.resolve(); }
+    } else if (this.pose) {
+      const p = this.pose; this.mapMix = p.mapMix; this.cut = p.cut || 0; this.corner = p.corner || 0;
+      if (p.map && this.map) {
+        const c = this.map.cur, g = this.map.goal;
+        c.cx = damp(c.cx, g.cx, 14, dt); c.cz = damp(c.cz, g.cz, 14, dt); c.zoom = damp(c.zoom, g.zoom, 12, dt);
+        const mp = this.mapPose(c.cx, c.cz, c.zoom); cam.position.copy(mp.pos); cam.quaternion.copy(mp.quat); cam.fov = mp.fov; this.focusDist = mp.pos.distanceTo(mp.target);
+      } else if (p.seat) {
+        const L = this.look; L.cy = damp(L.cy, L.yaw, 16, dt); L.cp = damp(L.cp, L.pitch, 16, dt);
+        cam.position.copy(p.pos); this.focusDist = p.pos.distanceTo(p.target);
+        // yaw positivo = para a direita (rotação negativa em Y); pitch positivo = para cima
+        const qy = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -L.cy * DEG), qp = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), L.cp * DEG);
+        // base: olhando para o palco na horizontal + inclinação original do shot preservada via pose.quat
+        cam.quaternion.copy(qy).multiply(p.quat).multiply(qp);
+        cam.fov = p.fov;
+      } else {
+        const k = p.drift || 0, tt = t - this.arrivedAt;
+        this.focusDist = p.pos.distanceTo(p.target);
+        if (k > 0) {
+          const right = V(1, 0, 0).applyQuaternion(p.quat), amp = (p.high ? 2.2 : 1.0) * k;
+          const sx = Math.sin(tt * 0.11) * 1.5 * amp, sy = Math.sin(tt * 0.083 + 1.0) * 0.28 * amp, sf = (1 - Math.cos(tt * 0.06)) * 0.9 * amp;
+          const fwd = p.target.clone().sub(p.pos).normalize();
+          cam.position.copy(p.pos).addScaledVector(right, sx).addScaledVector(fwd, sf); cam.position.y += sy;
+          cam.up.set(0, 1, 0); cam.lookAt(p.target);
+        } else { cam.position.copy(p.pos); cam.quaternion.copy(p.quat); }
+        cam.fov = p.fov;
+      }
+    }
+    cam.aspect = this.aspect; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    return arrived;
+  }
+}
