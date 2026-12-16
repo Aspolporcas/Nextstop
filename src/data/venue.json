@@ -578,7 +578,9 @@
   {
    "id": "escada-b",
    "from": "pista",
-   "to": "camarote",
+   "to": "subsolo",
+   "down": 2.6,
+   "ref": "camarote",
    "up": [
     -1,
     0

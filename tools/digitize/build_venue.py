@@ -99,7 +99,8 @@ EXITS = [
 ]
 STAIRS = [
     dict(id='escada-a', rect=(977, 269, 95, 118), **{'from': 'pista', 'to': 'mezanino'}, up=(0, -1)),
-    dict(id='escada-b', rect=(609, 390, 101, 44), **{'from': 'pista', 'to': 'camarote'}, up=(-1, 0)),
+    # escada-b DESCE: leva ao banheiro do subsolo (informado pelo cliente). 'up' aponta para o lado em que ela desce.
+    dict(id='escada-b', rect=(609, 390, 101, 44), **{'from': 'pista', 'to': 'subsolo'}, up=(-1, 0), down=2.6, ref='camarote'),
 ]
 BLOCKS = [
     dict(id='apoio', label='Apoio', level='camarote', rect=(1248, 319, 53, 68)),

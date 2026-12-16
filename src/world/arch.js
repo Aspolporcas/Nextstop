@@ -54,7 +54,7 @@ export function buildArch(venue, M) {
     if (ls.length < 2) { plats.push(base); continue; }
     // divisórias no meio do vão entre lounges vizinhos; patamar de referência = onde chega a escada do nível
     const div = ls.slice(0, -1).map((l, i) => (l.x1 + ls[i + 1].x0) / 2);
-    const st = venue.stairs.find((s) => s.to === p.level), sx = st ? st.x + st.up[0] * (st.w / 2 + 0.4) : ls[0].x0;
+    const st = venue.stairs.find((s) => s.to === p.level || s.ref === p.level), sx = st ? st.x + st.up[0] * (st.w / 2 + 0.4) : ls[0].x0;
     let ref = div.findIndex((d) => sx < d); if (ref < 0) ref = ls.length - 1;
     const hMax = Math.max(...venue.levels.map((l) => l.h)) - 0.15;
     ls.forEach((l, i) => {
@@ -72,7 +72,7 @@ export function buildArch(venue, M) {
   const inside = (x, z) => pointInPoly(x, z, outline);
   const stairRects = venue.stairs.map((s) => ({ ...s, x0: s.x - s.w / 2, x1: s.x + s.w / 2, z0: s.z - s.d / 2, z1: s.z + s.d / 2 }));
   // boca de escada: borda atravessada por quem sobe/desce (perpendicular ao sentido do lance); as laterais levam guarda-corpo
-  const stairMouth = (x, z, ux, uz, m = 0.08) => stairRects.some((s) => x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m && Math.abs(ux * s.up[0] + uz * s.up[1]) < 0.5);
+  const stairMouth = (x, z, ux, uz, m = 0.08) => stairRects.some((s) => !s.down && x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m && Math.abs(ux * s.up[0] + uz * s.up[1]) < 0.5);
 
   const G = { floor: new Geo(), plat: new Geo(), wall: new Geo(), dark: new Geo(), metal: new Geo(), gloss: new Geo(), emis: new Geo(), glass: new Geo(),
     shelf: new Geo(), onyx: new Geo(), sign: new Geo(), ceil: new Geo(), rigMetal: new Geo(), rigEmis: new Geo(), cap: new Geo(), marquee: new Geo() };
@@ -162,6 +162,33 @@ export function buildArch(venue, M) {
 
   // ------------------------------------------------------------------ escadas (degraus maciços com LED no espelho)
   for (const s of stairRects) {
+    if (s.down) { // escada que DESCE para o subsolo (banheiro): poço escuro no piso, degraus sumindo, guarda-corpo em volta
+      const h = LH[s.from], aX = Math.abs(s.up[0]) > 0.5, run = aX ? s.w : s.d, width = aX ? s.d : s.w, RED = rgb(0xc0271c);
+      G.emis.flat(rectPoly(s.x, s.z, s.w - 0.1, s.d - 0.1), h + 0.012, true, [0.004, 0.004, 0.005]);
+      const n = 9;
+      for (let i = 0; i < n; i++) { // filetes de LED dos degraus, cada vez mais fracos e estreitos conforme descem
+        const t = i / (n - 1), off = run / 2 - 0.25 - t * (run - 0.6), k = 1 - t * 0.85, wv = (width - 0.3) * (1 - t * 0.35);
+        const cx = s.x - (aX ? s.up[0] * off : 0), cz = s.z - (aX ? 0 : s.up[1] * off);
+        G.emis.flat(rectPoly(cx, cz, aX ? 0.05 : wv, aX ? wv : 0.05), h + 0.016, true, mul(WARM, 2.2 * k * k));
+      }
+      // guarda-corpo vermelho nos dois lados e no fundo; a boca (lado oposto a up) fica livre
+      const ex = aX ? s.up[0] : 0, ez = aX ? 0 : s.up[1], sxn = aX ? 0 : 1, szn = aX ? 1 : 0;
+      const far = [s.x + ex * run / 2, s.z + ez * run / 2], near = [s.x - ex * run / 2, s.z - ez * run / 2], hw = width / 2;
+      const runs = [[[near[0] + sxn * hw, near[1] + szn * hw], [far[0] + sxn * hw, far[1] + szn * hw]], [[near[0] - sxn * hw, near[1] - szn * hw], [far[0] - sxn * hw, far[1] - szn * hw]],
+        [[far[0] + sxn * hw, far[1] + szn * hw], [far[0] - sxn * hw, far[1] - szn * hw]]];
+      for (const [p, q] of runs) {
+        for (const hh of [1.0, 0.55]) beamBetween(G.gloss, [p[0], h + hh, p[1]], [q[0], h + hh, q[1]], 0.05, RED);
+        const L = Math.hypot(q[0] - p[0], q[1] - p[1]), nP = Math.max(1, Math.round(L / 1.3));
+        for (let k = 0; k <= nP; k++) { const t = k / nP, px = p[0] + (q[0] - p[0]) * t, pz = p[1] + (q[1] - p[1]) * t; beamBetween(G.gloss, [px, h, pz], [px, h + 1.0, pz], 0.045, RED); }
+      }
+      G.emis.flat(rectPoly(near[0] - ex * 0.32, near[1] - ez * 0.32, aX ? 0.4 : width - 0.2, aX ? width - 0.2 : 0.4), h + 0.014, true, mul(rgb(0xffc400), 0.42));
+      if (aX) { // pictogramas dos banheiros no fundo do poço (lidos na vista de cima)
+        const y = h + 0.02, px = far[0] - ex * 0.85;
+        [-0.5, 0.5].forEach((dz, k) => G.sign.quad([px - 0.4, y, s.z + dz + 0.5], [px + 0.4, y, s.z + dz + 0.5], [px + 0.4, y, s.z + dz - 0.5], [px - 0.4, y, s.z + dz - 0.5], [0.7, 0.7, 0.7],
+          [[k * 0.5, 0], [k * 0.5 + 0.5, 0], [k * 0.5 + 0.5, SV0 - 0.01], [k * 0.5, SV0 - 0.01]]));
+      }
+      continue;
+    }
     const h0 = LH[s.from], h1 = LH[s.to], dh = h1 - h0, nSteps = Math.round(dh / 0.171);
     const alongX = Math.abs(s.up[0]) > 0.5, run = alongX ? s.w : s.d, width = alongX ? s.d : s.w, tread = run / nSteps;
     for (let i = 0; i < nSteps; i++) {
@@ -446,7 +473,7 @@ export function buildArch(venue, M) {
     const st = stairRects.find((q) => q.to === e.level) || { x0: e.x, x1: e.x + e.w / 2 };
     const h0 = LH[e.level], xa = e.x - e.w / 2, zw = e.z - e.d / 2 - 0.14; // zw = parede do fundo
     let xb = e.x + e.w / 2 + 0.1; while (inside(xb + 0.05, zw + 0.5) && xb < e.x + e.w) xb += 0.05; // encosta na parede lateral
-    const bx0 = Math.min(st.x0 - 0.5, xb - 4.6), zf = zw + 2.5, top = h0 + 4.5; // volume alto, de frente para o alto da escada
+    const bx0 = xb - 4.2, zf = zw + 2.5, top = h0 + 4.5; // volume alto, de frente para o alto da escada
     const zq = zw + 0.5, topW = h0 + 3.0; // volume mais baixo da parede dos vãos
     const C_BOX = rgb(0x26272c), C_WALL = rgb(0x1d1e22), FRAME = rgb(0x030304);
     // --- volume dos banheiros
@@ -457,7 +484,7 @@ export function buildArch(venue, M) {
     const dw = 0.92, dh = 2.1, bw = xb - bx0, cxs = [bx0 + bw * 0.27, bx0 + bw * 0.7];
     cxs.forEach((cx, k) => {
       // pictograma grande em contorno âmbar (a cabeça passa por cima da porta), discreto
-      G.sign.wall([cx - 1.1, zf + 0.012], [cx + 1.1, zf + 0.012], h0 + 0.04, h0 + 0.04 + 2.75, true, [0.42, 0.42, 0.42], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
+      G.sign.wall([cx - 0.9, zf + 0.012], [cx + 0.9, zf + 0.012], h0 + 0.04, h0 + 0.04 + 2.4, true, [0.42, 0.42, 0.42], k * 0.5, k * 0.5 + 0.5, 0, SV0 - 0.01);
       // porta marrom (cor própria, para ler como marrom na penumbra), com almofadas e puxador
       G.dark.box(cx, h0 + dh / 2, zf + 0.03, dw + 0.1, dh + 0.05, 0.04, rgb(0x1c0d08));
       G.emis.wall([cx - dw / 2, zf + 0.055], [cx + dw / 2, zf + 0.055], h0 + 0.02, h0 + dh, true, [0.105, 0.042, 0.024]);
@@ -474,14 +501,14 @@ export function buildArch(venue, M) {
     G.emis.wall([xa, zq + 0.012], [bx0, zq + 0.012], topW - 0.1, topW - 0.06, true, mul(WARM, 1.1));
     const span = bx0 - xa, zs = zq + 0.012;
     const frame = (cx, w, y0, y1, t) => { for (const [x0, x1, a, b] of [[-w / 2 - t, -w / 2, y0, y1 + t], [w / 2, w / 2 + t, y0, y1 + t], [-w / 2 - t, w / 2 + t, y1, y1 + t], [-w / 2 - t, w / 2 + t, y0 - (y0 > 0.01 ? t : 0), y0]]) if (b > a) G.dark.box(cx + (x0 + x1) / 2, h0 + (a + b) / 2, zs + 0.02, x1 - x0, b - a, 0.06, FRAME); };
-    const dx = xa + span * 0.17, ww = Math.min(0.95, span * 0.26);
+    const dx = xa + span * 0.17, ww = Math.min(1.45, span * 0.3); // fumódromo: porta de entrada + duas janelas largas
     G.emis.wall([dx - 0.47, zs], [dx + 0.47, zs], h0, h0 + 2.15, true, [0.012, 0.016, 0.02]); // porta de saída (fumódromo)
     frame(dx, 0.94, 0, 2.15, 0.09);
     G.sign.wall([dx - 0.42, zs + 0.03], [dx + 0.42, zs + 0.03], h0 + 2.36, h0 + 2.36 + 0.315, true, [1, 1, 1], 0, 1, SV0, 1);
     G.emis.flat(rectPoly(dx, zs + 0.45, 1.3, 0.3), h0 + 0.012, true, mul(rgb(0xffc400), 0.5)); // faixa amarela no piso
     for (const t of [0.52, 0.83]) {
       const cx = xa + span * t;
-      G.emis.wall([cx - ww / 2, zs], [cx + ww / 2, zs], h0 + 0.95, h0 + 2.2, true, [0.02, 0.046, 0.072]); // vão envidraçado: brilho frio de fora
+      G.emis.wall([cx - ww / 2, zs], [cx + ww / 2, zs], h0 + 0.95, h0 + 2.2, true, [0.035, 0.08, 0.125]); // vão envidraçado: brilho frio de fora
       frame(cx, ww, 0.95, 2.2, 0.06);
     }
   };
