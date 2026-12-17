@@ -224,7 +224,11 @@ export function buildPublico(venue, arch, U) {
           // ninguém colado na câmera (em qualquer vista): some quem estiver a menos de uHideNear metros
           if (length((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz - uCam.xz) < uHideNear) hide = 1.0;
         #endif
-        transformed *= 1.0 - hide;`);
+        transformed *= 1.0 - hide;`)
+      // quem está escondido sai do volume de recorte (mais robusto que só colapsar o vértice: em alguns
+      // compiladores de shader o colapso sozinho deixava a vista 360° inteira escura)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        if (hide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uDay; uniform vec3 uPal[3]; varying float vPart; varying vec4 vInfo; varying float vLy;`)

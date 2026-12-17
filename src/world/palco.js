@@ -59,7 +59,7 @@ export function buildPalco(venue, arch, U, T) {
       bar(CE, cn(b + 0.02, sx, sz, y0), cn(t + 0.02, sx, sz, y1), 0.028, mul(MAG, 3.2));
       bar(CE, cn(b + 0.02, sx, sz, y0), cn(b + 0.02, nx, nz, y0), 0.028, mul(MAG, 3.2));
       bar(CE, cn(t + 0.02, sx, sz, y1), cn(t + 0.02, nx, nz, y1), 0.028, mul(MAG, 3.2));
-      bar(CM, cn(t * 0.8, sx, sz, y1), cn(t * 0.55, sx, sz, 9.2), 0.025, C_PIPE); // cabos até o teto
+      bar(CM, cn(t * 0.8, sx, sz, y1), cn(t * 0.55, sx, sz, 8.85), 0.025, C_PIPE); // cabos até o fundo do forro rebaixado da ilha (CEIL − 0,35, ver teto.js)
     }
     arch.anchors.telao = new THREE.Vector3(x, (y0 + y1) / 2, z);
   }
