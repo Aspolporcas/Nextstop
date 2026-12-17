@@ -77,7 +77,7 @@ export async function createWorld({ canvas, venue } = {}) {
   const keyL = new THREE.SpotLight(0xffc49a, KEY_K, 70, 0.7, 0.9, 1.5); keyL.position.set(-9.5, 8.6, fz); keyL.target.position.set(-26.5, 1.5, fz);
   const screenL = new THREE.PointLight(0x40c8ff, 300, 80, 1.6); screenL.position.set(-21.5, 6.4, fz);
   const barInfo = arch.anchors['bar-central:info'] || { x: 14.7, z: 5, h: 0 };
-  const barL = new THREE.PointLight(0xff9a44, 300, 34, 1.7); barL.position.set(barInfo.x, barInfo.h + 3.2, barInfo.z);
+  const barL = new THREE.PointLight(0xb8c8ff, 300, 34, 1.7); barL.position.set(barInfo.x, barInfo.h + 3.2, barInfo.z); // luz fria das vitrines (no vídeo o bar central não tem luz quente)
   const fillL = new THREE.PointLight(0xffb478, 60, 22, 1.7);
   for (const l of [hemi, keyL, keyL.target, screenL, barL, fillL]) { l.layers.enable(1); scene.add(l); }
 
@@ -190,7 +190,7 @@ export async function createWorld({ canvas, venue } = {}) {
     if (seat) { fillL.position.copy(cam.position).addScaledVector(tmp, 0.4); fillL.position.y += 1.6; fillL.intensity = 7; fillL.distance = 10; }
     else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k; fillL.distance = 22; }
     else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
-    keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 210 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
+    keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 130 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
   }
   function animate(t) {
     U.time.value = t;

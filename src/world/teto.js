@@ -10,9 +10,9 @@ const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const PINK = rgb(0xff3cd2), PURPLE = rgb(0xc040ff);
 export const TETO = {
-  LED_K: 2.3,        // brilho das linhas de LED (acima de ~0,85 entra no bloom)
-  HALO_K: 0.14,      // brilho do halo que a fita joga no forro
-  LED_W: 0.05,       // largura da fita (m)
+  LED_K: 2.0,        // brilho das linhas de LED (acima de ~0,85 entra no bloom)
+  HALO_K: 0.1,       // brilho do halo que a fita joga no forro
+  LED_W: 0.035,      // largura da fita (m): traço fino, como no vídeo
   SIGN_K: 1.55,      // brilho das placas vermelhas
   STEP1: 0.35,       // 1º degrau do forro rebaixado (m abaixo do teto)
   STEP2: 0.7,        // 2º degrau
@@ -92,7 +92,7 @@ export function buildTeto(venue, arch, M, U) {
     if (run) out.push(run);
     return out.map(([t0, t1]) => [[a[0] + dx * t0, a[1] + dz * t0], [a[0] + dx * t1, a[1] + dz * t1]]);
   };
-  // fita de LED: perfil de 5 cm × 3,5 cm encostado em yTop (fundo + duas laterais), pontas estendidas para fechar as quinas
+  // fita de LED: perfil de 3,5 cm × 3,5 cm encostado em yTop (fundo + duas laterais), pontas estendidas para fechar as quinas
   const rail = (a, b, yTop, col, haloY = yTop, haloK = 1) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.05) return;
     const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, w = TETO.LED_W / 2, e = w;
@@ -135,10 +135,10 @@ export function buildTeto(venue, arch, M, U) {
   // ---- pista: ilha de forro em zigue-zague, dois degraus, contornos concêntricos
   const CI = [13.5, 5.2];
   const A = [[-1.5, -5.5], [6, -3.2], [12.5, -6.6], [20, -4.2], [29, -6.6], [29.8, 2.5], [26.5, 7.5], [29.8, 16.8], [19.5, 14.2], [11, 17.2], [3.5, 13.8], [-2, 16.5], [-1.2, 10.5], [-3.6, 5], [0.2, 0.5]];
-  const B = scale(A, CI, 0.62), C = scale(A, CI, 0.32);
+  const B = scale(A, CI, 0.62);
   soffit(A, yA, CEIL, cPink);
   soffit(B, yB, yA, cMid);
-  line(C, yB, cPurple, { closed: true });
+  // (o contorno mais de dentro, em escala 0,32, foi retirado: com ele as linhas ficavam juntas demais)
   line(scale(A, CI, 1.13), CEIL, cPurple, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
   ceilAt.push({ poly: B, y: yB }, { poly: A, y: yA });
 

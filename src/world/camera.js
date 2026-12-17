@@ -46,8 +46,8 @@ export class Rig {
     const P = this.portrait, st = this.venue.stage, fz = st.focus[1], A = this.arch.anchors;
     if (shot === 'hero') {
       // palco/telão embaixo e o círculo do teto retrátil no alto do quadro (dá para ver o céu quando abre)
-      return P ? this.lookPose(V(9.9, 2.6, 9.0), V(-27, 3.5, 5.2), this.vfov(48, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
-        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, 5.0, 7.0), 50, { drift: 1, mapMix: 0, corner: 0.7 });
+      return P ? this.lookPose(V(10.0, 2.7, 16.0), V(-27, 3.5, 6.6), this.vfov(48, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
+        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
     }
     if (shot === 'stage') {
       return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
@@ -71,7 +71,7 @@ export class Rig {
       const info = A[shot.slice(4) + ':info']; if (!info) return null;
       if (info.island) {
         const p = V(info.x - info.w / 2 - (P ? 9.5 : 6.2), info.h + 2.35, info.z + info.d / 2 + (P ? 5.5 : 3.6));
-        return this.lookPose(p, V(info.x - 0.4, info.h + 1.55, info.z + 0.6), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0 });
+        return this.lookPose(p, V(info.x - 0.4, info.h + 2.6, info.z + 0.6), this.vfov(44, 40, 70), { drift: 0.25, mapMix: 0 });
       }
       const [fx, fzz] = info.f, [tx, tz] = info.t, d = P ? 6.4 : 4.3, side = info.len * (P ? 0.36 : 0.4);
       if (info.sign) { // bar ao lado do palco: mais recuado e olhando mais alto, para o letreiro do teto caber no quadro (como na foto do cliente)

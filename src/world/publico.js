@@ -32,7 +32,7 @@ function personGeometry() {
   put(leg, 5, mat4(-0.08, 0.45, 0, 1, 1, 0.9)); put(leg.clone(), 5, mat4(0.08, 0.45, 0, 1, 1, 0.9));
   // tronco: prisma de 6 lados, ombros mais largos que a cintura
   const torso = new THREE.CylinderGeometry(0.19, 0.14, 0.6, 6, 1); put(torso, 0, mat4(0, 1.17, 0, 1, 1, 0.56));
-  const head = new THREE.SphereGeometry(0.1, 6, 4); put(head, 1, mat4(0, 1.6, 0.01, 0.95, 1.15, 1.05));
+  const head = new THREE.SphereGeometry(0.1, 8, 6); put(head, 1, mat4(0, 1.6, 0.01, 0.95, 1.15, 1.05));
   // braços: prismas abertos de 4 lados, levemente abertos para fora
   const arm = new THREE.CylinderGeometry(0.042, 0.034, 0.6, 4, 1, true).rotateY(Math.PI / 4);
   const side = (sx) => new THREE.Matrix4().compose(new V3(sx * 0.215, 1.15, 0), new Q().setFromAxisAngle(new V3(0, 0, 1), sx * 0.09), new V3(1, 1, 1));
@@ -235,7 +235,7 @@ export function buildPublico(venue, arch, U) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float tone = fract(vInfo.z);
-          vec3 skin = mix(vec3(0.10, 0.055, 0.035), vec3(0.62, 0.40, 0.30), tone);
+          vec3 skin = mix(vec3(0.10, 0.055, 0.035), vec3(0.62, 0.40, 0.30), tone) * mix(0.6, 1.0, uDay); // à noite a pele fica ~40% mais escura
           float hh = fract(vInfo.w * 3.7);
           vec3 hair = hh < 0.55 ? vec3(0.012, 0.009, 0.007) : hh < 0.8 ? vec3(0.06, 0.035, 0.018) : vec3(0.42, 0.30, 0.15);
           if (vPart > 0.5 && vPart < 1.5) diffuseColor.rgb = (vLy > 1.615 || (vLy > 1.55 && hh > 0.62 && vInfo.z < 1.5)) ? hair : skin;
@@ -247,9 +247,9 @@ export function buildPublico(venue, arch, U) {
         {
           // contraluz colorido do palco e do teto de LED (lê a silhueta no escuro), como no vídeo
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
-          vec3 rimC = mix(uPal[2], uPal[1], 0.35 + 0.3 * sin(vInfo.w)) * 0.32;
+          vec3 rimC = mix(uPal[2], uPal[1], 0.35 + 0.3 * sin(vInfo.w)) * 0.5;
           totalEmissiveRadiance += rimC * rim * (1.0 - uDay) * (vPart > 2.5 && vPart < 3.5 ? 0.0 : 1.0);
-          totalEmissiveRadiance += diffuseColor.rgb * 0.06 * (1.0 - uDay); // não some de todo no escuro
+          totalEmissiveRadiance += diffuseColor.rgb * 0.03 * (1.0 - uDay); // não some de todo no escuro
           if (vPart > 2.5 && vPart < 3.5) totalEmissiveRadiance += vec3(1.7, 1.9, 2.3) * (1.0 - 0.5 * uDay);
           vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float dH = 0.6 + 0.4 * dot(normal, dUp);
           totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * 3.0 + vec3(0.03));
@@ -259,8 +259,8 @@ export function buildPublico(venue, arch, U) {
   const crowd = new THREE.InstancedMesh(geo, mat, N);
   crowd.frustumCulled = false;
   const rnd = rng(23), col = new THREE.Color();
-  // roupas: quase tudo escuro (preto, grafite, marinho, vinho, marrom), algumas camisetas claras
-  const CLOTH = [0x0b0b0d, 0x0b0b0d, 0x111216, 0x16181e, 0x0d1424, 0x1a1010, 0x241a14, 0x1f2328, 0x2b1830, 0x3a3f46, 0x0b0b0d, 0x15161a, 0x2a2420, 0xb9b4aa];
+  // roupas: tudo escuro (preto, grafite, marinho, vinho, marrom)
+  const CLOTH = [0x0b0b0d, 0x0b0b0d, 0x111216, 0x16181e, 0x0d1424, 0x1a1010, 0x241a14, 0x1f2328, 0x2b1830, 0x3a3f46, 0x0b0b0d, 0x15161a, 0x2a2420]; // sem roupa clara: no vídeo o público é uma massa escura
   const fx = venue.stage.focus[0], fz = venue.stage.focus[1];
   let i = 0;
   for (const p of crowdPts) {
@@ -269,7 +269,7 @@ export function buildPublico(venue, arch, U) {
     if (bar) { const dbx = Math.max(Math.abs(p.x - bar.x) - bar.w / 2, 0), dbz = Math.max(Math.abs(p.z - bar.z) - bar.d / 2, 0); if (Math.hypot(dbx, dbz) < 1.9) { tx = bar.x; tz = Math.max(bar.z - bar.d / 2, Math.min(bar.z + bar.d / 2, p.z)); } }
     let face = Math.atan2(tx - p.x, tz - p.z) + (rnd() - 0.5) * 1.3;
     if (rnd() < 0.18) face += Math.PI * (0.6 + rnd() * 0.8); // rodinhas de conversa
-    const s = 0.92 + rnd() * 0.16, w = 0.9 + rnd() * 0.2;
+    const s = 0.87 + rnd() * 0.15, w = 0.9 + rnd() * 0.2; // ~5% mais baixos que antes
     crowd.setMatrixAt(i, mat4(p.x, p.y, p.z, w, s, w, face));
     col.setHex(CLOTH[Math.floor(rnd() * CLOTH.length)]); crowd.setColorAt(i, col);
     const near = Math.hypot(p.x - fx, p.z - fz) < 16;
@@ -340,23 +340,16 @@ export function buildPublico(venue, arch, U) {
     }
   }
 
-  // parede de TVs: 2 fileiras × 4, na parede mais próxima do bar central, entre 3 e 5 m
+  // parede de TVs: 2 fileiras × 4, pendurada no alto do lado oeste da ilha do bar central (de frente para a pista),
+  // apoiada sobre o pórtico preto do bar — como no vídeo, onde as TVs aparecem logo acima do bar.
+  // Fica toda acima de 3,7 m e some no modo mapa (deco.visible), então não tapa nenhum número.
   if (bar) {
-    const ol = arch.outline; let best = null;
-    for (let k = 0; k < ol.length; k++) {
-      const a = ol[k], b = ol[(k + 1) % ol.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
-      if (L < 8) continue;
-      const t = Math.max(0, Math.min(1, ((bar.x - a[0]) * dx + (bar.z - a[1]) * dz) / (L * L)));
-      const px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(bar.x - px, bar.z - pz) - (Math.abs(dx) > Math.abs(dz) ? bar.d / 2 : bar.w / 2);
-      if (!best || d < best.d) best = { d, a, b, ux: dx / L, uz: dz / L, L, t };
-    }
-    const { a, ux, uz, L } = best, nx = -uz, nz = ux; // para dentro (contorno anti-horário)
-    // centro do painel: projeção do bar na parede, sem passar das pontas
-    const tc = Math.max(4.2, Math.min(L - 4.2, (bar.x - a[0]) * ux + (bar.z - a[1]) * uz));
-    const cx = a[0] + ux * tc + nx * 0.02, cz = a[1] + uz * tc + nz * 0.02;
-    const tw = 1.6, th = 0.9, gap = 0.12, W = 4 * tw + 3 * gap + 0.5, y0 = 3.05;
+    const ux = 0, uz = 1, nx = -1, nz = 0;
+    const cx = bar.x - bar.w / 2 + 0.6, cz = bar.z;
+    const tw = 1.6, th = 0.9, gap = 0.12, W = 4 * tw + 3 * gap + 0.5, y0 = 3.95;
     const ry = Math.atan2(nx, nz);
     solid(cx + nx * 0.14, y0 + 1.06, cz + nz * 0.14, W, 2.5, 0.28, [0.012, 0.012, 0.014], ry); // caixa preta que segura as TVs
+    for (const s2 of [-1, 1]) solid(cx + nx * 0.14, (y0 + 2.31 + 8.85) / 2, cz + uz * s2 * W * 0.4, 0.03, 8.85 - y0 - 2.31, 0.03, [0.03, 0.03, 0.035], ry); // cabos até o forro
     const tuv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
       const off = (c - 1.5) * (tw + gap), yc = y0 + 0.35 + th / 2 + r * (th + gap);
@@ -397,7 +390,7 @@ export function buildPublico(venue, arch, U) {
       if (deco) deco.visible = !map;
       const seat = pose && pose.seat;
       RU.uHideOn.value = seat ? 1 : 0;
-      RU.uCam.value.copy(cam.position); RU.uHideNear.value = seat ? 3.6 : 3.2;
+      RU.uCam.value.copy(cam.position); RU.uHideNear.value = seat ? 4.0 : 4.2; // ninguém grande colado na frente do quadro
       if (seat) RU.uHide.value.set(cam.position.x, cam.position.z, focus.x, focus.z);
     },
   };

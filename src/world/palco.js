@@ -18,7 +18,7 @@ const CYL = new THREE.CylinderGeometry(1, 1, 1, 12);
 const DISC = new THREE.CircleGeometry(1, 14);
 
 // telão central (posição em planta, base, altura, meia-largura embaixo/em cima)
-export const TELAO = { x: 1.2, z: 5.4, y0: 5.5, y1: 8.1, b: 1.75, t: 2.5 };
+export const TELAO = { x: 1.2, z: 5.4, y0: 5.8, y1: 7.9, b: 1.4, t: 2.0 }; // menor, para caber inteiro na abertura (vídeo: distância média)
 
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 function bar(geo, a, b, t, col) { // barra de seção quadrada entre dois pontos
@@ -84,12 +84,12 @@ export function buildPalco(venue, arch, U, T) {
       cluster(xx, h + 1.9, zz, 0.56);
       cluster(xx, h + 4.25, zz, 0.56);
     }
-    // braços além das pontas do pórtico com cubos pendurados (alturas desencontradas)
+    // braços além das pontas do pórtico com um cubo pendurado em cada (par suspenso)
     for (const [sgn, zEnd] of [[-1, z0 - 0.6], [1, z1 + 0.6]]) {
       const zOut = zEnd + sgn * 1.7;
       bar(G.rigMetal, [tx, ty + 0.5, zEnd], [tx, ty + 0.5, zOut], 0.07, C_PIPE);
       bar(G.rigMetal, [tx, ty, zEnd], [tx, ty, zOut], 0.07, C_PIPE);
-      for (const [dz, dx, y, s] of [[-0.55, 0.35, 6.45, 0.6], [0.35, -0.35, 5.55, 0.6], [-0.1, 0.5, 4.75, 0.5]]) {
+      for (const [dz, dx, y, s] of [[-0.1, 0.2, 5.6, 0.62]]) { // só um cubo suspenso de cada lado (o par)
         const cz = zOut - sgn * 0.6 + dz * sgn;
         bar(G.rigMetal, [tx + dx, ty, cz], [tx + dx, y + s / 2, cz], 0.02, C_PIPE);
         cube(tx + dx, y, cz, s);
@@ -109,8 +109,10 @@ export function buildPalco(venue, arch, U, T) {
       const c = new THREE.Vector3(hd.x, y - 0.55, hd.z);
       G.rigMetal.add(CYL, new THREE.Matrix4().compose(c, q, new THREE.Vector3(0.19, 0.46, 0.19)), C_BODY);
       const lp = c.clone().addScaledVector(d, 0.235), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
-      G.rigEmis.add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.15, 0.15, 1)), mul(hd.color, 3.2));
-      G.rigEmis.add(DISC, new THREE.Matrix4().compose(lp.clone().addScaledVector(d, 0.004), lq, new THREE.Vector3(0.07, 0.07, 1)), [7, 6.6, 7]);
+      // lente: ~40% do brilho antigo, sem miolo branco; uma em cada três fica apagada (só o corpo preto à mostra)
+      const hk = S.heads.indexOf(hd), off = hk % 3 === 1;
+      const lc = off ? [0.035, 0.035, 0.04] : hk % 2 ? mul(MAG, 1.3) : mul(hd.color, 0.95);
+      G[off ? 'rigMetal' : 'rigEmis'].add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.13, 0.13, 1)), lc);
     }
 
     // ---------------------------------------------------------------- line arrays grandes (curva em J), um de cada lado
@@ -178,27 +180,29 @@ export function buildPalco(venue, arch, U, T) {
         col *= smoothstep(0.0, 0.04, ph) * smoothstep(1.0, 0.96, ph);
         return col;
       }
-      // cubos: arte de manchas (branco, vermelho, azul-escuro) e, de tempos em tempos, magenta/roxo
+      // cubos: "vídeo" quente como no vídeo de referência — faixas vermelhas e brancas correndo, um foco claro
+      // que passa e, de vez em quando, o mesmo grafismo magenta do telão (nada de manchas aleatórias)
       vec3 cubo(vec2 uv, float sd){
-        float t = uTime * 0.18 + sd * 3.7;
-        vec2 p = uv * 1.6 + vec2(sd * 1.31, sd * 0.77);
-        float n1 = noise(p * 2.2 + vec2(t, -t * 0.6)) * 0.65 + noise(p * 5.0 - t) * 0.35;
-        float n2 = noise(p * 2.8 + 7.0 - vec2(t * 0.7, t)) * 0.6 + noise(p * 6.0 + t) * 0.4;
-        vec3 col = vec3(0.95, 0.93, 0.95);
-        col = mix(col, vec3(0.85, 0.06, 0.1), smoothstep(0.52, 0.58, n1));
-        col = mix(col, vec3(0.05, 0.08, 0.35), smoothstep(0.55, 0.6, n2));
-        float alt = step(0.62, fract(uTime / 9.0 + sd * 0.23));
-        vec3 mg = mix(vec3(0.35, 0.03, 0.55), vec3(1.0, 0.2, 0.85), n1);
-        return mix(col, mg, alt) * 0.75;
+        float t = uTime + sd * 2.3;
+        float sc = step(0.7, fract(t / 11.0));
+        float band = smoothstep(0.35, 0.65, sin((uv.y * 2.2 + uv.x * 0.6) * 3.1416 + t * 1.3) * 0.5 + 0.5);
+        vec3 warm = mix(vec3(0.55, 0.03, 0.06), vec3(0.98, 0.86, 0.8), band * 0.85);
+        vec2 c = vec2(0.5 + 0.35 * sin(t * 0.7), 0.55 + 0.25 * cos(t * 0.5));
+        warm += vec3(0.6, 0.45, 0.4) * exp(-dot(uv - c, uv - c) * 12.0);
+        warm *= 0.65 + 0.35 * smoothstep(0.0, 0.9, uv.y);
+        float zz = abs(fract(uv.x * 2.0 + t * 0.2) - 0.5) * 0.6;
+        float l = fract((uv.y + zz) * 3.0 - t * 0.5);
+        vec3 mg = mix(vec3(0.25, 0.02, 0.4), vec3(1.0, 0.15, 0.8), smoothstep(0.45, 0.55, l) * smoothstep(1.0, 0.8, l));
+        return mix(warm, mg, sc) * 0.7;
       }
       void main(){
         bool isCube = vFx.x > 0.5;
         vec3 col = isCube ? cubo(vUv, vFx.y) : telao(vUv, vFx.y);
         // painéis (2×2 nos cubos) com junta escura + grade de pixels que some ao longe
-        vec2 pan = abs(fract(vUv * vFx.z) - 0.5); float seam = smoothstep(0.47, 0.5, max(pan.x, pan.y));
-        vec2 g = vUv * (isCube ? 48.0 : 120.0); vec2 cell = fract(g) - 0.5; float fw = max(fwidth(g.x), fwidth(g.y));
-        float dotm = mix(smoothstep(0.5, 0.2, length(cell)) * 1.45, 1.0, clamp(fw * 1.6, 0.0, 1.0));
-        col *= dotm * (1.0 - seam * (isCube ? 0.85 : 0.4));
+        vec2 pan = abs(fract(vUv * vFx.z) - 0.5); float seam = isCube ? step(0.43, max(pan.x, pan.y)) : smoothstep(0.47, 0.5, max(pan.x, pan.y)); // cubos: moldura preta de ~7% por painel
+        vec2 g = vUv * (isCube ? 64.0 : 120.0); vec2 cell = fract(g) - 0.5; float fw = max(fwidth(g.x), fwidth(g.y));
+        float dotm = mix(isCube ? 0.85 + 0.15 * smoothstep(0.5, 0.3, max(abs(cell.x), abs(cell.y))) : smoothstep(0.5, 0.2, length(cell)) * 1.45, 1.0, clamp(fw * 1.6, 0.0, 1.0)); // grade de pixel leve nos cubos
+        col *= dotm * (1.0 - seam * (isCube ? 0.97 : 0.4));
         gl_FragColor = vec4(col * (isCube ? 1.4 : 1.45) * mix(1.0, 0.7, uDay), 1.0);
       }`,
   });
@@ -213,7 +217,8 @@ export function buildPalco(venue, arch, U, T) {
       // caixa do laser na borda do palco
       box(G.rigMetal, xFront - 0.95, h + 0.14, oz, 0.34, 0.24, 0.3, C_BODY);
       G.rigEmis.add(DISC, new THREE.Matrix4().compose(new THREE.Vector3(xFront - 0.775, h + 0.16, oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(0.035, 0.035, 1)), mul(MAG, 6));
-      for (let k = 0; k < 4; k++) lasers.push({ o: [xFront - 0.76, h + 0.16, oz], yaw: base + (k - 1.5) * 0.17, pitch: 0.1 + 0.05 * (k % 2), sp: 0.35 + 0.07 * k, ph: k * 1.9 + oz });
+      // feixes para o alto, rumo à fumaça sobre o palco (no vídeo eles não varrem o salão na horizontal)
+      for (let k = 0; k < 4; k++) lasers.push({ o: [xFront - 0.76, h + 0.16, oz], yaw: base * 0.5 + (k - 1.5) * 0.06, pitch: 0.55 + 0.1 * k, sp: 0.35 + 0.07 * k, ph: k * 1.9 + oz });
     }
   }
   if (lasers.length) {
@@ -231,11 +236,11 @@ export function buildPalco(venue, arch, U, T) {
       uniforms: { uTime: U.time, uK: U.beamK },
       vertexShader: `attribute vec3 aO; attribute vec4 aL; uniform float uTime; varying float vW; varying float vT; varying float vOn;
         void main(){
-          float yaw = aL.x + 0.22 * sin(uTime * aL.z + aL.w);
-          float pit = aL.y + 0.05 * sin(uTime * aL.z * 0.63 + aL.w * 1.7);
+          float yaw = aL.x + 0.1 * sin(uTime * aL.z + aL.w);
+          float pit = aL.y + 0.08 * sin(uTime * aL.z * 0.63 + aL.w * 1.7);
           vec3 d = vec3(cos(pit) * cos(yaw), sin(pit), cos(pit) * sin(yaw));
           vec3 s = normalize(cross(d, vec3(0.0, 1.0, 0.0))); vec3 u = cross(s, d);
-          float W = 0.028, Lg = 24.0;
+          float W = 0.028, Lg = 11.0;
           vec3 wp = aO + d * position.x * Lg + (s * position.y + u * position.z) * W * (1.0 + position.x * 0.6);
           vW = position.y + position.z; vT = position.x;
           // liga/desliga em sequência (cada feixe no seu tempo)

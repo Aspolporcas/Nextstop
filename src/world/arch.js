@@ -260,7 +260,7 @@ export function buildArch(venue, M) {
       const f = (k - (nH - 1) / 2) / ((nH - 1) / 2);
       // corpo/lente das cabeças: desenhados em palco.js (anchors.stageRig.heads)
       heads.push({ x: tx, y: ty - 0.7, z, color: hc, dir: [0.82, -0.4, f * 0.46] });
-      beams.push({ origin: [tx, ty - 0.7, z], dir: [0.82, -0.4, f * 0.46], len: 22, radius: 1.35, color: hc, k: 0.2,
+      if (k % 3 !== 1) beams.push({ origin: [tx, ty - 0.7, z], dir: [0.82, -0.4, f * 0.46], len: 22, radius: 1.35, color: hc, k: 0.2,
         sway: { ax: 0.1, ay: 0.14, az: 0.26, sp: 0.09 + 0.011 * k, ph: k * 1.7 } });
     }
     // contraluz atrás da cabine: dois feixes magenta subindo (com o teto aberto, somem no céu)
@@ -349,15 +349,21 @@ export function buildArch(venue, M) {
       return;
     }
     const light = style === 'light';
-    G.dark.add(CBOX, mat4(cx, h0 + 0.53, cz, len, 1.06, 0.62, ry), light ? rgb(0x8a857d) : C_DARK);
-    (light ? G.dark : G.gloss).add(CBOX, mat4(cx + fx * 0.06, h0 + 1.1, cz + fz * 0.06, len + 0.1, 0.07, 0.86, ry), light ? rgb(0xd2cbbd) : rgb(0x0a0a0c)); // ilha: tampo claro fosco (lê claro sob a luz do bar)
-    // frente de ônix: a face olha para f
-    G.onyx.wall(a, b, h0 + 0.1, h0 + 1.0, left, [1, 1, 1], 0, len / 3.2, 0, 1);
+    // ilha central (vídeo): balcão preto com tampo escuro; a luz vem das vitrines brancas e do teto de LED
+    G.dark.add(CBOX, mat4(cx, h0 + 0.53, cz, len, 1.06, 0.62, ry), light ? rgb(0x121214) : C_DARK);
+    G.gloss.add(CBOX, mat4(cx + fx * 0.06, h0 + 1.1, cz + fz * 0.06, len + 0.1, 0.07, 0.86, ry), light ? rgb(0x0c0c0e) : rgb(0x0a0a0c));
     const e0 = [a[0] + fx * 0.11, a[1] + fz * 0.11], e1 = [b[0] + fx * 0.11, b[1] + fz * 0.11];
-    G.emis.wall(e0, e1, h0 + 1.03, h0 + 1.06, left, mul(AMBER, 3.5));
-    G.emis.wall([a[0] + fx * 0.004, a[1] + fz * 0.004], [b[0] + fx * 0.004, b[1] + fz * 0.004], h0 + 0.02, h0 + 0.07, left, mul(AMBER, 2.4));
-    beamBetween(G.metal, [a[0] + fx * 0.25, h0 + 0.24, a[1] + fz * 0.25], [b[0] + fx * 0.25, h0 + 0.24, b[1] + fz * 0.25], 0.035, C_BRASS); // apoio de pé
-    if (light) { // lado de dentro (de quem atende): prateleira baixa de garrafas retroiluminada, vista através do vão
+    if (light) { // frente preta lisa + só uma fita fina de LED fria embaixo do tampo
+      G.dark.wall(a, b, h0 + 0.02, h0 + 1.0, left, rgb(0x0b0b0d));
+      G.emis.wall(e0, e1, h0 + 1.035, h0 + 1.05, left, [0.35, 0.5, 0.85]);
+    } else {
+      // frente de ônix: a face olha para f
+      G.onyx.wall(a, b, h0 + 0.1, h0 + 1.0, left, [1, 1, 1], 0, len / 3.2, 0, 1);
+      G.emis.wall(e0, e1, h0 + 1.03, h0 + 1.06, left, mul(AMBER, 3.5));
+      G.emis.wall([a[0] + fx * 0.004, a[1] + fz * 0.004], [b[0] + fx * 0.004, b[1] + fz * 0.004], h0 + 0.02, h0 + 0.07, left, mul(AMBER, 2.4));
+      beamBetween(G.metal, [a[0] + fx * 0.25, h0 + 0.24, a[1] + fz * 0.25], [b[0] + fx * 0.25, h0 + 0.24, b[1] + fz * 0.25], 0.035, C_BRASS); // apoio de pé
+    }
+    if (false && light) { // (retirado: prateleira retroiluminada quente não aparece no vídeo) // lado de dentro (de quem atende): prateleira baixa de garrafas retroiluminada, vista através do vão
       const i0 = [a[0] - fx * 0.64, a[1] - fz * 0.64], i1 = [b[0] - fx * 0.64, b[1] - fz * 0.64];
       G.shelf.wall(i0, i1, h0 + 0.12, h0 + 0.98, !left, [1, 1, 1], 0, Math.max(1, Math.round(len / 4.5)), 0.34, 1);
     }
@@ -367,7 +373,7 @@ export function buildArch(venue, M) {
   for (const b of venue.bars) {
     const h0 = LH[b.level];
     if (b.island) {
-      // ilha (modelo do cliente): anel de balcão claro com vão livre no meio + pórtico de luz
+      // ilha (vídeo): anel de balcão preto com vão livre no meio + pórtico preto (sem moldura dourada nem pendentes)
       const hw = b.w / 2, hd = b.d / 2, inw = 0.45;
       counter(b.x - hw + inw, b.z, 0, 1, -1, 0, b.d - 0.1, h0, true, 'light');
       counter(b.x + hw - inw, b.z, 0, 1, 1, 0, b.d - 0.1, h0, true, 'light');
@@ -377,10 +383,8 @@ export function buildArch(venue, M) {
       for (let i = 0; i < 4; i++) {
         const p = fr[i], q = fr[(i + 1) % 4], pi = fi[i], qi = fi[(i + 1) % 4];
         beamBetween(G.metal, [p[0], yc, p[1]], [q[0], yc, q[1]], 0.16, C_BLACKM);
-        beamBetween(G.emis, [pi[0], yc - 0.1, pi[1]], [qi[0], yc - 0.1, qi[1]], 0.05, mul(rgb(0xffb060), 4.2));
         beamBetween(G.metal, [p[0], yc, p[1]], [p[0], CEIL, p[1]], 0.03, C_BLACKM);
       }
-      for (const sx of [-1, 1]) for (let z = b.z - hd + 1.3; z <= b.z + hd - 1.2; z += 1.55) pendant(b.x + sx * (hw - 0.5), h0 + 2.5 + 0.12 * Math.sin(z * 2.1), z, yc);
       anchors[b.id] = new THREE.Vector3(b.x, h0 + 3.0, b.z);
       anchors[b.id + ':info'] = { island: true, x: b.x, z: b.z, w: b.w, d: b.d, h: h0 };
       continue;
