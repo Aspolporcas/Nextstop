@@ -2,6 +2,7 @@
 // âncoras de rótulo, ponto de vista do assento e volume de clique.
 import * as THREE from 'three';
 import { Geo, ccw, inset, pointInPoly, circlePoly, dedupe, centroid, chamferBox, ledColor, clamp, rgb } from './util.js';
+import { LEATHER } from './materials.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BASE_H = 0.06;
@@ -31,24 +32,53 @@ const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vect
 const TRS = (x, y, z, sx, sy, sz, ry = 0) => _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(sx, sy, sz));
 const yawOf = (dx, dz) => Math.atan2(-dz, dx); // rotação Y que leva o eixo X local à direção (dx,dz)
 
+// Mesa alta dos vídeos da casa: tampo de madeira sobre estrutura de tubo quadrado preto (4 pés, quadro sob o tampo e
+// travessa baixa), às vezes com uma lixeira preta cilíndrica embaixo. Todas as mesas vão para UMA malha (1 draw call),
+// com o lugar e a luminária por vértice (aPlace/aLamp), lidos pelo mesmo remendo das peças instanciadas.
+const TAB_H = 1.08, TOP_T = 0.035, TUBE = 0.028, RAIL_Y = 0.15;
+const WOOD = [1, 1, 1], STEEL = rgb(0x1b1b1e), BIN_C = rgb(0x111113);
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const BIN = (() => {
+  const G = new Geo();
+  G.add(new THREE.CylinderGeometry(0.165, 0.15, 0.56, 14, 1, true), new THREE.Matrix4().makeTranslation(0, 0.28, 0));
+  G.add(new THREE.CylinderGeometry(0.172, 0.172, 0.03, 14, 1, true), new THREE.Matrix4().makeTranslation(0, 0.56, 0)); // aro
+  G.add(new THREE.CircleGeometry(0.16, 14).rotateX(-Math.PI / 2), new THREE.Matrix4().makeTranslation(0, 0.47, 0)); // saco (visto de cima)
+  return G.build();
+})();
+class Tables {
+  constructor() { this.G = new Geo(); this.meta = []; this.rnd = 0; }
+  // (x, y, z) = centro no piso (fora da base luminosa: a mesa encostada na parede pode passar da borda da base);
+  // tampo a TAB_H acima da base. L = comprimento (eixo local x, girado de ry), W = largura
+  add(x, y, z, L, W, ry, idx, lamp, bin = false) {
+    const G = this.G, v0 = G.count, q = new THREE.Quaternion().setFromAxisAngle(UP, ry), o = new THREE.Vector3(x, y, z);
+    const m = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3();
+    const part = (lx, ly, lz, sx, sy, sz, col, geo = BOX) => { P.set(lx, ly, lz).applyQuaternion(q).add(o); G.add(geo, m.compose(P, q, S.set(sx, sy, sz)), col); };
+    const yt = BASE_H + TAB_H;
+    part(0, yt - TOP_T / 2, 0, L, TOP_T, W, WOOD);
+    // UV do tampo na metade "madeira" da textura: veio ao longo do comprimento, trecho diferente em cada mesa
+    const k = (this.rnd = (this.rnd * 0.618 + 0.37) % 1), su = Math.min(1, L / 1.5) * 0.9, sv = Math.min(1, W / 1.5) * 0.4;
+    for (let i = v0; i < G.count; i++) { G.uv[i * 2] = k * (0.98 - su) + 0.01 + G.uv[i * 2] * su; G.uv[i * 2 + 1] = 0.03 + ((k * 7.3) % 1) * (0.44 - sv) + G.uv[i * 2 + 1] * sv; }
+    const v1 = G.count, hx = L / 2 - 0.035, hz = W / 2 - 0.035, hl = yt - TOP_T;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) part(a * hx, hl / 2, b * hz, TUBE, hl, TUBE, STEEL); // pés
+    for (const y of [hl - 0.018, BASE_H + RAIL_Y]) { // quadro sob o tampo e travessa baixa
+      for (const b of [-1, 1]) part(0, y, b * hz, 2 * hx, TUBE * 0.9, TUBE * 0.9, STEEL);
+      for (const a of [-1, 1]) part(a * hx, y, 0, TUBE * 0.9, TUBE * 0.9, 2 * hz, STEEL);
+    }
+    if (bin) part(0, BASE_H, 0, 1, 1, 1, BIN_C, BIN);
+    for (let i = v1; i < G.count; i++) { G.uv[i * 2] = 0.5; G.uv[i * 2 + 1] = 0.82; } // estrutura: metade branca da textura
+    this.meta.push([v0, G.count, idx, lamp]);
+  }
+  build() {
+    const g = this.G.build(), n = this.G.count, pl = new Float32Array(n), lp = new Float32Array(n * 4);
+    for (const [a, b, idx, lamp] of this.meta) for (let i = a; i < b; i++) { pl[i] = idx; lp.set(lamp, i * 4); }
+    g.setAttribute('aPlace', new THREE.BufferAttribute(pl, 1)); g.setAttribute('aLamp', new THREE.BufferAttribute(lp, 4));
+    return g;
+  }
+}
+
 function geoms() {
   const g = {};
-  const T_DARK = rgb(0x131316), T_TOP = rgb(0xa9a399), T_LEG = rgb(0x1d1d21); // tampo claro dos bistrôs, pés escuros
   g.cushion = chamferBox(0.11);
-  { // mesa baixa de lounge (unidade: 1 × 1 em planta)
-    const G = new Geo(); const cb = chamferBox(0.05);
-    G.add(cb, new THREE.Matrix4().compose(new THREE.Vector3(0, 0.405, 0), new THREE.Quaternion(), new THREE.Vector3(1, 0.07, 1)), T_DARK);
-    G.add(cb, new THREE.Matrix4().compose(new THREE.Vector3(0, 0.185, 0), new THREE.Quaternion(), new THREE.Vector3(0.74, 0.37, 0.7)), T_DARK);
-    g.lowTable = G.build();
-  }
-  { // bistrô redondo
-    const G = new Geo();
-    // (modelo do cliente: tampo redondo claro sobre um único pé central fino com base redonda)
-    G.add(new THREE.CylinderGeometry(0.43, 0.42, 0.04, 28), new THREE.Matrix4().makeTranslation(0, 1.085, 0), T_TOP);
-    G.add(new THREE.CylinderGeometry(0.032, 0.032, 1.05, 8), new THREE.Matrix4().makeTranslation(0, 0.54, 0), T_LEG);
-    G.add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 20), new THREE.Matrix4().makeTranslation(0, 0.017, 0), T_LEG);
-    g.bistroR = G.build();
-  }
   { // gomo vertical do encosto capitonê: meio cilindro (largura 1 em x, altura 1, saliência 0,5 em +z)
     g.rib = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, false, -Math.PI / 2, Math.PI);
   }
@@ -111,16 +141,15 @@ export function buildPlaces(venue, arch, M, U) {
   const N = venue.places.length, W = N + 1;
   const cats = venue.categories;
   const led = Object.fromEntries(Object.entries(cats).map(([k, c]) => [k, ledColor(c.color, k === 'lounge10' ? 0.62 : 0.56, 1.15)]));
-  // estofado por categoria: veludo escuro puxando para a cor da categoria
-  const velvet = Object.fromEntries(Object.entries(led).map(([k, c]) => [k, c.clone().lerp(new THREE.Color(0.17, 0.18, 0.22), 0.8).multiplyScalar(0.34)]));
+  // couro caramelo dos sofás (o shader leva ao tom escuro da categoria na vista de cima)
+  const SEAT_C = LEATHER.clone(), RIB_C = LEATHER.clone().multiplyScalar(1.1), BACK_C = LEATHER.clone().multiplyScalar(0.86);
   const geo = geoms();
+  const tables = new Tables();
   const I = {
     cushion: new Inst(geo.cushion, M.cushion, 1400, { color: true, reflect: true }),
-    lowTable: new Inst(geo.lowTable, M.table, 60, { reflect: true }),
-    bistroR: new Inst(geo.bistroR, M.bistro, 40, { reflect: true }),
     rib: new Inst(geo.rib, M.cushion, 2600, { color: true }), // gomos do encosto (fora do reflexo: o encosto liso já reflete)
     post: new Inst(geo.post, M.stool, 420), rail: new Inst(geo.rail, M.stool, 420),
-    barStool: new Inst(geo.barStool, M.stool, 80), // só nos balcões dos bares (as mesas são bistrôs para ficar em pé)
+    barStool: new Inst(geo.barStool, M.stool, 80), // só nos balcões dos bares (hoje nenhum: pedido do cliente)
     bucket: new Inst(geo.bucket, M.bucket, 60),
     bottle: new Inst(geo.bottle, M.bucket, 60),
     lamp: new Inst(geo.lamp, M.lamp, 120, { color: true, reflect: true }),
@@ -133,22 +162,21 @@ export function buildPlaces(venue, arch, M, U) {
 
   // Trecho de sofá: módulos de assento + encosto sobre uma base. along = direção do comprimento, back = lado do encosto.
   const RIB_W = 0.2; // largura de cada gomo do capitonê
-  const sofaSeg = (cx, cz, ax, az, bx, bz, len, D, y0, idx, kind, lamp) => {
+  const sofaSeg = (cx, cz, ax, az, bx, bz, len, D, y0, idx, lamp) => {
     const ry = yawOf(ax, az), n = Math.max(1, Math.round(len / 0.82)), mod = len / n;
     I.cushion.add(TRS(cx, y0 + 0.12, cz, len, 0.24, D, ry), idx, lamp, dark);
-    const seatC = velvet[kind], backC = velvet[kind].clone().multiplyScalar(1.22);
     for (let i = 0; i < n; i++) {
       const t = -len / 2 + mod * (i + 0.5), px = cx + ax * t, pz = cz + az * t;
-      I.cushion.add(TRS(px - bx * 0.09, y0 + 0.335, pz - bz * 0.09, mod - 0.025, 0.2, D - 0.2, ry), idx, lamp, seatC);
+      I.cushion.add(TRS(px - bx * 0.09, y0 + 0.335, pz - bz * 0.09, mod - 0.025, 0.2, D - 0.2, ry), idx, lamp, SEAT_C);
     }
     // encosto capitonê (modelo do cliente): costas lisas + gomos verticais salientes na frente
-    I.cushion.add(TRS(cx + bx * (D / 2 - 0.075), y0 + 0.55, cz + bz * (D / 2 - 0.075), len - 0.02, 0.58, 0.13, ry), idx, lamp, seatC);
+    I.cushion.add(TRS(cx + bx * (D / 2 - 0.075), y0 + 0.55, cz + bz * (D / 2 - 0.075), len - 0.02, 0.58, 0.13, ry), idx, lamp, BACK_C);
     const nr = Math.max(2, Math.round(len / RIB_W)), rw = len / nr;
     // o lado redondo do gomo (+z local) tem de olhar para a frente do sofá (−b)
     const flip = (-az) * (-bx) + ax * (-bz) < 0 ? Math.PI : 0;
     for (let i = 0; i < nr; i++) {
       const t = -len / 2 + rw * (i + 0.5);
-      I.rib.add(TRS(cx + ax * t + bx * (D / 2 - 0.145), y0 + 0.585, cz + az * t + bz * (D / 2 - 0.145), rw * 0.97, 0.56, 0.17, ry + flip), idx, lamp, backC);
+      I.rib.add(TRS(cx + ax * t + bx * (D / 2 - 0.145), y0 + 0.585, cz + az * t + bz * (D / 2 - 0.145), rw * 0.97, 0.56, 0.17, ry + flip), idx, lamp, RIB_C);
     }
   };
   // Separador de fila em volta do lounge (modelo do cliente): pedestais pretos ligados por barra. `path` = pontos da
@@ -169,25 +197,50 @@ export function buildPlaces(venue, arch, M, U) {
     }
   };
   // Conjunto em U: f = direção da abertura (frente), S = largura, F = profundidade. Devolve onde senta o "olho".
-  const sofaSet = (cx, cz, f, S, F, y0, idx, kind) => {
+  const sofaSet = (cx, cz, f, S, F, y0, idx) => {
     const s = [-f[1], f[0]], m = 0.13, D = clamp(0.36 * Math.min(S, F), 0.62, 0.84);
     const backF = -F / 2 + m + D / 2, armLen = F - 2 * m - D - 0.18, armF = -F / 2 + m + D + armLen / 2, armS = S / 2 - m - D / 2;
     const innerW = S - 2 * m - 2 * D, innerF0 = -F / 2 + m + D, innerF1 = F / 2 - m;
-    const tf = (innerF0 + innerF1) / 2 + 0.05, tw = clamp(innerW - 0.85, 0.5, 1.5), td = clamp(innerF1 - innerF0 - 0.5, 0.45, 0.8);
+    // mesa alta de madeira na boca do U, de frente para o sofá do fundo (como nos vídeos)
+    const tw = Math.min(clamp(innerW - 0.6, 0.8, 1.4), armLen > 0.5 ? innerW - 0.15 : 9), td = 0.7, tf = Math.max((innerF0 + innerF1) / 2, innerF1 - td / 2 - 0.12);
     const tx = cx + f[0] * tf, tz = cz + f[1] * tf;
-    const lamp = [tx, y0 + 0.78, tz, 1.0];
-    sofaSeg(cx + f[0] * backF, cz + f[1] * backF, s[0], s[1], -f[0], -f[1], S - 2 * m, D, y0, idx, kind, lamp);
-    if (armLen > 0.5) for (const sg of [-1, 1]) sofaSeg(cx + s[0] * armS * sg + f[0] * armF, cz + s[1] * armS * sg + f[1] * armF, f[0], f[1], s[0] * sg, s[1] * sg, armLen, D, y0, idx, kind, lamp);
+    const lamp = [tx, y0 + 1.25, tz, 1.0];
+    sofaSeg(cx + f[0] * backF, cz + f[1] * backF, s[0], s[1], -f[0], -f[1], S - 2 * m, D, y0, idx, lamp);
+    if (armLen > 0.5) for (const sg of [-1, 1]) sofaSeg(cx + s[0] * armS * sg + f[0] * armF, cz + s[1] * armS * sg + f[1] * armF, f[0], f[1], s[0] * sg, s[1] * sg, armLen, D, y0, idx, lamp);
     const ry = yawOf(s[0], s[1]);
-    I.lowTable.add(TRS(tx, y0, tz, tw, 1, td, ry), idx, lamp);
-    I.bucket.add(TRS(tx + s[0] * tw * 0.2 + f[0] * td * 0.12, y0 + 0.44, tz + s[1] * tw * 0.2 + f[1] * td * 0.12, 1, 1, 1, ry + 0.6), idx, lamp);
-    I.lamp.add(TRS(tx - s[0] * tw * 0.27, y0 + 0.44, tz - s[1] * tw * 0.27, 1, 1, 1, 0), idx, null, LAMP_C);
-    glows.push([tx - s[0] * tw * 0.27, y0 + 0.56, tz - s[1] * tw * 0.27, 0.5, idx]);
+    tables.add(tx, y0 - BASE_H, tz, tw, td, ry, idx, lamp);
+    I.bucket.add(TRS(tx + s[0] * tw * 0.22, y0 + TAB_H, tz + s[1] * tw * 0.22, 1, 1, 1, ry + 0.6), idx, lamp);
+    I.lamp.add(TRS(tx - s[0] * tw * 0.3, y0 + TAB_H, tz - s[1] * tw * 0.3, 1, 1, 1, 0), idx, null, LAMP_C);
+    glows.push([tx - s[0] * tw * 0.3, y0 + TAB_H + 0.12, tz - s[1] * tw * 0.3, 0.5, idx]);
     const seats = [[cx + f[0] * (backF + 0.14), cz + f[1] * (backF + 0.14)]];
     if (armLen > 0.9) for (const sg of [-1, 1]) seats.push([cx + s[0] * (armS - 0.14) * sg + f[0] * armF, cz + s[1] * (armS - 0.14) * sg + f[1] * armF]);
     return { seats, table: [tx, tz] };
   };
 
+  // parede do fumódromo no mezanino (arch.js, restrooms: faixa de 0,5 m junto à parede do fundo da saída norte)
+  const solids = venue.exits.filter((e) => e.dir[0] === 0 && e.dir[1] === -1 && e.w > 7)
+    .map((e) => ({ x0: e.x - e.w / 2, x1: e.x + e.w / 2, z0: e.z - e.d / 2 - 0.2, z1: e.z - e.d / 2 - 0.14 + 0.5, h: LH[e.level] ?? 0 }));
+  const blocked = (x, z, h) => !inside(x, z) || Math.abs(platAt(x, z) - h) > 0.25 || solids.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && Math.abs(r.h - h) < 0.5);
+  // parede (ou borda de plataforma com guarda-corpo) a até `reach` m do ponto: direção (dx,dz), distância e o giro que
+  // deixa a mesa paralela a ela; null se não houver
+  const wallNear = (x, z, h, reach) => {
+    let best = null;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+      for (let d = 0.3; d <= reach + 1e-6; d += 0.05) if (blocked(x + dx * d, z + dz * d, h)) { if (!best || d < best.d) best = { d, dx, dz }; break; }
+    }
+    if (best) best.ry = yawOf(best.dx, best.dz);
+    return best;
+  };
+  // mesa solta: alinhada com a mesa vizinha mais próxima do mesmo nível (filas e arcos do mapa); senão, com o prédio
+  const mesaAlign = (p) => {
+    let q = null, dq = 3.2;
+    for (const o of venue.places) {
+      if (o === p || o.level !== p.level || (o.kind !== 'mesa4' && o.kind !== 'mesa6')) continue;
+      const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < dq) { dq = d; q = o; }
+    }
+    return q ? yawOf(q.x - p.x, q.z - p.z) : 0;
+  };
   // entre os assentos possíveis, o mais recuado em relação ao palco (vista livre por cima da mesa)
   const farthest = (seats, f) => seats.reduce((a, b) => (b[0] * f[0] + b[1] * f[1] < a[0] * f[0] + a[1] * f[1] - 0.05 ? b : a));
   venue.places.forEach((p, idx) => {
@@ -204,19 +257,23 @@ export function buildPlaces(venue, arch, M, U) {
 
     if (p.kind === 'mesa4') {
       top = 1.12;
-      I.bistroR.add(TRS(p.x, y0, p.z, 1, 1, 1, 0), idx, [p.x, y0 + 1.45, p.z, 0.75]);
-      I.lamp.add(TRS(p.x, y0 + 1.1, p.z, 0.5, 0.42, 0.5, 0), idx, null, CANDLE_C); glows.push([p.x, y0 + 1.16, p.z, 0.36, idx]);
-      // mesa alta para ficar em pé (sem assentos): quem olha fica de pé ao lado, do lado oposto ao palco
-      I.bottle.add(TRS(p.x + f[1] * 0.2, y0 + 1.105, p.z - f[0] * 0.2, 1, 1, 1, 0.7), idx, [p.x, y0 + 1.45, p.z, 0.75]);
+      // mesa alta quadrada para ficar em pé (sem cadeiras): encostada na parede/guarda-corpo quando há um perto, senão
+      // alinhada com as mesas vizinhas; quem olha fica de pé ao lado, do lado oposto ao palco
+      const lamp = [p.x, y0 + 1.45, p.z, 0.75], w = wallNear(p.x, p.z, h, p.r + 0.35);
+      const ry = w ? w.ry : mesaAlign(p); let x = p.x, z = p.z;
+      if (w) { const sh = clamp(w.d - 0.35 - 0.03, 0, 0.34); x += w.dx * sh; z += w.dz * sh; } // encostada na parede (pode passar da base)
+      tables.add(x, h, z, 0.7, 0.7, ry, idx, lamp, !!w || idx % 3 === 0);
+      I.lamp.add(TRS(x, y0 + TAB_H, z, 0.5, 0.42, 0.5, 0), idx, null, CANDLE_C); glows.push([x, y0 + TAB_H + 0.06, z, 0.36, idx]);
+      I.bottle.add(TRS(x + f[1] * 0.2, y0 + TAB_H, z - f[0] * 0.2, 1, 1, 1, 0.7), idx, lamp);
       eye = [p.x - f[0] * 1.0, p.z - f[1] * 1.0];
     } else if (p.kind === 'mesa6') {
       top = 1.12;
-      const u = [Math.cos(p.rot), Math.sin(p.rot)], v = [-u[1], u[0]];
+      const u = [Math.cos(p.rot), Math.sin(p.rot)];
       const lamp = [p.x, y0 + 1.45, p.z, 0.85];
-      // mesa de 6: o mesmo bistrô do modelo do cliente (tampo redondo claro, um pé central fino, base redonda), maior
-      I.bistroR.add(TRS(p.x, y0, p.z, 1.38, 1, 1.38, 0), idx, lamp);
-      I.lamp.add(TRS(p.x, y0 + 1.105, p.z, 0.5, 0.42, 0.5, 0), idx, null, CANDLE_C); glows.push([p.x, y0 + 1.165, p.z, 0.36, idx]);
-      I.bottle.add(TRS(p.x + u[0] * 0.3, y0 + 1.105, p.z + u[1] * 0.3, 1, 1, 1, 0.5), idx, lamp); void v;
+      // mesa de 6: a mesma mesa alta, retangular (1,20 × 0,70), no sentido do retângulo do lugar no mapa
+      tables.add(p.x, h, p.z, 1.2, 0.7, yawOf(u[0], u[1]), idx, lamp, !!wallNear(p.x, p.z, h, 1.05) || idx % 2 === 0);
+      I.lamp.add(TRS(p.x, y0 + TAB_H, p.z, 0.5, 0.42, 0.5, 0), idx, null, CANDLE_C); glows.push([p.x, y0 + TAB_H + 0.06, p.z, 0.36, idx]);
+      I.bottle.add(TRS(p.x + u[0] * 0.32, y0 + TAB_H, p.z + u[1] * 0.32, 1, 1, 1, 0.5), idx, lamp);
       const sgn = u[0] * f[0] + u[1] * f[1] > 0 ? -1 : 1; // em pé na cabeceira mais distante do palco
       eye = [p.x + u[0] * sgn * 1.3, p.z + u[1] * sgn * 1.3];
     } else if (p.shape === 'rect') {
@@ -235,7 +292,7 @@ export function buildPlaces(venue, arch, M, U) {
       }
       // conjuntos grandes: limita o tamanho e encosta no fundo do lugar
       const S = Math.min(best.S, 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
-      const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx, p.kind);
+      const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx);
       eye = farthest(r.seats, f);
       { // separador nos fundos e nas laterais; a frente (lado aberto do U) fica livre
         const nn = best.n, ss = [-nn[1], nn[0]], hs = best.S / 2 - 0.04, hf = best.F / 2 - 0.04;
@@ -283,7 +340,7 @@ export function buildPlaces(venue, arch, M, U) {
       }
       if (!sets.length) { const r = place(ccx, ccz, Math.min(4.6, (s1 - s0) * 0.72), Math.min(3.2, (f1 - f0) * 0.6)); if (r) sets.push(r); }
       let mainEye = null;
-      sets.forEach((st, k) => { const r = sofaSet(st.x, st.z, st.f || f, st.S, st.F, y0, idx, p.kind); if (k === Math.floor(sets.length / 2)) mainEye = farthest(r.seats, f); });
+      sets.forEach((st, k) => { const r = sofaSet(st.x, st.z, st.f || f, st.S, st.F, y0, idx); if (k === Math.floor(sets.length / 2)) mainEye = farthest(r.seats, f); });
       eye = mainEye || [ccx, ccz];
       if (p.kind === 'suite') {
         // suíte fechada por vidro baixo (onde não encosta na parede externa)
@@ -301,7 +358,7 @@ export function buildPlaces(venue, arch, M, U) {
 
     // ---- base luminosa (pegada real): tampo tingido + filete de LED + lateral acesa
     const inner = inset(poly, p.kind === 'suite' ? 0.14 : 0.1), ctint = [col.r * 0.09 + 0.008, col.g * 0.09 + 0.008, col.b * 0.09 + 0.008];
-    baseG.ex = [idx, 0]; baseG.flat(inner, y0, true, ctint);
+    baseG.ex = [idx, isLounge ? 3 : 0]; baseG.flat(inner, y0, true, ctint); // 3 = tapete (lounges)
     baseG.ex = [idx, 1];
     for (let i = 0; i < poly.length; i++) {
       const j = (i + 1) % poly.length;
@@ -343,6 +400,7 @@ export function buildPlaces(venue, arch, M, U) {
 
   const group = new THREE.Group();
   for (const k in I) group.add(I[k].finish());
+  const tab = new THREE.Mesh(tables.build(), M.table); tab.frustumCulled = false; tab.matrixAutoUpdate = false; tab.layers.enable(1); group.add(tab);
   const base = new THREE.Mesh(baseG.build(), M.base); base.frustumCulled = false; base.matrixAutoUpdate = false; base.layers.enable(1); group.add(base);
   const skirtGeo = skirtG.build();
   const skirt = new THREE.Mesh(skirtGeo, new THREE.ShaderMaterial({

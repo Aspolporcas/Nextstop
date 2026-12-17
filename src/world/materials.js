@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LM } from './textures.js';
 import { MOON_GLSL } from './roof.js';
+import { makeWood, makeRug } from './moveis-tex.js';
 
 // oclusão de contato pintada (mesmo enquadramento do mapa de luz), amostrada pela posição no mundo
 const AO_GLSL = `texture2D(uAO, vec2((vWp.x - (${LM.x0.toFixed(1)})) / ${(LM.x1 - LM.x0).toFixed(1)}, 1.0 - (vWp.z - (${LM.z0.toFixed(1)})) / ${(LM.z1 - LM.z0).toFixed(1)})).r`;
@@ -17,7 +18,7 @@ const SAFE_OUT = (cap = '16.0') => `
 // material ganha um levante difuso proporcional a uDay, sombreado como luz hemisférica (mais claro para cima).
 const DAY_GLSL = (mul, add) => `
         { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float dH = 0.6 + 0.4 * dot(normal, dUp);
-          totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * ${mul.toFixed(2)} + vec3(${add.toFixed(3)})); }`;
+          totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * ${typeof mul === 'string' ? mul : mul.toFixed(2)} + vec3(${add.toFixed(3)})); }`;
 // encadeia um remendo de modo dia (e o saneamento) num material padrão do three
 function dayPatch(mat, U, mul, add) {
   const prev = mat.onBeforeCompile;
@@ -31,6 +32,11 @@ function dayPatch(mat, U, mul, add) {
   const key = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   mat.customProgramCacheKey = () => `${key}|day-${mul}-${add}`;
 }
+
+// couro caramelo dos sofás (linear); places.js tinge as instâncias com múltiplos dele, o shader usa a luminância
+// relativa para levar o tom à cor da categoria na vista de cima
+export const LEATHER = new THREE.Color(0.34, 0.15, 0.036);
+const LEATHER_LUM = LEATHER.r * 0.3 + LEATHER.g * 0.6 + LEATHER.b * 0.1;
 
 export function makeMaterials(T, U) {
   const M = {};
@@ -166,15 +172,19 @@ export function makeMaterials(T, U) {
   };
 
   // ---------- móveis ----------
-  M.cushion = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(0.2, 0.17, 0.24) });
-  M.table = std({ vertexColors: true, roughness: 0.2, metalness: 0.4 });
+  // sofás capitonê de couro caramelo/conhaque (vídeos da casa); a cor da categoria fica na base e no mapa
+  M.cushion = std({ color: 0xffffff, roughness: 0.6, metalness: 0 });
+  M.cushion.envMapIntensity = 0.25; // couro semifosco: com o ambiente cheio o brilho rasante lavava o caramelo para cinza
+  // mesas altas: tampo de madeira (veio na textura, metade de baixo) + tubo de aço preto (metade branca da textura × cor do vértice)
+  M.table = std({ vertexColors: true, map: makeWood(), roughness: 0.52, metalness: 0.0 });
   M.stool = std({ vertexColors: true, roughness: 0.6, metalness: 0.5 });
   M.bucket = std({ vertexColors: true, roughness: 0.2, metalness: 1.0 });
   M.lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1) });
   M.base = std({ vertexColors: true, roughness: 0.64, metalness: 0.0 });
-  patchPlace(M.cushion, U, { lamp: true, mapGlow: 0.05, mapLift: 0.09 }); // na vista de cima o estofado pega a cor da categoria (lê como o mapa impresso)
-  M.bistro = M.table.clone(); patchPlace(M.bistro, U, { lamp: true, mapLift: 0.07, hideOwn: true }); // em pé ao lado da própria mesa, o tampo taparia o pé do quadro
-  for (const k of ['table', 'stool']) patchPlace(M[k], U, { lamp: true, mapLift: 0.07 }); // na vista de cima a mobília não pode sumir no preto
+  M.base.userData.rug = makeRug(); // tapete preto rajado de branco no piso dos lounges (some na vista de cima)
+  patchPlace(M.cushion, U, { lamp: true, mapGlow: 0.05, mapLift: 0.09, leather: true, dayMul: 1.4 }); // na vista de cima o estofado pega a cor da categoria (lê como o mapa impresso)
+  patchPlace(M.table, U, { lamp: true, mapLift: 0.07, hideOwn: true, dayMul: 2.6 }); // em pé ao lado da própria mesa, o tampo taparia o pé do quadro
+  patchPlace(M.stool, U, { lamp: true, mapLift: 0.07 }); // na vista de cima a mobília não pode sumir no preto
   patchPlace(M.bucket, U, { lamp: true, hideOwn: true }); // no assento, o balde do próprio lugar sairia gigante em primeiro plano
   patchPlace(M.base, U, { base: true });
   patchPlace(M.lamp, U, { basic: true, hideOwn: true }); // idem a luminária: de perto vira uma mancha estourada no pé do quadro
@@ -183,16 +193,19 @@ export function makeMaterials(T, U) {
 
 // Estado por lugar (textura N×2: linha 0 = [realce, apagado, próprio, –], linha 1 = cor do LED) lido no vértice.
 // lamp: luminária de mesa "virtual" por instância (um ponto de luz analítico, sem custo de luz dinâmica).
-function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn = false, mapGlow = 0.02, mapLift = 0.0, dayMul = 6, dayAdd = 0.1 } = {}) {
+function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn = false, leather = false, mapGlow = 0.02, mapLift = 0.0, dayMul = 6, dayAdd = 0.1 } = {}) {
+  const rug = base && mat.userData.rug;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix, uLampCol: U.lampCol, uDay: U.day });
+    if (rug) s.uniforms.uRug = { value: rug };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uState; uniform float uStateW;
         ${base ? 'attribute vec2 aExtra;' : 'attribute float aPlace;'}
         ${lamp ? 'attribute vec4 aLamp; varying vec4 vLamp;' : ''}
-        varying vec4 vPS; varying vec3 vPC; varying float vKind;`)
+        varying vec4 vPS; varying vec3 vPC; varying float vKind;${rug ? ' varying vec2 vRugUV;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${rug ? 'vRugUV = (modelMatrix * vec4(transformed, 1.0)).xz * 0.55;' : ''}
         float pIdx = ${base ? 'aExtra.x' : 'aPlace'};
         vPS = texture2D(uState, vec2((pIdx + 0.5) / uStateW, 0.25));
         vPC = texture2D(uState, vec2((pIdx + 0.5) / uStateW, 0.75)).rgb;
@@ -201,7 +214,7 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         ${hideOwn ? 'transformed *= 1.0 - step(0.5, vPS.b);' : ''}`);
     const pars = `#include <common>
         varying vec4 vPS; varying vec3 vPC; varying float vKind; uniform float uMapMix; uniform float uDay; uniform vec3 uLampCol;
-        ${lamp ? 'varying vec4 vLamp;' : ''}`;
+        ${lamp ? 'varying vec4 vLamp;' : ''}${rug ? ' varying vec2 vRugUV; uniform sampler2D uRug;' : ''}`;
     if (basic) {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', pars)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -210,20 +223,28 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
     }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', pars)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        ${leather ? `// couro caramelo no 3D; na vista de cima, o estofado escuro puxado para a cor da categoria (como antes)
+        diffuseColor.rgb = mix(diffuseColor.rgb, (vPC * 0.2 + vec3(0.136, 0.144, 0.176)) * 0.34 * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * ${(1 / LEATHER_LUM).toFixed(3)}, uMapMix);` : ''}
+        ${rug ? `// piso dos lounges (vKind 3): tapete no 3D; na vista de cima volta ao tampo tingido da categoria
+        float isRug = step(2.5, vKind) * (1.0 - uMapMix);
+        diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uRug, vRugUV).rgb, isRug);` : ''}
         { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55, vPS.g * 0.85); }`)
       .replace('#include <emissivemap_fragment>', base ? `#include <emissivemap_fragment>
         {
-          // 0 = tampo da base, 1 = filete de LED, 2 = lateral
+          // 0 = tampo da base, 1 = filete de LED, 2 = lateral, 3 = tapete (tampo dos lounges)
           float isLed = step(0.5, vKind) * step(vKind, 1.5);
           float on = (1.0 - 0.88 * vPS.g);
           vec3 led = vPC * (1.9 + 5.0 * vPS.r + 1.9 * uMapMix);
           led = mix(led, vec3(dot(led, vec3(0.45))), 0.4 * vPS.r); // realçado: o filete puxa para o branco
           vec3 fill = vPC * (0.035 + (0.5 + 0.9 * uMapMix) * vPS.r + 0.5 * uMapMix) * (1.0 - 0.7 * vPS.b);
+          ${rug ? 'fill *= 1.0 - 0.7 * isRug; // no tapete a cor da categoria fica no filete de LED' : ''}
           vec3 e = mix(fill, led, isLed) * on;
           e = mix(e, vec3(dot(e, vec3(0.33))) * 0.6, vPS.g * 0.7);
+          // tapete: os riscos brancos pegam a luz difusa da casa (um quê de emissão para não sumirem no escuro); de dia, luz de serviço
+          ${rug ? 'e += isRug * diffuseColor.rgb * (0.05 + 1.4 * uDay);' : ''}
           totalEmissiveRadiance += e;
         }` + DAY_GLSL(0, 0.05) : `#include <emissivemap_fragment>
-        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(dayMul, dayAdd));
+        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
     // tampo da base: contra a luz do palco, o brilho especular rasante lavava a cor (virava uma placa esbranquiçada)
     if (base) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15;');
@@ -243,5 +264,5 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
     }
   };
   // os remendos diferem por opção: chaves de cache distintas evitam que o three reutilize o programa errado
-  mat.customProgramCacheKey = () => `place-${lamp}-${base}-${basic}-${hideOwn}-${mapGlow}-${mapLift}-${dayMul}-${dayAdd}`;
+  mat.customProgramCacheKey = () => `place-${lamp}-${base}-${basic}-${hideOwn}-${leather}-${!!rug}-${mapGlow}-${mapLift}-${dayMul}-${dayAdd}`;
 }
