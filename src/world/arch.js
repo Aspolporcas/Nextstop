@@ -22,7 +22,8 @@ const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
 // descem em direção ao palco. O patamar onde chega a escada fica na altura nominal do nível; cada patamar mais longe
 // do palco sobe `up`, cada um mais perto desce `down`. Só alturas mudam: x,z dos lugares ficam como em venue.json.
 // Cliente (vídeo da casa funcionando): dois pilares pretos do piso ao teto no meio do salão, na borda do teto retrátil,
-// alinhados com as pontas do palco — com os cubos de LED presos neles. Ficam no mapa para mostrar que podem tapar a vista.
+// alinhados com as pontas do palco — com as mangueiras de LED do forro descendo por eles (teto.js). Ficam no mapa para
+// mostrar que podem tapar a vista.
 export const PILARES = [{ x: -7.0, z: -0.34 }, { x: -7.0, z: 11.16 }], PILAR_W = 0.7; // mesmos valores de venue.json "pillars" (usados no texto dos lugares)
 export const CAM_TIERS = { platform: 'camarote-arco', up: 0.25, down: 0.15, railMin: 0.5 };
 // recorta um polígono pela faixa x0 ≤ x ≤ x1 (Sutherland–Hodgman, um semiplano de cada vez)
