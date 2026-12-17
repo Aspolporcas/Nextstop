@@ -145,6 +145,9 @@ function geoms() {
   return g;
 }
 
+// Cliente: o Lounge 10 e a suíte (o "camarote" de 20 pessoas no mezanino) têm um sofá só, reto, no fundo — não o U.
+const ONE_SOFA = new Set(['L10', 'S1']);
+
 export function buildPlaces(venue, arch, M, U) {
   const { LH, platAt, inside, G: AG } = arch;
   const N = venue.places.length, W = N + 1;
@@ -206,21 +209,27 @@ export function buildPlaces(venue, arch, M, U) {
     }
   };
   // Conjunto em U: f = direção da abertura (frente), S = largura, F = profundidade. Devolve onde senta o "olho".
-  const sofaSet = (cx, cz, f, S, F, y0, idx) => {
+  // single: um sofá só, reto, no fundo (sem os braços do U), com a mesa alta na frente dele — e duas mesas se for comprido.
+  const sofaSet = (cx, cz, f, S, F, y0, idx, single = false) => {
     const s = [-f[1], f[0]], m = 0.13, D = clamp(0.36 * Math.min(S, F), 0.62, 0.84);
-    const backF = -F / 2 + m + D / 2, armLen = F - 2 * m - D - 0.18, armF = -F / 2 + m + D + armLen / 2, armS = S / 2 - m - D / 2;
+    const backF = -F / 2 + m + D / 2, armLen = single ? 0 : F - 2 * m - D - 0.18, armF = -F / 2 + m + D + armLen / 2, armS = S / 2 - m - D / 2;
     const innerW = S - 2 * m - 2 * D, innerF0 = -F / 2 + m + D, innerF1 = F / 2 - m;
-    // mesa alta de madeira na boca do U, de frente para o sofá do fundo (como nos vídeos)
-    const tw = Math.min(clamp(innerW - 0.6, 0.8, 1.4), armLen > 0.5 ? innerW - 0.15 : 9), td = 0.7, tf = Math.max((innerF0 + innerF1) / 2, innerF1 - td / 2 - 0.12);
+    // mesa alta de madeira na boca do U, de frente para o sofá do fundo (como nos vídeos); sofá único: logo à frente dele
+    const td = 0.7, tw = single ? 1.2 : Math.min(clamp(innerW - 0.6, 0.8, 1.4), armLen > 0.5 ? innerW - 0.15 : 9);
+    const tf = single ? Math.min(innerF0 + 0.75 + td / 2, innerF1 - td / 2) : Math.max((innerF0 + innerF1) / 2, innerF1 - td / 2 - 0.12);
+    const offs = single && S > 4.5 ? [-S / 4, S / 4] : [0];
     const tx = cx + f[0] * tf, tz = cz + f[1] * tf;
     const lamp = [tx, y0 + 1.25, tz, 1.0];
     sofaSeg(cx + f[0] * backF, cz + f[1] * backF, s[0], s[1], -f[0], -f[1], S - 2 * m, D, y0, idx, lamp);
     if (armLen > 0.5) for (const sg of [-1, 1]) sofaSeg(cx + s[0] * armS * sg + f[0] * armF, cz + s[1] * armS * sg + f[1] * armF, f[0], f[1], s[0] * sg, s[1] * sg, armLen, D, y0, idx, lamp);
     const ry = yawOf(s[0], s[1]);
-    tables.add(tx, y0 - BASE_H, tz, tw, td, ry, idx, lamp);
-    I.bucket.add(TRS(tx + s[0] * tw * 0.22, y0 + TAB_H, tz + s[1] * tw * 0.22, 1, 1, 1, ry + 0.6), idx, lamp);
-    I.lamp.add(TRS(tx - s[0] * tw * 0.3, y0 + TAB_H, tz - s[1] * tw * 0.3, 1, 1, 1, 0), idx, null, LAMP_C);
-    glows.push([tx - s[0] * tw * 0.3, y0 + TAB_H + 0.12, tz - s[1] * tw * 0.3, 0.5, idx]);
+    for (const o of offs) {
+      const ox = tx + s[0] * o, oz = tz + s[1] * o, lp = [ox, y0 + 1.25, oz, 1.0];
+      tables.add(ox, y0 - BASE_H, oz, tw, td, ry, idx, lp);
+      I.bucket.add(TRS(ox + s[0] * tw * 0.22, y0 + TAB_H, oz + s[1] * tw * 0.22, 1, 1, 1, ry + 0.6), idx, lp);
+      I.lamp.add(TRS(ox - s[0] * tw * 0.3, y0 + TAB_H, oz - s[1] * tw * 0.3, 1, 1, 1, 0), idx, null, LAMP_C);
+      glows.push([ox - s[0] * tw * 0.3, y0 + TAB_H + 0.12, oz - s[1] * tw * 0.3, 0.5, idx]);
+    }
     const seats = [[cx + f[0] * (backF + 0.14), cz + f[1] * (backF + 0.14)]];
     if (armLen > 0.9) for (const sg of [-1, 1]) seats.push([cx + s[0] * (armS - 0.14) * sg + f[0] * armF, cz + s[1] * (armS - 0.14) * sg + f[1] * armF]);
     return { seats, table: [tx, tz] };
@@ -299,9 +308,9 @@ export function buildPlaces(venue, arch, M, U) {
         if (!inside(qx, qz)) score -= 1.5;
         if (!best || score > best.score) best = { ...sd, score };
       }
-      // conjuntos grandes: limita o tamanho e encosta no fundo do lugar
-      const S = Math.min(best.S, 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
-      const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx);
+      // conjuntos grandes: limita o tamanho e encosta no fundo do lugar (sofá único: pode ser mais comprido)
+      const one = ONE_SOFA.has(p.id), S = Math.min(best.S, one ? 6.4 : 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
+      const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx, one);
       eye = farthest(r.seats, f);
       { // separador nos fundos e nas laterais; a frente (lado aberto do U) fica livre
         const nn = best.n, ss = [-nn[1], nn[0]], hs = best.S / 2 - 0.04, hf = best.F / 2 - 0.04;
@@ -334,22 +343,39 @@ export function buildPlaces(venue, arch, M, U) {
         const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz), ax = [Math.cos(ang), Math.sin(ang)];
         let pf = [-ax[1], ax[0]]; if (pf[0] * f[0] + pf[1] * f[1] < 0) pf = [-pf[0], -pf[1]];
         let a0 = Infinity, a1 = -Infinity; for (const v of poly) { const t = (v[0] - ccx) * ax[0] + (v[1] - ccz) * ax[1]; a0 = Math.min(a0, t); a1 = Math.max(a1, t); }
-        const stepT = Math.min(4.3, (a1 - a0) * 0.3), midT = (a0 + a1) / 2;
-        for (const t of [midT - stepT, midT, midT + stepT]) {
+        const stepT = Math.min(4.3, (a1 - a0) * 0.3), midT = (a0 + a1) / 2, one = ONE_SOFA.has(p.id);
+        for (const t of one ? [midT] : [midT - stepT, midT, midT + stepT]) {
           let q0 = null, q1 = null;
           for (let q = -7; q <= 7; q += 0.1) { if (pointInPoly(ccx + ax[0] * t + pf[0] * q, ccz + ax[1] * t + pf[1] * q, safe)) { if (q0 === null) q0 = q; q1 = q; } }
           if (q0 === null || q1 - q0 < 2.2) continue;
-          const mid = (q0 + q1) / 2, F = Math.min(2.7, q1 - q0 - 0.4), cx = ccx + ax[0] * t + pf[0] * mid, cz = ccz + ax[1] * t + pf[1] * mid;
+          const fitsAx = (cx, cz, S, F) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => pointInPoly(cx + ax[0] * a * S / 2 + pf[0] * b * F / 2, cz + ax[1] * a * S / 2 + pf[1] * b * F / 2, safe));
+          if (one) {
+            // sofá único: conjunto raso (sofá + mesa na frente) o mais encostado possível na parede do fundo (curva: recua
+            // um pouco para as pontas não passarem da parede), com o sofá comprido (até ~5,3 m)
+            const F = Math.min(2.1, q1 - q0 - 0.4);
+            let got = null;
+            for (const S of [5.6, 5.2, 4.8, 4.4, 4.0]) {
+              for (let back = 0; back <= 1.0 && !got; back += 0.05) {
+                const mid = q0 + F / 2 + 0.05 + back, cx = ccx + ax[0] * t + pf[0] * mid, cz = ccz + ax[1] * t + pf[1] * mid;
+                if (mid + F / 2 <= q1 && fitsAx(cx, cz, S, F)) got = { x: cx, z: cz, S, F, f: pf };
+              }
+              if (got) break;
+            }
+            if (got) sets.push(got);
+            continue;
+          }
+          const F = Math.min(2.7, q1 - q0 - 0.4), mid = (q0 + q1) / 2;
+          const cx = ccx + ax[0] * t + pf[0] * mid, cz = ccz + ax[1] * t + pf[1] * mid;
           let S = Math.min(3.5, stepT - 0.5);
           for (let k = 0; k < 10; k++) {
-            if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([a, b]) => pointInPoly(cx + ax[0] * a * S / 2 + pf[0] * b * F / 2, cz + ax[1] * a * S / 2 + pf[1] * b * F / 2, safe))) { sets.push({ x: cx, z: cz, S, F, f: pf }); break; }
+            if (fitsAx(cx, cz, S, F)) { sets.push({ x: cx, z: cz, S, F, f: pf }); break; }
             S *= 0.92;
           }
         }
       }
       if (!sets.length) { const r = place(ccx, ccz, Math.min(4.6, (s1 - s0) * 0.72), Math.min(3.2, (f1 - f0) * 0.6)); if (r) sets.push(r); }
       let mainEye = null;
-      sets.forEach((st, k) => { const r = sofaSet(st.x, st.z, st.f || f, st.S, st.F, y0, idx); if (k === Math.floor(sets.length / 2)) mainEye = farthest(r.seats, f); });
+      sets.forEach((st, k) => { const r = sofaSet(st.x, st.z, st.f || f, st.S, st.F, y0, idx, ONE_SOFA.has(p.id)); if (k === Math.floor(sets.length / 2)) mainEye = farthest(r.seats, f); });
       eye = mainEye || [ccx, ccz];
       if (p.kind === 'suite') {
         // suíte fechada por vidro baixo (onde não encosta na parede externa)
