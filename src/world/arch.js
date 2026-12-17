@@ -307,24 +307,17 @@ export function buildArch(venue, M) {
     }
   }
 
-  // ------------------------------------------------------------------ teto: fixo com furo + aro, treliças e poucos embutidos quentes
+  // ------------------------------------------------------------------ teto: fixo com furo + aro e poucos embutidos quentes
   {
     const bb = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (const [x, z] of outline) { bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x); bb.z0 = Math.min(bb.z0, z); bb.z1 = Math.max(bb.z1, z); }
     buildFixedRoof(G, R, bb, CEIL);
-    const span = (x) => { let a = null, b = null; for (let z = -24; z <= 24; z += 0.25) if (inside(x, z)) { if (a === null) a = z; b = z; } return a === null ? null : [a + 0.3, b - 0.3]; };
-    const keep = R.rOut + 0.7; // as treliças param antes do aro
-    for (const x of [-27, -17, -7, 3, 13, 22.5, 29]) {
-      const s = span(x); if (!s) continue;
-      const dx = Math.abs(x - R.x), c = dx < keep ? Math.sqrt(keep * keep - dx * dx) : -1;
-      const segs = c < 0 ? [s] : [[s[0], Math.min(s[1], R.z - c)], [Math.max(s[0], R.z + c), s[1]]];
-      for (const [a, b] of segs) if (b - a > 1.5) truss(G.rigMetal, [x, CEIL - 0.75, a], [x, CEIL - 0.75, b], 0.55, C_BLACKM);
-    }
+    // sem treliças sobre o salão (no vídeo o forro é liso): LED do forro, caixas de delay e placas ficam em teto.js
     const rnd = rng(4), outPin = inset(outline, 1.2);
     for (let x = -30; x < 32; x += 6.4) for (let z = -20; z < 22; z += 6.4) {
       const px = x + (rnd() - 0.5) * 0.8, pz = z + (rnd() - 0.5) * 0.8;
       if (!pointInPoly(px, pz, outPin) || Math.hypot(px - R.x, pz - R.z) < R.rOut + 1.2) continue;
-      G.rigEmis.add(DISC, mat4(px, CEIL - 0.03, pz, 0.07, 1, 0.07), mul(WARM, 2.2 + rnd() * 1.2));
+      G.rigEmis.add(DISC, mat4(px, CEIL - 0.03, pz, 0.07, 1, 0.07), mul(WARM, 1.2 + rnd() * 0.5)); // bem discretos
     }
   }
 

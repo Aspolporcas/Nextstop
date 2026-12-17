@@ -6,6 +6,7 @@ import { makeLightmap, makeFloorAO, makeWallTextures, makeNoise, makeSign, makeS
 import { makeMaterials } from './materials.js';
 import { buildArch, CEIL, CUT } from './arch.js';
 import { buildPlaces } from './places.js';
+import { buildTeto } from './teto.js';
 import { makeScreen, makeBeams, FloorReflection, Post } from './fx.js';
 import { Rig } from './camera.js';
 import { ROOF, roofFrame, roofGap, makeSky } from './roof.js';
@@ -57,6 +58,7 @@ export async function createWorld({ canvas, venue } = {}) {
   T.lightmap = makeLightmap(venue, prePlaces); T.ao = makeFloorAO(venue);
   const M = makeMaterials(T, U);
   const arch = buildArch(venue, M);
+  buildTeto(venue, arch, M, U); // forro com LED, caixas de delay e placas (antes de finalize: usa arch.G)
   const P = buildPlaces(venue, arch, M, U);
   arch.finalize();
   scene.add(arch.group, P.group);
