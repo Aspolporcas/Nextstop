@@ -53,14 +53,16 @@ export function makeScreen(a, logoTex, U) {
 }
 
 // ---------------------------------------------------------------- feixes (cones aditivos instanciados)
+// Cor de cena (U.sceneA/B): cada feixe pega o tom A ou B da cena de luz atual (alternando), com o brilho k da definição.
+// A cor fixa da definição (d.color) não é mais usada: nos vídeos todos os feixes trocam juntos de cor.
 export function makeBeams(defs, U) {
   // cone unitário: ápice (raio 0,03) na origem, boca (raio 1) em y = 1
   const g = new THREE.CylinderGeometry(1, 0.03, 1, 24, 1, true).translate(0, 0.5, 0);
   const n = defs.length;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uK: U.beamK, uTime: U.time },
-    vertexShader: `attribute vec3 aColor; varying vec3 vC; varying float vT; varying vec3 vN; varying vec3 vV;
-      void main(){ vT = position.y; vC = aColor;
+    uniforms: { uK: U.beamK, uTime: U.time, uSA: U.sceneA, uSB: U.sceneB },
+    vertexShader: `attribute vec2 aTK; uniform vec3 uSA; uniform vec3 uSB; varying vec3 vC; varying float vT; varying vec3 vN; varying vec3 vV;
+      void main(){ vT = position.y; vC = mix(uSA, uSB, aTK.x) * aTK.y;
         vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         mat3 nm = mat3(modelViewMatrix) * mat3(instanceMatrix);
         // normal aproximada do cone (radial): suficiente para o esmaecimento de borda
@@ -75,9 +77,9 @@ export function makeBeams(defs, U) {
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
   });
   const mesh = new THREE.InstancedMesh(g, mat, n);
-  const col = new Float32Array(n * 3);
-  defs.forEach((d, i) => { col[i * 3] = d.color[0] * d.k; col[i * 3 + 1] = d.color[1] * d.k; col[i * 3 + 2] = d.color[2] * d.k; });
-  g.setAttribute('aColor', new THREE.InstancedBufferAttribute(col, 3));
+  const tk = new Float32Array(n * 2);
+  defs.forEach((d, i) => { tk[i * 2] = d.tone !== undefined ? d.tone : i % 2; tk[i * 2 + 1] = d.k; });
+  g.setAttribute('aTK', new THREE.InstancedBufferAttribute(tk, 2));
   mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.layers.enable(1);
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3();
   mesh.userData.update = (t) => {

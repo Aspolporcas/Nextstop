@@ -32,6 +32,16 @@ function clipX(poly, x, keepGreater) {
   }
   return out;
 }
+// idem para a faixa z0 ≤ z ≤ z1 (usado no xadrez do palco)
+function clipZ(poly, z, keepGreater) {
+  const out = [], ins = (q) => (keepGreater ? q[1] >= z : q[1] <= z);
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], ia = ins(a), ib = ins(b);
+    if (ia) out.push(a);
+    if (ia !== ib) { const t = (z - a[1]) / (b[1] - a[1]); out.push([a[0] + (b[0] - a[0]) * t, z]); }
+  }
+  return out;
+}
 const C_DARK = rgb(0x0d0e10), C_DARK2 = rgb(0x17181c), C_METAL = rgb(0x8a8f98), C_BLACKM = rgb(0x26282c), C_BRASS = rgb(0xb08a4a);
 
 function beamBetween(geo, a, b, t, col) {
@@ -132,6 +142,10 @@ export function buildArch(venue, M) {
   // ------------------------------------------------------------------ plataformas, LED de borda e guarda-corpo de vidro
   const platTint = { [LH.camarote]: [1, 1, 1], [LH.mezanino]: [0.8, 0.86, 1.02] };
   const railRuns = [];
+  // trechos de testeira com a fita âmbar sob o lábio: [p0, p1, normal x, normal z, piso de baixo, topo] (teto.js banha a
+  // testeira e o piso com luz aditiva a partir daqui)
+  const edgeRuns = [];
+  const EDGE_LED = mul(rgb(0xff9a2a), 3.0); // fita âmbar quente sob o lábio da borda (vídeos v1_29, v3_44)
   for (const p of plats) {
     G.plat.flat(p.poly, p.h, true, platTint[p.h] || [1, 1, 1], uvLM);
     const n = p.poly.length;
@@ -146,9 +160,14 @@ export function buildArch(venue, M) {
         const low = platAt(qx, qz); if (low >= p.h - 0.01) continue;
         const p0 = [a[0] + ux * t0, a[1] + uz * t0], p1 = [a[0] + ux * t1, a[1] + uz * t1];
         G.dark.wall(p0, p1, low, p.h, false, C_DARK2);
-        // filete de LED logo abaixo da borda
-        const e0 = [p0[0] + ox * 0.012, p0[1] + oz * 0.012], e1 = [p1[0] + ox * 0.012, p1[1] + oz * 0.012];
-        G.emis.wall(e0, e1, p.h - 0.11, p.h - 0.04, false, mul(WARM, 3.4));
+        // lábio da borda (4 cm para fora, 6 cm de altura) com a fita de LED âmbar escondida embaixo dele
+        const l0 = [p0[0] + ox * 0.04, p0[1] + oz * 0.04], l1 = [p1[0] + ox * 0.04, p1[1] + oz * 0.04];
+        G.dark.wall(l0, l1, p.h - 0.06, p.h, false, C_DARK2);
+        G.dark.quad([p0[0], p.h - 0.06, p0[1]], [l0[0], p.h - 0.06, l0[1]], [l1[0], p.h - 0.06, l1[1]], [p1[0], p.h - 0.06, p1[1]], C_DARK2); // fundo (olha para baixo)
+        G.dark.quad([p0[0], p.h + 0.001, p0[1]], [p1[0], p.h + 0.001, p1[1]], [l1[0], p.h + 0.001, l1[1]], [l0[0], p.h + 0.001, l0[1]], C_DARK2); // topo
+        const e0 = [p0[0] + ox * 0.014, p0[1] + oz * 0.014], e1 = [p1[0] + ox * 0.014, p1[1] + oz * 0.014];
+        G.emis.wall(e0, e1, p.h - 0.095, p.h - 0.062, false, EDGE_LED);
+        edgeRuns.push([p0, p1, ox, oz, low, p.h]);
         if (stairMouth(qx, qz, ux, uz)) continue; // boca de escada: sem guarda-corpo
         if (p.tier && p.h - low < CAM_TIERS.railMin) continue; // degrau entre patamares da arquibancada: sem guarda-corpo
         // guarda-corpo preto (montantes + corrimão + barra intermediária), como no modelo do cliente
@@ -225,6 +244,15 @@ export function buildArch(venue, M) {
   {
     const sp = stage.poly, h = stage.h, zs = sp.map((p) => p[1]), z0 = Math.min(...zs), z1 = Math.max(...zs), xs = sp.map((p) => p[0]), xBack = Math.min(...xs), xFront = Math.max(...xs);
     G.gloss.flat(sp, h, true, rgb(0x08090b));
+    // piso do palco em xadrez preto e branco (vídeos v2_36, v3_42): casas de 0,6 m; as brancas são um cinza contido
+    // (o palco leva a luz principal: branco puro estourava na vista de cima e no iPhone), recortadas pelo contorno
+    { const S = 0.6, WHITE = [0.13, 0.13, 0.135], zm = (z0 + z1) / 2;
+      for (let i = Math.floor((xBack - xFront) / S) - 1; i * S + xFront < xFront + S; i++) for (let j = Math.floor((z0 - zm) / S) - 1; zm + j * S < z1 + S; j++) {
+        if ((i + j) & 1) continue;
+        const cx0 = xFront + i * S, cz0 = zm + j * S;
+        let q = clipX(sp, cx0, true); q = clipX(q, cx0 + S, false); q = clipZ(q, cz0, true); q = clipZ(q, cz0 + S, false);
+        q = dedupe(q, 0.005); if (q.length >= 3) G.gloss.flat(q, h + 0.003, true, WHITE);
+      } }
     for (let i = 0; i < sp.length; i++) {
       const a = sp[i], b = sp[(i + 1) % sp.length], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
       const ox = dz / L, oz = -dx / L;
@@ -428,7 +456,7 @@ export function buildArch(venue, M) {
   // ------------------------------------------------------------------ malhas (finalize() é chamado depois de places.js)
   const group = new THREE.Group(), rig = new THREE.Group(), ceilG = new THREE.Group();
   bares.attach(group);
-  const out = { G, group, rig, ceilG, ring: R, beams, barStools, anchors, platAt, floorAt, inside, outline, plats, stage, LH, railRuns, niches, meshes: null };
+  const out = { G, group, rig, ceilG, ring: R, beams, barStools, anchors, platAt, floorAt, inside, outline, plats, stage, LH, railRuns, edgeRuns, niches, meshes: null };
   out.bares = bares; // publico.js liga os uniformes de dia/cor da cena (bares.bind) e a visibilidade por vista (bares.apply)
   out.finalize = () => {
   const mesh = (geo, material, parent, reflect = false, order = 0) => {

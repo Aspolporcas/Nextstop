@@ -42,6 +42,9 @@ export async function createWorld({ canvas, venue } = {}) {
     roofShift: { value: new THREE.Vector3() }, roofA: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, venue.ring.rIn, 0) }, roofB: { value: new THREE.Vector4(0, 1, 0, 0) }, skyK: { value: 1 },
     // modo dia/noite (0 = noite, 1 = dia), cor do "papel" do fundo no mapa de dia, gradação final e limiar do bloom
     day: { value: 0 }, paper: { value: new THREE.Color(1.5, 1.52, 1.56) }, tint: { value: new THREE.Color(0.86, 1.0, 1.1) }, bloomThr: { value: 0.85 },
+    // cena de luz (fitas do teto, lasers, lentes das cabeças móveis e feixes): tom principal (A) e secundário (B).
+    // Atualizados uma vez por quadro em stepScene(); os shaders só leem (nada de custo por objeto na CPU).
+    sceneA: { value: new THREE.Color(0xff3cd2) }, sceneB: { value: new THREE.Color(0xc040ff) },
   };
 
   // ------------------------------------------------------------ cena
@@ -192,8 +195,27 @@ export async function createWorld({ canvas, venue } = {}) {
     else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
     keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 130 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
   }
+  // Cenas de luz como nos vídeos da casa: magenta/roxo (festa), verde e azul/violeta (casa em montagem). Cada cena
+  // fica HOLD s parada; na troca (FADE s) a cor velha apaga enquanto a nova acende — sem passar por branco.
+  const CENA = { HOLD: 11.5, FADE: 2.5 };
+  const CENAS = [
+    [new THREE.Color(0xff3cd2), new THREE.Color(0xc040ff)],                                     // magenta / roxo
+    [new THREE.Color(0x14ff4c).multiplyScalar(0.78), new THREE.Color(0x26ffb0).multiplyScalar(0.72)], // verde / verde-água
+    [new THREE.Color(0x2c58ff).multiplyScalar(1.15), new THREE.Color(0x8e3cff)],                // azul / violeta
+  ];
+  let sceneLock = null; // índice fixo (teste) ou null = ciclo automático
+  function stepScene(t) {
+    const per = CENA.HOLD + CENA.FADE, n = CENAS.length;
+    let i = 0, f = 0;
+    if (sceneLock !== null) i = sceneLock;
+    else { const s = t / per, k = Math.floor(s); i = k % n; f = smoothstep(CENA.HOLD, per, (s - k) * per); }
+    const a = CENAS[i], b = CENAS[(i + 1) % n], wa = 1 - smoothstep(0, 0.6, f), wb = smoothstep(0.4, 1, f);
+    U.sceneA.value.setRGB(a[0].r * wa + b[0].r * wb, a[0].g * wa + b[0].g * wb, a[0].b * wa + b[0].b * wb);
+    U.sceneB.value.setRGB(a[1].r * wa + b[1].r * wb, a[1].g * wa + b[1].g * wb, a[1].b * wa + b[1].b * wb);
+  }
   function animate(t) {
     U.time.value = t;
+    stepScene(t);
     const ph = t * 0.035;
     c0.setHSL(0.56 + 0.04 * Math.sin(ph), 0.95, 0.2, THREE.SRGBColorSpace);
     c1.setHSL(0.5 + 0.06 * Math.sin(ph * 1.3 + 1.0), 1.0, 0.56, THREE.SRGBColorSpace);
@@ -371,6 +393,12 @@ export async function createWorld({ canvas, venue } = {}) {
       try { renderMain(); return canvas.toDataURL('image/jpeg', 0.82); } catch (e) { console.warn('[world] snapshot falhou', e); return ''; }
     },
     stats() { return { fps: stat.fps, drawCalls: stat.drawCalls, triangles: stat.triangles }; },
+    // Cena de luz: 0 = magenta/roxo, 1 = verde, 2 = azul; null (ou sem argumento) volta ao ciclo automático.
+    setLightScene(i) {
+      const k = Number(i);
+      sceneLock = i === null || i === undefined || !isFinite(k) ? null : ((Math.round(k) % CENAS.length) + CENAS.length) % CENAS.length;
+      stepScene(time); if (!running && !disposed) renderMain();
+    },
   };
   applySize();
   shotChanged();

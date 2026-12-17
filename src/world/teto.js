@@ -1,14 +1,16 @@
-// Teto e salão (como no vídeo da casa funcionando): forro escuro e liso de placas acústicas com degraus de forro
-// rebaixado contornados por LED magenta/roxo em zigue-zague, linhas diagonais longas, caixas de som de delay
-// penduradas e plaquinhas vermelhas iluminadas nas paredes. Tudo que fica no alto vai para arch.rig / arch.ceilG
-// (somem na vista de cima). Custo: 3 draw calls (LED + placas numa malha só, reflexo dela, halo aditivo).
+// Teto e salão (como nos vídeos da casa): forro escuro e liso de placas acústicas com degraus de forro rebaixado
+// contornados por fitas de LED em zigue-zague, linhas diagonais longas, caixas de som de delay penduradas, plaquinhas
+// vermelhas iluminadas nas paredes, placas SPATEN penduradas (triângulo invertido com contorno dourado), luz âmbar
+// sob o lábio das bordas do camarote/mezanino e a faixa vermelho-alaranjada do aro do teto retrátil.
+// As fitas de LED seguem a cor da cena de luz (U.sceneA/B, magenta → verde → azul; ver index.js).
+// Tudo que fica no alto vai para arch.rig / arch.ceilG (somem na vista de cima).
+// Custo: 3 draw calls (LED + placas numa malha só, reflexo dela, halo aditivo).
 import * as THREE from 'three';
-import { Geo, rgb, chamferBox, pointInPoly, inset, ccw, dedupe } from './util.js';
+import { Geo, rgb, chamferBox, pointInPoly, inset, ccw, dedupe, rng } from './util.js';
 import { CEIL, REFLECT_LAYER } from './arch.js';
 
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const PINK = rgb(0xff3cd2), PURPLE = rgb(0xc040ff);
+const AMBER = rgb(0xff9a2a), GOLD = rgb(0xffc062), GOLD_R = rgb(0xff7a30), ARO = rgb(0xff4a1c);
 export const TETO = {
   LED_K: 2.0,        // brilho das linhas de LED (acima de ~0,85 entra no bloom)
   HALO_K: 0.1,       // brilho do halo que a fita joga no forro
@@ -17,16 +19,42 @@ export const TETO = {
   STEP1: 0.35,       // 1º degrau do forro rebaixado (m abaixo do teto)
   STEP2: 0.7,        // 2º degrau
   KEEP: 0.8,         // folga além do aro do teto retrátil (nada de LED por dentro do círculo)
+  EDGE_WASH: 0.15,   // luz âmbar que a fita sob o lábio da borda joga na testeira (aditivo, some de dia)
+  EDGE_FLOOR: 0.12,  // e no piso logo abaixo
+  SPATEN_K: 2.3,     // brilho do contorno dourado e das barras de luz das placas SPATEN
+  ARO_K: 0.09,       // faixa vermelho-alaranjada na face de fora do aro do teto retrátil (abaixo do limiar do bloom)
 };
-// atlas 512×128: placa (u 0..0,75) e um quadrado branco (u ≈ 0,94) para as fitas de LED
-const UV_W = [0.94, 0.5], UV_RED = [0.012, 0.5];
-const SIGN_U1 = 0.75;
+// Atlas 512×512. Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
+// para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (triângulo invertido).
+// Fitas de LED: u = 0,86 → cor fixa (a do vértice); u = 0,97 → cor da cena, tom A→B codificado em v (0,765..0,985).
+const V_TOP = 0.75, SIGN_U1 = 0.75;
+const UV_FIX = [0.86, 0.875], UV_RED = [0.012, 0.875];
+const uvScene = (tone) => [0.97, 0.765 + 0.22 * tone];
+// triângulo da arte SPATEN no atlas: topo (u 0,008..0,992, v 0,742) e ponta (u 0,5, v 0,008)
+const SP_TL = [4 / 512, 1 - 132 / 512], SP_TR = [508 / 512, 1 - 132 / 512], SP_TIP = [0.5, 4 / 512];
+
+// Placa de patrocínio (cliente liberou as marcas que aparecem nos vídeos): painel preto em triângulo invertido com
+// "SPATEN" em branco e "1397" embaixo. Só letras — nada de brasão. O contorno dourado é geometria (fita de LED).
+function drawSpaten(g, y0) {
+  const W = 512, H = 384, cx = W / 2;
+  g.fillStyle = '#050505'; g.fillRect(0, y0, W, H);
+  const font = (w, px) => `${w} ${px}px "Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif`;
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  // SPATEN: letras pesadas e condensadas (escala horizontal), cabendo na largura do triângulo nessa altura
+  g.save(); g.translate(cx, y0 + H * 0.4); g.scale(0.8, 1);
+  g.font = font(800, 92); g.fillText('SPATEN', 0, 0, 300 / 0.8); g.restore();
+  // fio dourado fino entre o nome e o ano
+  g.fillStyle = '#c99a3c'; g.fillRect(cx - 54, y0 + H * 0.47, 108, 3);
+  g.fillStyle = '#fff'; g.save(); g.translate(cx, y0 + H * 0.66); g.scale(0.86, 1);
+  g.font = font(700, 50); g.fillText('1397', 0, 0, 150); g.restore();
+}
 
 function makeAtlas() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
   const g = c.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
   g.fillStyle = '#fff'; g.fillRect(416, 0, 96, 128);
+  drawSpaten(g, 128);
   // placa: caixa vermelha, filete branco, "SAÍDA" e uma seta
   g.fillStyle = '#d8101e'; g.fillRect(0, 0, 384, 128);
   g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4; g.strokeRect(12, 12, 360, 104);
@@ -42,15 +70,34 @@ function makeAtlas() {
   return t;
 }
 
-// escurece de dia (uDay) no fragmento: LED quase apaga, placas ficam acesas mais fracas
-function dayDim(mat, U, key, ledK, signK) {
+// Fitas e placas: as fitas marcadas no atlas trocam a cor pela da cena (o brilho vem da cor do vértice, cinza);
+// de dia (uDay) as fitas quase apagam e as placas ficam acesas mais fracas.
+function ledPatch(mat, U, ledK, signK) {
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uDay = U.day;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay;')
+    Object.assign(s.uniforms, { uDay: U.day, uSA: U.sceneA, uSB: U.sceneB });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay; uniform vec3 uSA; uniform vec3 uSB;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${mat.map ? `diffuseColor.rgb *= mix(1.0, vMapUv.x < ${SIGN_U1 + 0.01} ? ${signK.toFixed(2)} : ${ledK.toFixed(2)}, uDay);` : `diffuseColor.rgb *= mix(1.0, ${ledK.toFixed(2)}, uDay);`}`);
+        {
+          float isLed = step(0.8, vMapUv.x) * step(${(V_TOP - 0.01).toFixed(3)}, vMapUv.y);
+          float isScene = isLed * step(0.915, vMapUv.x);
+          vec3 sc = mix(uSA, uSB, clamp((vMapUv.y - 0.765) / 0.22, 0.0, 1.0)) * vColor.r;
+          diffuseColor.rgb = mix(diffuseColor.rgb, sc, isScene);
+          diffuseColor.rgb *= mix(1.0, mix(${signK.toFixed(2)}, ${ledK.toFixed(2)}, isLed), uDay);
+        }`);
   };
-  mat.customProgramCacheKey = () => key;
+  mat.customProgramCacheKey = () => 'teto-led-cena';
+}
+// Halo aditivo (forro em volta das fitas, testeiras e piso sob as bordas): uv.x = 1 → cor da cena com tom uv.y e brilho
+// pela cor do vértice; uv.x = 0 → a própria cor do vértice (âmbar das bordas). Some de dia.
+function haloMaterial(U) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uDay: U.day, uSA: U.sceneA, uSB: U.sceneB },
+    vertexColors: true,
+    vertexShader: 'varying vec3 vC; varying vec2 vU; void main(){ vC = color; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 vC; varying vec2 vU; uniform float uDay; uniform vec3 uSA; uniform vec3 uSB;
+      void main(){ vec3 c = vU.x > 0.5 ? mix(uSA, uSB, vU.y) * vC.r : vC; gl_FragColor = vec4(c * (1.0 - uDay), 1.0); }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
 }
 
 // grade sutil de placas acústicas (62,5 cm) no forro: só nas faces horizontais escuras do material do teto
@@ -93,28 +140,29 @@ export function buildTeto(venue, arch, M, U) {
     if (run) out.push(run);
     return out.map(([t0, t1]) => [[a[0] + dx * t0, a[1] + dz * t0], [a[0] + dx * t1, a[1] + dz * t1]]);
   };
-  // fita de LED: perfil de 3,5 cm × 3,5 cm encostado em yTop (fundo + duas laterais), pontas estendidas para fechar as quinas
-  const rail = (a, b, yTop, col, haloY = yTop, haloK = 1) => {
+  // fita de LED: perfil de 3,5 cm × 3,5 cm encostado em yTop (fundo + duas laterais), pontas estendidas para fechar as quinas.
+  // tone: 0 = tom A da cena, 1 = tom B (a cor vem do shader; a do vértice só leva o brilho)
+  const rail = (a, b, yTop, tone, haloY = yTop, haloK = 1) => {
     const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.05) return;
     const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, w = TETO.LED_W / 2, e = w;
     const A = [a[0] - ux * e, a[1] - uz * e], B = [b[0] + ux * e, b[1] + uz * e], y0 = yTop - 0.035;
     const P = (p, s, y) => [p[0] + nx * w * s, y, p[1] + nz * w * s];
-    const uv = [UV_W, UV_W, UV_W, UV_W];
+    const t = uvScene(tone), uv = [t, t, t, t], col = [TETO.LED_K, TETO.LED_K, TETO.LED_K];
     L.quad(P(A, -1, y0), P(B, -1, y0), P(B, 1, y0), P(A, 1, y0), col, uv);
     L.quad(P(A, 1, y0), P(B, 1, y0), P(B, 1, yTop), P(A, 1, yTop), col, uv);
     L.quad(P(A, -1, y0), P(B, -1, y0), P(B, -1, yTop), P(A, -1, yTop), col, uv);
     if (haloK > 0) { // halo: faixa de 1,8 m, clara no meio e apagada nas bordas (interpolação da cor do vértice)
-      const hw = 0.9, hc = mul(col, (TETO.HALO_K / TETO.LED_K) * haloK), z0 = [0, 0, 0], yh = haloY - 0.006;
+      const hw = 0.9, k = TETO.HALO_K * haloK, hc = [k, k, k], z0 = [0, 0, 0], yh = haloY - 0.006;
       const Q = (p, s) => [p[0] + nx * hw * s, yh, p[1] + nz * hw * s], C = (p) => [p[0], yh, p[1]];
-      H._v(...Q(a, -1), 0, -1, 0, 0, 0, z0); H._v(...Q(b, -1), 0, -1, 0, 0, 0, z0); H._v(...C(b), 0, -1, 0, 0, 0, hc);
-      H._v(...Q(a, -1), 0, -1, 0, 0, 0, z0); H._v(...C(b), 0, -1, 0, 0, 0, hc); H._v(...C(a), 0, -1, 0, 0, 0, hc);
-      H._v(...C(a), 0, -1, 0, 0, 0, hc); H._v(...C(b), 0, -1, 0, 0, 0, hc); H._v(...Q(b, 1), 0, -1, 0, 0, 0, z0);
-      H._v(...C(a), 0, -1, 0, 0, 0, hc); H._v(...Q(b, 1), 0, -1, 0, 0, 0, z0); H._v(...Q(a, 1), 0, -1, 0, 0, 0, z0);
+      H._v(...Q(a, -1), 0, -1, 0, 1, tone, z0); H._v(...Q(b, -1), 0, -1, 0, 1, tone, z0); H._v(...C(b), 0, -1, 0, 1, tone, hc);
+      H._v(...Q(a, -1), 0, -1, 0, 1, tone, z0); H._v(...C(b), 0, -1, 0, 1, tone, hc); H._v(...C(a), 0, -1, 0, 1, tone, hc);
+      H._v(...C(a), 0, -1, 0, 1, tone, hc); H._v(...C(b), 0, -1, 0, 1, tone, hc); H._v(...Q(b, 1), 0, -1, 0, 1, tone, z0);
+      H._v(...C(a), 0, -1, 0, 1, tone, hc); H._v(...Q(b, 1), 0, -1, 0, 1, tone, z0); H._v(...Q(a, 1), 0, -1, 0, 1, tone, z0);
     }
   };
-  const line = (pts, yTop, col, { closed = false, haloY = yTop, haloK = 1 } = {}) => {
+  const line = (pts, yTop, tone, { closed = false, haloY = yTop, haloK = 1 } = {}) => {
     const n = pts.length;
-    for (let i = 0; i < (closed ? n : n - 1); i++) for (const [p, q] of pieces(pts[i], pts[(i + 1) % n])) rail(p, q, yTop, col, haloY, haloK);
+    for (let i = 0; i < (closed ? n : n - 1); i++) for (const [p, q] of pieces(pts[i], pts[(i + 1) % n])) rail(p, q, yTop, tone, haloY, haloK);
   };
   const scale = (poly, c, k) => poly.map(([x, z]) => [c[0] + (x - c[0]) * k, c[1] + (z - c[1]) * k]);
   // desloca cada vértice para fora (k > 0) pela bissetriz
@@ -122,36 +170,36 @@ export function buildTeto(venue, arch, M, U) {
 
   // degrau de forro rebaixado: fundo em ySoffit, testeira até yAbove; fita de LED no lábio de fora; halo no forro de cima
   const C_TILE = [0.35, 0.35, 0.4], C_FASCIA = [0.28, 0.28, 0.32];
-  const soffit = (polyIn, ySoffit, yAbove, col) => {
+  const soffit = (polyIn, ySoffit, yAbove, tone) => {
     const poly = dedupe(ccw(polyIn));
     Gc.flat(poly, ySoffit, false, C_TILE);
     for (let i = 0; i < poly.length; i++) Gc.wall(poly[i], poly[(i + 1) % poly.length], ySoffit, yAbove, false, C_FASCIA);
-    line(grow(poly, 0.03), ySoffit + 0.03, col, { closed: true, haloY: yAbove });
+    line(grow(poly, 0.03), ySoffit + 0.03, tone, { closed: true, haloY: yAbove });
     return poly;
   };
   const ceilAt = []; // [{poly, y}] do mais baixo para o mais alto (para pendurar as caixas)
   const yA = CEIL - TETO.STEP1, yB = CEIL - TETO.STEP2;
-  const cPink = mul(PINK, TETO.LED_K), cPurple = mul(PURPLE, TETO.LED_K), cMid = mul(mix(PINK, PURPLE, 0.5), TETO.LED_K);
+  const tA = 0, tB = 1, tM = 0.5; // tons da cena: A (magenta / verde / azul), B (roxo / verde-água / violeta) e o meio
 
   // ---- pista: ilha de forro em zigue-zague, dois degraus, contornos concêntricos
   const CI = [14.7, 5.08]; // centro do telão de 4 faces (sobre o bar central): o rebaixo e os LEDs ficam em volta dele
   const A = [[-1.5, -5.5], [6, -3.2], [12.5, -6.6], [20, -4.2], [29, -6.6], [29.8, 2.5], [26.5, 7.5], [29.8, 16.8], [19.5, 14.2], [11, 17.2], [3.5, 13.8], [-2, 16.5], [-1.2, 10.5], [-3.6, 5], [0.2, 0.5]];
   const B = scale(A, CI, 0.62);
-  soffit(A, yA, CEIL, cPink);
-  soffit(B, yB, yA, cMid);
+  soffit(A, yA, CEIL, tA);
+  soffit(B, yB, yA, tM);
   // (o contorno mais de dentro, em escala 0,32, foi retirado: com ele as linhas ficavam juntas demais)
-  line(scale(A, CI, 1.13), CEIL, cPurple, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
+  line(scale(A, CI, 1.13), CEIL, tB, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
   ceilAt.push({ poly: B, y: yB }, { poly: A, y: yA });
 
   // ---- mezanino / camarote: faixa rebaixada que acompanha a parede curva, borda de dentro em dentes
   const D = [[-27, -9.6], [-22.5, -14.5], [-17, -18], [-11, -19.6], [0, -19.4], [10.8, -19.8], [10.5, -15.8], [4, -17], [-3, -15.2], [-9, -16.8], [-13.5, -12.2], [-19.5, -11.3], [-24, -9.8]];
-  soffit(D, yA, CEIL, cPink);
+  soffit(D, yA, CEIL, tA);
   ceilAt.push({ poly: D, y: yA });
-  line([[-24.5, -7.6], [-14.5, -10.6], [-9.5, -14.3], [7.5, -9.0], [12.3, -11.8]], CEIL, cMid);  // diagonais longas sobre o camarote
-  line([[23.5, -11.6], [20, -4.2]], CEIL, cPurple);                                                    // da ilha até o canto do camarote 10
-  line([[24.6, 19.4], [29.8, 16.8]], CEIL, cPurple);
-  line([[-4.2, 18.3], [-2, 16.5]], CEIL, cPurple);
-  line([[-4.4, -8.1], [-1.5, -5.5]], CEIL, cPurple);
+  line([[-24.5, -7.6], [-14.5, -10.6], [-9.5, -14.3], [7.5, -9.0], [12.3, -11.8]], CEIL, tM);  // diagonais longas sobre o camarote
+  line([[23.5, -11.6], [20, -4.2]], CEIL, tB);                                                    // da ilha até o canto do camarote 10
+  line([[24.6, 19.4], [29.8, 16.8]], CEIL, tB);
+  line([[-4.2, 18.3], [-2, 16.5]], CEIL, tB);
+  line([[-4.4, -8.1], [-1.5, -5.5]], CEIL, tB);
 
   // ---- caixas de som de delay penduradas (0,6 × 0,9 × 0,5 m), apontadas para longe do palco e inclinadas para baixo
   const C_SPK = [0.014, 0.014, 0.016], C_GRILL = [0.05, 0.05, 0.055], C_HW = [0.03, 0.03, 0.034];
@@ -187,7 +235,7 @@ export function buildTeto(venue, arch, M, U) {
     L.quad(P(-1, -1, 0.0), P(-1, -1, 0.08), P(-1, 1, 0.08), P(-1, 1, 0.0), caseCol, R0);
     L.quad(P(1, -1, 0.08), P(1, -1, 0.0), P(1, 1, 0.0), P(1, 1, 0.08), caseCol, R0);
     // a seta aponta para a direita de quem olha a placa (−t visto de frente): u cresce nessa direção
-    L.quad(P(1, -1, 0.081), P(-1, -1, 0.081), P(-1, 1, 0.081), P(1, 1, 0.081), signCol, [[0, 0], [SIGN_U1, 0], [SIGN_U1, 1], [0, 1]]);
+    L.quad(P(1, -1, 0.081), P(-1, -1, 0.081), P(-1, 1, 0.081), P(1, 1, 0.081), signCol, [[0, V_TOP], [SIGN_U1, V_TOP], [SIGN_U1, 1], [0, 1]]);
   };
   // [x, z, normal para dentro]
   for (const [x, z, nx, nz] of [
@@ -201,12 +249,81 @@ export function buildTeto(venue, arch, M, U) {
     [-20.15, -17.2, 0.61, 0.79],                     // parede curva do mezanino
   ]) sign(x, z, nx, nz);
 
+  // ---- tubo de seção quadrada (fitas de LED de cor fixa, barras de luz): 4 faces, material dos dois lados
+  const tube = (a, b, t, col, uv = UV_FIX) => {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize();
+    const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? xAxis : yAxis).normalize().multiplyScalar(t / 2);
+    const v = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(t / 2);
+    const P = (p, su, sv) => p.clone().addScaledVector(u, su).addScaledVector(v, sv).toArray(), UV = [uv, uv, uv, uv];
+    for (const [s0, s1] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) L.quad(P(A, ...s0), P(A, ...s1), P(B, ...s1), P(B, ...s0), col, UV);
+  };
+
+  // ---- placas SPATEN penduradas (vídeos v1/v2/v3): triângulo invertido de 3,2 m com painel preto, contorno de LED
+  // dourado no V e uma fileira de barras de luz douradas penduradas acima, de comprimentos variados.
+  // [x, z, altura da ponta, yaw (para onde a face olha: 0 = +z)]. A arte vale dos dois lados (verso espelhado no u).
+  const SP_W = 3.2, SP_H = SP_W * (376 / 504), rs = rng(1397);
+  const spaten = (x, z, yTip, yaw) => {
+    const r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SP_H;
+    const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
+    const panelK = [1.15, 1.15, 1.15];
+    for (const d of [0.016, -0.016]) { // frente e verso (o verso espelha o u para o texto ler certo dos dois lados)
+      const f = d > 0;
+      L.tri(W(-SP_W / 2, yTop, d), W(0, yTip, d), W(SP_W / 2, yTop, d), panelK, f ? SP_TL : SP_TR, SP_TIP, f ? SP_TR : SP_TL);
+    }
+    const gold = mul(GOLD, TETO.SPATEN_K);
+    tube(W(-SP_W / 2 - 0.02, yTop + 0.02), W(0, yTip - 0.03), 0.05, gold); // contorno dourado do V
+    tube(W(0, yTip - 0.03), W(SP_W / 2 + 0.02, yTop + 0.02), 0.05, gold);
+    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.03)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.06, 0.06, 0.05)), C_HW); // aresta de cima
+    // barras de luz penduradas numa haste preta acima da placa
+    const yRod = yTop + 1.1, N = 12, yc = underside(x, z);
+    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yRod)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.2, 0.04, 0.04)), C_HW);
+    for (let i = 0; i < N; i++) {
+      const sx = -SP_W / 2 + 0.18 + (i * (SP_W - 0.36)) / (N - 1), len = 0.32 + 0.6 * rs(), warm = rs() < 0.3;
+      tube(W(sx, yRod - 0.03), W(sx, yRod - 0.03 - len), 0.032, mul(warm ? GOLD_R : GOLD, TETO.SPATEN_K * (0.85 + 0.3 * rs())));
+    }
+    // cabos: haste → forro e placa → haste
+    for (const sx of [-SP_W / 2 + 0.05, SP_W / 2 - 0.05]) {
+      const p = W(sx, 0);
+      Gm.add(cube, new THREE.Matrix4().makeTranslation(p[0], (yRod + yc) / 2, p[2]).multiply(new THREE.Matrix4().makeScale(0.012, yc - yRod, 0.012)), C_HW);
+      Gm.add(cube, new THREE.Matrix4().makeTranslation(p[0], (yTop + yRod) / 2, p[2]).multiply(new THREE.Matrix4().makeScale(0.012, yRod - yTop, 0.012)), C_HW);
+    }
+  };
+  for (const [x, z, yTip, yawDeg] of [
+    [-9.6, -5.0, 4.7, 78],     // sobre a pista, junto ao camarote (de frente para a pista)
+    [10.5, -4.7, 4.7, 200],    // sobre a pista, entre o camarote e o bar central
+    [2.0, -17.4, 5.2, 170],    // sobre o mezanino, de frente para a borda
+    [-21.2, -12.2, 5.2, 140],  // sobre o mezanino, na curva
+  ]) spaten(x, z, yTip, (yawDeg * Math.PI) / 180);
+
+  // ---- bordas do camarote/mezanino: a fita âmbar sob o lábio (arch.js) banha a testeira e um pouco do piso embaixo
+  for (const [p0, p1, ox, oz, low, top] of arch.edgeRuns || []) {
+    const hgt = top - low; if (hgt < 0.08) continue;
+    const yA0 = top - 0.075, yA1 = top - Math.min(0.75, hgt - 0.02), wc = mul(AMBER, TETO.EDGE_WASH), fc = mul(AMBER, TETO.EDGE_FLOOR * Math.min(1, hgt / 0.8)), z0 = [0, 0, 0];
+    const o = 0.022, a = [p0[0] + ox * o, p0[1] + oz * o], b = [p1[0] + ox * o, p1[1] + oz * o];
+    H._v(a[0], yA0, a[1], ox, 0, oz, 0, 0, wc); H._v(b[0], yA0, b[1], ox, 0, oz, 0, 0, wc); H._v(b[0], yA1, b[1], ox, 0, oz, 0, 0, z0);
+    H._v(a[0], yA0, a[1], ox, 0, oz, 0, 0, wc); H._v(b[0], yA1, b[1], ox, 0, oz, 0, 0, z0); H._v(a[0], yA1, a[1], ox, 0, oz, 0, 0, z0);
+    const fo = 0.6, yf = low + 0.008, c = [p0[0] + ox * fo, p0[1] + oz * fo], d = [p1[0] + ox * fo, p1[1] + oz * fo];
+    H._v(p0[0], yf, p0[1], 0, 1, 0, 0, 0, fc); H._v(c[0], yf, c[1], 0, 1, 0, 0, 0, z0); H._v(d[0], yf, d[1], 0, 1, 0, 0, 0, z0);
+    H._v(p0[0], yf, p0[1], 0, 1, 0, 0, 0, fc); H._v(d[0], yf, d[1], 0, 1, 0, 0, 0, z0); H._v(p1[0], yf, p1[1], 0, 1, 0, 0, 0, fc);
+  }
+
+  // ---- aro do teto retrátil: faixa vermelho-alaranjada discreta na face de fora (vídeos v1/v3), só dentro do salão.
+  // Vai no halo aditivo: à noite soma ao aro escuro; de dia some e o aro fica com a cor de sempre.
+  {
+    const NS = 96, rr = R.rOut + 0.012, yb = CEIL - 0.46, yt = CEIL - 0.05, col = mul(ARO, TETO.ARO_K), uv = [[0, 0], [0, 0], [0, 0], [0, 0]];
+    for (let i = 0; i < NS; i++) {
+      const a0 = (i / NS) * Math.PI * 2, a1 = ((i + 1) / NS) * Math.PI * 2, am = (a0 + a1) / 2;
+      if (!pointInPoly(R.x + Math.cos(am) * (rr + 0.5), R.z + Math.sin(am) * (rr + 0.5), outline)) continue;
+      const P = (a, y) => [R.x + Math.cos(a) * rr, y, R.z + Math.sin(a) * rr];
+      H.quad(P(a0, yb), P(a1, yb), P(a1, yt), P(a0, yt), col, uv);
+    }
+  }
+
   // ---- malhas (dentro de arch.rig: somem na vista de cima)
   const atlas = makeAtlas();
   const mLed = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, side: THREE.DoubleSide });
-  dayDim(mLed, U, 'teto-led', 0.12, 0.6);
-  const mHalo = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-  dayDim(mHalo, U, 'teto-halo', 0.0, 0.0);
+  ledPatch(mLed, U, 0.12, 0.6);
+  const mHalo = haloMaterial(U);
   const mk = (geo, mat, reflect, order = 0) => {
     const m = new THREE.Mesh(geo.build(), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = order;
     if (reflect) m.layers.enable(REFLECT_LAYER);

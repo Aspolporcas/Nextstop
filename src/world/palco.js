@@ -1,19 +1,18 @@
 // Palco e telão, como na casa funcionando (vídeo de referência):
-//  - telão de LED de 4 faces pendurado no meio da pista (tronco de pirâmide invertido, contorno magenta);
+//  - telão de LED de 4 faces pendurado no meio da pista (tronco de pirâmide invertido, contorno de LED);
 //  - torres e cubos suspensos de painéis de LED (2×2) dos dois lados do palco;
 //  - cabeças móveis pretas no pórtico e line arrays grandes pendurados;
-//  - poucos lasers magenta finos em leque.
-// Custo: a parte opaca e os filetes entram nas Geo do pórtico (arch.G.rigMetal / rigEmis, sem draw call nova);
-// conteúdo de LED = 1 malha (shader barato), lasers = 1 malha (animados no shader, sem CPU por quadro).
+//  - poucos lasers finos em leque.
+// Custo: a parte opaca entra nas Geo do pórtico (arch.G.rigMetal, sem draw call nova); conteúdo de LED, contorno do
+// telão e lentes = 1 malha (shader barato), lasers = 1 malha (animados no shader, sem CPU por quadro).
+// Cor de cena: contorno do telão, lentes das cabeças móveis, lente e feixes dos lasers seguem U.sceneA/B (index.js).
 // Tudo fica dentro de arch.rig: some no modo mapa junto com as treliças.
 // Chame buildPalco(venue, arch, U, T) ANTES de arch.finalize().
 import * as THREE from 'three';
 import { rgb } from './util.js';
 import { PILARES } from './arch.js';
 
-const MAG = rgb(0xff2bd0);
 const C_BODY = rgb(0x0c0c0e), C_GRILL = rgb(0x1b1c20), C_PIPE = rgb(0x26282c);
-const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 12);
 const DISC = new THREE.CircleGeometry(1, 14);
@@ -38,6 +37,23 @@ export function buildPalco(venue, arch, U, T) {
   const led = (a, b, c, d, fx) => {
     for (const [v, uv] of [[a, [0, 0]], [b, [1, 0]], [c, [1, 1]], [a, [0, 0]], [c, [1, 1]], [d, [0, 1]]]) { L.p.push(...v); L.uv.push(...uv); L.fx.push(...fx); }
   };
+  // peças que seguem a cor da cena (fx = [2, tom 0..1 entre A e B, brilho]): triângulos soltos e barras de seção quadrada
+  const ledTri = (a, b, c, fx) => { for (const v of [a, b, c]) { L.p.push(...v); L.uv.push(0.5, 0.5); L.fx.push(...fx); } };
+  const ledBar = (a, b, t, fx) => {
+    const A = V3(a), B = V3(b), d = B.clone().sub(A).normalize();
+    const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(t / 2);
+    const v = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(t / 2);
+    const P = (p, su, sv) => p.clone().addScaledVector(u, su).addScaledVector(v, sv).toArray();
+    for (const [s0, s1] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) {
+      const a0 = P(A, ...s0), a1 = P(A, ...s1), b1 = P(B, ...s1), b0 = P(B, ...s0);
+      ledTri(a0, b1, a1, fx); ledTri(a0, b0, b1, fx); // normal para fora (o material só desenha a frente)
+    }
+  };
+  const ledDisc = (c, d, r, fx, n = 12) => { // disco de raio r no centro c, virado para d
+    const D = V3(d).normalize(), u = new THREE.Vector3().crossVectors(D, Math.abs(D.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize(), v = new THREE.Vector3().crossVectors(D, u);
+    const C = V3(c), P = (k) => C.clone().addScaledVector(u, Math.cos((k / n) * Math.PI * 2) * r).addScaledVector(v, Math.sin((k / n) * Math.PI * 2) * r).toArray();
+    for (let k = 0; k < n; k++) ledTri(C.toArray(), P(k), P(k + 1), fx);
+  };
   // face lateral de um tronco de pirâmide/cubo: n = normal para fora (x,z), meia-largura embaixo hb e em cima ht
   const face = (cx, cz, n, y0, y1, hb, ht, off, fx) => {
     const r = [n[1], -n[0]]; // direita de quem olha a face
@@ -48,19 +64,19 @@ export function buildPalco(venue, arch, U, T) {
 
   // ---------------------------------------------------------------- 1. telão central de 4 faces
   {
-    const { x, z, y0, y1, b, t } = TELAO, CE = arch.G.rigEmis, CM = arch.G.rigMetal;
+    const { x, z, y0, y1, b, t } = TELAO, CM = arch.G.rigMetal;
     NS.forEach((n, i) => face(x, z, n, y0 + 0.05, y1 - 0.05, b + 0.03 * (b / t), t - 0.03, 0.015, [0, i, 1]));
     // corpo: tronco escuro logo atrás das faces + tampas
     const body = new THREE.CylinderGeometry(t * Math.SQRT2, b * Math.SQRT2, y1 - y0, 4, 1).rotateY(Math.PI / 4);
     CM.add(body, new THREE.Matrix4().makeTranslation(x, (y0 + y1) / 2, z), C_BODY);
-    // contorno magenta: arestas inclinadas + aros de cima e de baixo
+    // contorno de LED na cor da cena: arestas inclinadas + aros de cima e de baixo
     const cn = (h, sx, sz, y) => [x + sx * h, y, z + sz * h];
-    const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+    const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]], FX_RIM = [2, 1, 2.6];
     for (let i = 0; i < 4; i++) {
       const [sx, sz] = corners[i], [nx, nz] = corners[(i + 1) % 4];
-      bar(CE, cn(b + 0.02, sx, sz, y0), cn(t + 0.02, sx, sz, y1), 0.028, mul(MAG, 3.2));
-      bar(CE, cn(b + 0.02, sx, sz, y0), cn(b + 0.02, nx, nz, y0), 0.028, mul(MAG, 3.2));
-      bar(CE, cn(t + 0.02, sx, sz, y1), cn(t + 0.02, nx, nz, y1), 0.028, mul(MAG, 3.2));
+      ledBar(cn(b + 0.02, sx, sz, y0), cn(t + 0.02, sx, sz, y1), 0.028, FX_RIM);
+      ledBar(cn(b + 0.02, sx, sz, y0), cn(b + 0.02, nx, nz, y0), 0.028, FX_RIM);
+      ledBar(cn(t + 0.02, sx, sz, y1), cn(t + 0.02, nx, nz, y1), 0.028, FX_RIM);
       bar(CM, cn(t * 0.8, sx, sz, y1), cn(t * 0.55, sx, sz, 8.85), 0.025, C_PIPE); // cabos até o fundo do forro rebaixado da ilha (CEIL − 0,35, ver teto.js)
     }
     arch.anchors.telao = new THREE.Vector3(x, (y0 + y1) / 2, z);
@@ -108,10 +124,10 @@ export function buildPalco(venue, arch, U, T) {
       const c = new THREE.Vector3(hd.x, y - 0.55, hd.z);
       G.rigMetal.add(CYL, new THREE.Matrix4().compose(c, q, new THREE.Vector3(0.19, 0.46, 0.19)), C_BODY);
       const lp = c.clone().addScaledVector(d, 0.235), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
-      // lente: ~40% do brilho antigo, sem miolo branco; uma em cada três fica apagada (só o corpo preto à mostra)
+      // lente na cor da cena (tom A/B alternado), sem miolo branco; uma em cada três fica apagada (só o corpo preto à mostra)
       const hk = S.heads.indexOf(hd), off = hk % 3 === 1;
-      const lc = off ? [0.035, 0.035, 0.04] : hk % 2 ? mul(MAG, 1.3) : mul(hd.color, 0.95);
-      G[off ? 'rigMetal' : 'rigEmis'].add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.13, 0.13, 1)), lc);
+      if (off) G.rigMetal.add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.13, 0.13, 1)), [0.035, 0.035, 0.04]);
+      else ledDisc(lp.toArray(), d.toArray(), 0.13, [2, hk % 2, 1.2]);
     }
 
     // ---------------------------------------------------------------- line arrays grandes (curva em J), um de cada lado
@@ -131,16 +147,28 @@ export function buildPalco(venue, arch, U, T) {
     }
   }
 
+  // ---------------------------------------------------------------- 4. lasers na cor da cena (poucos, finos, em leque)
+  const lasers = [];
+  if (S) {
+    const { xFront, h, zc } = S;
+    for (const [oz, base] of [[zc - 2.2, -0.12], [zc + 2.2, 0.12]]) {
+      // caixa do laser na borda do palco
+      box(G.rigMetal, xFront - 0.95, h + 0.14, oz, 0.34, 0.24, 0.3, C_BODY);
+      ledDisc([xFront - 0.775, h + 0.16, oz], [1, 0, 0], 0.035, [2, oz > zc ? 1 : 0, 4.5], 8);
+      // feixes para o alto, rumo à fumaça sobre o palco (no vídeo eles não varrem o salão na horizontal)
+      for (let k = 0; k < 4; k++) lasers.push({ o: [xFront - 0.76, h + 0.16, oz], yaw: base * 0.5 + (k - 1.5) * 0.06, pitch: 0.55 + 0.1 * k, sp: 0.35 + 0.07 * k, ph: k * 1.9 + oz, tone: oz > zc ? 1 : 0 });
+    }
+  }
   const ledGeo = new THREE.BufferGeometry();
   ledGeo.setAttribute('position', new THREE.Float32BufferAttribute(L.p, 3));
   ledGeo.setAttribute('uv', new THREE.Float32BufferAttribute(L.uv, 2));
   ledGeo.setAttribute('aFx', new THREE.Float32BufferAttribute(L.fx, 3));
   const logo = T && T.logo;
   const ledMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.time, uDay: U.day, uPal: U.palette, uLogo: { value: logo || null }, uLogoAsp: { value: logo && logo.image ? logo.image.width / logo.image.height : 4 } },
+    uniforms: { uTime: U.time, uDay: U.day, uPal: U.palette, uSA: U.sceneA, uSB: U.sceneB, uLogo: { value: logo || null }, uLogoAsp: { value: logo && logo.image ? logo.image.width / logo.image.height : 4 } },
     vertexShader: 'attribute vec3 aFx; varying vec2 vUv; varying vec3 vFx; void main(){ vUv = uv; vFx = aFx; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      varying vec2 vUv; varying vec3 vFx; uniform float uTime; uniform float uDay; uniform vec3 uPal[3]; uniform sampler2D uLogo; uniform float uLogoAsp;
+      varying vec2 vUv; varying vec3 vFx; uniform float uTime; uniform float uDay; uniform vec3 uPal[3]; uniform vec3 uSA; uniform vec3 uSB; uniform sampler2D uLogo; uniform float uLogoAsp;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -195,6 +223,9 @@ export function buildPalco(venue, arch, U, T) {
         return mix(warm, mg, sc) * 0.7;
       }
       void main(){
+        if (vFx.x > 1.5) { // contorno do telão e lentes: cor da cena (de dia quase apagam, como as fitas do teto)
+          gl_FragColor = vec4(mix(uSA, uSB, vFx.y) * vFx.z * mix(1.0, 0.12, uDay), 1.0); return;
+        }
         bool isCube = vFx.x > 0.5;
         vec3 col = isCube ? cubo(vUv, vFx.y) : telao(vUv, vFx.y);
         // painéis (2×2 nos cubos) com junta escura + grade de pixels que some ao longe
@@ -208,32 +239,21 @@ export function buildPalco(venue, arch, U, T) {
   const ledMesh = new THREE.Mesh(ledGeo, ledMat); ledMesh.frustumCulled = false; ledMesh.matrixAutoUpdate = false; ledMesh.layers.enable(1);
   arch.rig.add(ledMesh);
 
-  // ---------------------------------------------------------------- 4. lasers magenta (poucos, finos, em leque)
-  const lasers = [];
-  if (S) {
-    const { xFront, h, zc } = S;
-    for (const [oz, base] of [[zc - 2.2, -0.12], [zc + 2.2, 0.12]]) {
-      // caixa do laser na borda do palco
-      box(G.rigMetal, xFront - 0.95, h + 0.14, oz, 0.34, 0.24, 0.3, C_BODY);
-      G.rigEmis.add(DISC, new THREE.Matrix4().compose(new THREE.Vector3(xFront - 0.775, h + 0.16, oz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), new THREE.Vector3(0.035, 0.035, 1)), mul(MAG, 6));
-      // feixes para o alto, rumo à fumaça sobre o palco (no vídeo eles não varrem o salão na horizontal)
-      for (let k = 0; k < 4; k++) lasers.push({ o: [xFront - 0.76, h + 0.16, oz], yaw: base * 0.5 + (k - 1.5) * 0.06, pitch: 0.55 + 0.1 * k, sp: 0.35 + 0.07 * k, ph: k * 1.9 + oz });
-    }
-  }
   if (lasers.length) {
-    const p = [], o = [], a = [];
+    const p = [], o = [], a = [], tn = [];
     for (const l of lasers) {
       // dois planos cruzados ao longo de +x local (0..1); y/z = ±1 na largura
       const vs = [[0, -1, 0], [1, -1, 0], [1, 1, 0], [0, -1, 0], [1, 1, 0], [0, 1, 0], [0, 0, -1], [1, 0, -1], [1, 0, 1], [0, 0, -1], [1, 0, 1], [0, 0, 1]];
-      for (const v of vs) { p.push(...v); o.push(...l.o); a.push(l.yaw, l.pitch, l.sp, l.ph); }
+      for (const v of vs) { p.push(...v); o.push(...l.o); a.push(l.yaw, l.pitch, l.sp, l.ph); tn.push(l.tone); }
     }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     lg.setAttribute('aO', new THREE.Float32BufferAttribute(o, 3));
     lg.setAttribute('aL', new THREE.Float32BufferAttribute(a, 4));
+    lg.setAttribute('aTone', new THREE.Float32BufferAttribute(tn, 1));
     const lm = new THREE.ShaderMaterial({
-      uniforms: { uTime: U.time, uK: U.beamK },
-      vertexShader: `attribute vec3 aO; attribute vec4 aL; uniform float uTime; varying float vW; varying float vT; varying float vOn;
+      uniforms: { uTime: U.time, uK: U.beamK, uSA: U.sceneA, uSB: U.sceneB },
+      vertexShader: `attribute vec3 aO; attribute vec4 aL; attribute float aTone; uniform float uTime; uniform vec3 uSA; uniform vec3 uSB; varying float vW; varying float vT; varying float vOn; varying vec3 vCol;
         void main(){
           float yaw = aL.x + 0.1 * sin(uTime * aL.z + aL.w);
           float pit = aL.y + 0.08 * sin(uTime * aL.z * 0.63 + aL.w * 1.7);
@@ -241,13 +261,13 @@ export function buildPalco(venue, arch, U, T) {
           vec3 s = normalize(cross(d, vec3(0.0, 1.0, 0.0))); vec3 u = cross(s, d);
           float W = 0.028, Lg = 11.0;
           vec3 wp = aO + d * position.x * Lg + (s * position.y + u * position.z) * W * (1.0 + position.x * 0.6);
-          vW = position.y + position.z; vT = position.x;
+          vW = position.y + position.z; vT = position.x; vCol = mix(uSA, uSB, aTone);
           // liga/desliga em sequência (cada feixe no seu tempo)
           vOn = smoothstep(0.25, 0.32, fract(uTime * 0.11 + aL.w * 0.17)) * (0.6 + 0.4 * sin(uTime * 2.1 + aL.w));
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0); }`,
-      fragmentShader: `varying float vW; varying float vT; varying float vOn; uniform float uK;
+      fragmentShader: `varying float vW; varying float vT; varying float vOn; varying vec3 vCol; uniform float uK;
         void main(){ float prof = exp(-vW * vW * 5.0); float along = (1.0 - vT) * smoothstep(0.0, 0.01, vT);
-          gl_FragColor = vec4(vec3(1.0, 0.16, 0.78) * prof * along * vOn * uK * 1.1, 1.0); }`,
+          gl_FragColor = vec4(vCol * prof * along * vOn * uK * 1.1, 1.0); }`,
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
     });
     const lmesh = new THREE.Mesh(lg, lm); lmesh.frustumCulled = false; lmesh.matrixAutoUpdate = false; lmesh.renderOrder = 8; lmesh.layers.enable(1);
