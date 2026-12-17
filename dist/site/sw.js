@@ -1,5 +1,5 @@
 // Vila JK · Mapa imersivo — funcionamento offline (gerado por tools/site.mjs)
-const CACHE = 'vilajk-60a225ac09';
+const CACHE = 'vilajk-83899d32a5';
 const FILES = ["./","./manifest.webmanifest","./previa.jpg","./icones/icone-192.png","./icones/icone-512.png","./icones/icone-maskable-512.png","./icones/icone-180.png"];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

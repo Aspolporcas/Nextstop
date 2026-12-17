@@ -560,12 +560,11 @@ export function createApp({ world, venue, flat = false }) {
     b.addEventListener('click', () => toggleKind(kind));
     legendEl.append(b);
   }
-  const totalCap = places.reduce((n, p) => n + p.capacity, 0);
   const count = (pred) => places.filter(pred).length;
   const statsEl = $('#stats');
-  [[count((p) => p.kind === 'suite'), 'Suíte'], [count((p) => p.kind.startsWith('lounge')), 'Lounges'], [count((p) => p.kind.startsWith('mesa')), 'Mesas'], [totalCap, 'Pessoas']]
+  [[count((p) => p.kind === 'suite'), 'Suíte'], [count((p) => p.kind.startsWith('lounge')), 'Lounges'], [count((p) => p.kind.startsWith('mesa')), 'Mesas']]
     .forEach(([n, label]) => statsEl.append(el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: String(n) }))));
-  $('#credit').textContent = `${places.length} lugares · ${totalCap} pessoas`;
+  $('#credit').textContent = `${places.length} lugares`;
 
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => goTab(b.dataset.tab)));
   document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => showMap()));
