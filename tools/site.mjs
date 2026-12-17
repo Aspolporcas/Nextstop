@@ -41,6 +41,16 @@ html = html.replace('</body>', `<script>
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && window.top === window) {
   addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 }
+// O plano grátis do Netlify põe um selo fixo no canto de baixo: os botões de baixo sobem para não ficar sob ele.
+(function () {
+  var root = document.documentElement;
+  function ajusta() {
+    if (document.getElementById('nl-badge-frame')) root.style.setProperty('--badge', '60px');
+    else root.style.removeProperty('--badge');
+  }
+  new MutationObserver(ajusta).observe(document.body, { childList: true });
+  ajusta();
+})();
 </script>
 </body>`);
 

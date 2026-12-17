@@ -31,7 +31,8 @@
   --radius: 18px;
   --pad: clamp(16px, 5.6vw, 76px);
   --ease: cubic-bezier(.22, .8, .24, 1);
-  --safe-b: env(safe-area-inset-bottom, 0px);
+  /* --badge: espaço de um selo fixo da hospedagem no canto de baixo (definido só no site publicado) */
+  --safe-b: calc(env(safe-area-inset-bottom, 0px) + var(--badge, 0px));
   --safe-t: env(safe-area-inset-top, 0px); /* relógio/notch no app instalado e barra do app do Claude no iPhone */
   --btn-top: calc(clamp(104px, 17vh, 132px) + var(--safe-t));
 }
@@ -350,10 +351,11 @@ body[data-flat] #p-thumb { display: none !important; }
 @keyframes help-in { to { opacity: 1; } }
 body:not([data-view="loading"]) #loader { opacity: 0; visibility: hidden; pointer-events: none; }
 #toast {
-  position: fixed; z-index: 70; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translate(-50%, 90px); padding: 10px 16px; border-radius: 12px; width: max-content; max-width: min(92vw, 520px);
+  position: fixed; z-index: 70; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translate(-50%, calc(100% + 24px + var(--safe-b))); padding: 10px 16px; border-radius: 12px; width: max-content; max-width: min(92vw, 520px);
   background: var(--glass-strong); border: 1px solid var(--line); font-size: 12.5px; text-align: center; transition: transform .5s var(--ease);
 }
-#toast.on { transform: translate(-50%, 0); }
+#toast { visibility: hidden; transition: transform .5s var(--ease), visibility 0s .5s; }
+#toast.on { transform: translate(-50%, 0); visibility: visible; transition: transform .5s var(--ease); }
 
 /* ── estados de tela ─────────────────────────────────────────────────── */
 #hero, #panel, #scene-caption, #levels, #recenter, #hotspots, #markers {
