@@ -59,6 +59,11 @@ async function assemble(js) {
     .replace('<!--SCRIPT-->', () => `<script>${js.replace(/<\/script/g, '<\\/script')}</script>`);
   await mkdir(path.dirname(outPath), { recursive: true });
   await writeFile(outPath, out);
+  // build principal: também gera docs/index.html (GitHub Pages / uso externo), sem a etiqueta de busca do artefato
+  if (outPath === 'dist/index.html') {
+    await mkdir('docs', { recursive: true });
+    await writeFile('docs/index.html', out.replace(/<meta name="claude:search"[^>]*>\n?/, ''));
+  }
   return out.length;
 }
 
