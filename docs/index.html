@@ -341,6 +341,10 @@ body[data-flat] #p-thumb { display: none !important; }
 #loader i { width: 120px; height: 1px; background: rgba(255, 255, 255, .16); overflow: hidden; position: relative; margin-top: 6px; }
 #loader i::after { content: ""; position: absolute; inset: 0; background: #fff; transform: translateX(-100%); animation: load 1.3s var(--ease) infinite; }
 @keyframes load { to { transform: translateX(100%); } }
+/* aviso que só aparece se a página ficar presa no "Montando o salão…" (sem programa rodando) */
+#loader .loader-help { max-width: 290px; margin: 14px 0 0; font-size: 12.5px; line-height: 1.45; text-align: center; color: var(--muted); opacity: 0; animation: help-in .6s ease 10s forwards; }
+#loader .loader-help.on { opacity: 1; animation: none; }
+@keyframes help-in { to { opacity: 1; } }
 body:not([data-view="loading"]) #loader { opacity: 0; visibility: hidden; pointer-events: none; }
 #toast {
   position: fixed; z-index: 70; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translate(-50%, 90px); padding: 10px 16px; border-radius: 12px; width: max-content; max-width: min(92vw, 520px);
@@ -543,6 +547,9 @@ body[data-viewer] #stage { visibility: hidden; }
   <strong aria-label="Vila JK"><svg class="logo logo-monogram" viewBox="0 0 204.93 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M196.83 4.58L196.74 4.72L196.78 10.52L196.88 10.61L197.38 10.61L197.51 10.52L197.51 8.23L197.65 8.10L198.70 8.10L198.97 8.33L200.62 10.56L201.39 10.61L201.44 10.47L199.66 8.14L200.52 7.41L200.84 6.73L200.84 5.95L200.52 5.27L200.07 4.86L199.34 4.58ZM197.51 5.36L197.70 5.22L199.06 5.22L199.70 5.45L199.98 5.77L200.11 6.23L199.98 6.91L199.61 7.28L199.11 7.46L197.65 7.46L197.51 7.32ZM197.42 1.48L196.28 1.85L195.05 2.53L194.00 3.49L193.27 4.49L192.77 5.59L192.54 6.50L192.50 8.28L192.59 8.92L192.91 9.97L193.45 11.02L194.69 12.39L195.73 13.12L197.01 13.62L197.97 13.80L199.38 13.80L200.21 13.66L201.21 13.30L202.58 12.48L203.58 11.47L204.13 10.65L204.54 9.79L204.86 8.51L204.90 7.09L204.72 6.00L204.36 5.00L203.58 3.72L202.62 2.76L201.85 2.21L201.12 1.85L199.93 1.48L199.20 1.39ZM198.15 2.40L199.29 2.40L200.02 2.53L200.98 2.90L201.85 3.44L202.58 4.13L203.12 4.86L203.67 6.00L203.85 6.73L203.90 8.01L203.81 8.69L203.49 9.69L202.90 10.70L202.08 11.56L201.39 12.07L200.71 12.43L199.43 12.80L197.97 12.80L197.15 12.61L196.28 12.25L195.46 11.70L194.87 11.15L194.18 10.24L193.77 9.42L193.50 8.23L193.45 7.32L193.59 6.36L194.18 4.95L194.64 4.31L195.37 3.58L196.24 2.99L197.19 2.58ZM188.89 1.35L167.68 1.39L167.50 1.48L115.12 46.33L115.17 63.30L129.31 51.53L129.49 51.53L168.73 99.89L188.94 99.89L188.98 99.75L140.81 42.36L140.67 42.04L188.89 1.53ZM107.28 0.07L92.72 0.07L92.63 0.16L92.63 69.91L92.54 71.60L92.18 74.48L91.45 77.44L90.31 80.13L89.62 81.32L88.71 82.55L86.93 84.33L85.10 85.61L83.19 86.52L81.55 87.07L78.81 87.61L75.48 87.84L75.48 99.79L75.57 99.89L78.67 99.79L80.82 99.61L83.55 99.20L86.56 98.52L89.35 97.60L91.49 96.69L95.00 94.69L96.78 93.36L98.65 91.67L100.21 89.99L101.57 88.21L103.08 85.83L104.17 83.65L105.63 79.81L106.36 77.08L106.91 74.16L107.23 71.33L107.37 68.91L107.37 0.16ZM0.34 0.02L0.21 0.11L0.21 0.30L38.53 99.70L38.71 99.89L46.97 99.89L85.42 0.16L85.38 0.07L69.59 0.11L43.09 68.04L42.81 68.32L15.99 0.07Z"/></svg></strong>
   <span id="loader-text">Montando o salão…</span>
   <i></i>
+  <!-- se o mapa não roda (prévia de arquivo do WhatsApp/iPhone não executa programas), explica o que fazer -->
+  <noscript><style>#loader-help { display: none; }</style><p class="loader-help on">Esta prévia não roda o mapa 3D. Abra pelo link do site ou no navegador (Chrome ou Safari).</p></noscript>
+  <p class="loader-help" id="loader-help">Não abriu? A prévia de arquivos do WhatsApp e do iPhone não roda o mapa 3D. Abra pelo link do site ou no navegador (Chrome ou Safari).</p>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
