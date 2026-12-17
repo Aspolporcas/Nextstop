@@ -1,6 +1,7 @@
 // Palco e telão, como na casa funcionando (vídeo de referência):
 //  - telão de LED de 4 faces pendurado no meio da pista (tronco de pirâmide invertido, contorno de LED);
-//  - torres e cubos suspensos de painéis de LED (2×2) dos dois lados do palco;
+//  - cubos suspensos de painéis de LED (2×2) dos dois lados do palco (os dos pilares saíram: no lugar deles as
+//    mangueiras de LED do teto descem pelos pilares, ver teto.js);
 //  - cabeças móveis pretas no pórtico e line arrays grandes pendurados;
 //  - poucos lasers finos em leque.
 // Custo: a parte opaca entra nas Geo do pórtico (arch.G.rigMetal, sem draw call nova); conteúdo de LED, contorno do
@@ -10,7 +11,6 @@
 // Chame buildPalco(venue, arch, U, T) ANTES de arch.finalize().
 import * as THREE from 'three';
 import { rgb } from './util.js';
-import { PILARES } from './arch.js';
 
 const C_BODY = rgb(0x0c0c0e), C_GRILL = rgb(0x1b1c20), C_PIPE = rgb(0x26282c);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -82,23 +82,17 @@ export function buildPalco(venue, arch, U, T) {
     arch.anchors.telao = new THREE.Vector3(x, (y0 + y1) / 2, z);
   }
 
-  // ---------------------------------------------------------------- 2. cubos de LED (2×2) nas torres e suspensos
+  // ---------------------------------------------------------------- 2. cubos de LED (2×2) suspensos
   let seed = 10;
   const cube = (cx, cy, cz, s) => { // cubo com as 4 laterais de LED, cada uma com 2×2 painéis
     box(G.rigMetal, cx, cy, cz, s * 0.92, s, s * 0.92, C_BODY);
     const sd = seed++;
     NS.forEach((n) => face(cx, cz, n, cy - s / 2 + 0.02, cy + s / 2 - 0.02, s / 2 - 0.02, s / 2 - 0.02, 0.012, [1, sd, 2]));
   };
-  const cluster = (cx, cy, cz, s, gap = 0.05) => { // bloco 2×2 de cubos
-    for (const dy of [-1, 1]) for (const dz of [-1, 1]) cube(cx, cy + dy * (s + gap) / 2, cz + dz * (s + gap) / 2, s);
-  };
   if (S) {
-    const { tx, ty, z0, z1, h } = S;
-    // cubos de LED presos nos dois pilares do salão (vídeo: dois blocos 2×2 em cada pilar, acima do público)
-    for (const p of PILARES) {
-      cluster(p.x + 0.66, 3.4, p.z, 0.56); // na face do pilar voltada para a pista
-      cluster(p.x + 0.66, 5.6, p.z, 0.56);
-    }
+    const { tx, ty, z0, z1 } = S;
+    // (cliente: os cubos de LED presos nos dois pilares saem — no ano que vem não existem mais; as mangueiras de LED
+    // do teto descem pelos pilares, em teto.js)
     // braços além das pontas do pórtico com um cubo pendurado em cada (par suspenso)
     for (const [sgn, zEnd] of [[-1, z0 - 0.6], [1, z1 + 0.6]]) {
       const zOut = zEnd + sgn * 1.7;

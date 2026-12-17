@@ -1,13 +1,15 @@
 // Teto e salão (como nos vídeos da casa): forro escuro e liso de placas acústicas com degraus de forro rebaixado
 // contornados por fitas de LED em zigue-zague, linhas diagonais longas, caixas de som de delay penduradas, plaquinhas
 // vermelhas iluminadas nas paredes, placas SPATEN penduradas (triângulo invertido com contorno dourado), luz âmbar
-// sob o lábio das bordas do camarote/mezanino e a faixa vermelho-alaranjada do aro do teto retrátil.
+// sob o lábio das bordas do camarote/mezanino, a faixa vermelho-alaranjada do aro do teto retrátil e as mangueiras de LED
+// que saem do forro e descem pelos dois pilares.
 // As fitas de LED seguem a cor da cena de luz (U.sceneA/B, magenta → verde → azul; ver index.js).
 // Tudo que fica no alto vai para arch.rig / arch.ceilG (somem na vista de cima).
 // Custo: 3 draw calls (LED + placas numa malha só, reflexo dela, halo aditivo).
 import * as THREE from 'three';
 import { Geo, rgb, chamferBox, pointInPoly, inset, ccw, dedupe, rng } from './util.js';
-import { CEIL, REFLECT_LAYER } from './arch.js';
+import { CEIL, REFLECT_LAYER, PILARES, PILAR_W } from './arch.js';
+import { ROOF } from './roof.js';
 
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const AMBER = rgb(0xff9a2a), GOLD = rgb(0xffc062), GOLD_R = rgb(0xff7a30), ARO = rgb(0xff4a1c);
@@ -23,6 +25,9 @@ export const TETO = {
   EDGE_FLOOR: 0.12,  // e no piso logo abaixo
   SPATEN_K: 2.3,     // brilho do contorno dourado e das barras de luz das placas SPATEN
   ARO_K: 0.09,       // faixa vermelho-alaranjada na face de fora do aro do teto retrátil (abaixo do limiar do bloom)
+  PILAR_K: 1.6,      // brilho das mangueiras que descem pelos pilares (vistas de perto: um pouco abaixo das fitas do forro)
+  PILAR_HALO: 0.22,  // halo que elas jogam nas faces do pilar (aditivo, some de dia)
+  PILAR_Y0: 0.4,     // onde as mangueiras dos pilares terminam (m acima do piso)
 };
 // Atlas 512×512. Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
 // para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (triângulo invertido).
@@ -188,7 +193,8 @@ export function buildTeto(venue, arch, M, U) {
   soffit(A, yA, CEIL, tA);
   soffit(B, yB, yA, tM);
   // (o contorno mais de dentro, em escala 0,32, foi retirado: com ele as linhas ficavam juntas demais)
-  line(scale(A, CI, 1.13), CEIL, tB, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
+  const contour = scale(A, CI, 1.13);
+  line(contour, CEIL, tB, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
   ceilAt.push({ poly: B, y: yB }, { poly: A, y: yA });
 
   // ---- mezanino / camarote: faixa rebaixada que acompanha a parede curva, borda de dentro em dentes
@@ -198,8 +204,8 @@ export function buildTeto(venue, arch, M, U) {
   line([[-24.5, -7.6], [-14.5, -10.6], [-9.5, -14.3], [7.5, -9.0], [12.3, -11.8]], CEIL, tM);  // diagonais longas sobre o camarote
   line([[23.5, -11.6], [20, -4.2]], CEIL, tB);                                                    // da ilha até o canto do camarote 10
   line([[24.6, 19.4], [29.8, 16.8]], CEIL, tB);
-  line([[-4.2, 18.3], [-2, 16.5]], CEIL, tB);
-  line([[-4.4, -8.1], [-1.5, -5.5]], CEIL, tB);
+  const stubs = [[[-4.2, 18.3], [-2, 16.5]], [[-4.4, -8.1], [-1.5, -5.5]]]; // diagonais curtas que saem das pontas da ilha (a ponta solta segue para os pilares)
+  for (const s of stubs) line(s, CEIL, tB);
 
   // ---- caixas de som de delay penduradas (0,6 × 0,9 × 0,5 m), apontadas para longe do palco e inclinadas para baixo
   const C_SPK = [0.014, 0.014, 0.016], C_GRILL = [0.05, 0.05, 0.055], C_HW = [0.03, 0.03, 0.034];
@@ -258,10 +264,11 @@ export function buildTeto(venue, arch, M, U) {
     for (const [s0, s1] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) L.quad(P(A, ...s0), P(A, ...s1), P(B, ...s1), P(B, ...s0), col, UV);
   };
 
-  // ---- placas SPATEN penduradas (vídeos v1/v2/v3): triângulo invertido de 3,2 m com painel preto, contorno de LED
-  // dourado no V e uma fileira de barras de luz douradas penduradas acima, de comprimentos variados.
+  // ---- placas SPATEN penduradas (vídeos v1/v2/v3): triângulo invertido de 2,4 m (tamanho dos vídeos v2_40/v3_17; com
+  // 3,2 m a da abertura dominava o quadro) com painel preto, contorno de LED dourado no V e uma fileira de barras de luz
+  // douradas penduradas acima, de comprimentos variados.
   // [x, z, altura da ponta, yaw (para onde a face olha: 0 = +z)]. A arte vale dos dois lados (verso espelhado no u).
-  const SP_W = 3.2, SP_H = SP_W * (376 / 504), rs = rng(1397);
+  const SP_W = 2.4, SP_H = SP_W * (376 / 504), rs = rng(1397);
   const spaten = (x, z, yTip, yaw) => {
     const r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SP_H;
     const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
@@ -275,7 +282,7 @@ export function buildTeto(venue, arch, M, U) {
     tube(W(0, yTip - 0.03), W(SP_W / 2 + 0.02, yTop + 0.02), 0.05, gold);
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.03)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.06, 0.06, 0.05)), C_HW); // aresta de cima
     // barras de luz penduradas numa haste preta acima da placa (placa alta: a haste encosta no forro e as barras encurtam)
-    const N = 12, yc = Math.min(...[-1, 0, 1].map((k) => { const p = W(k * (SP_W / 2 + 0.1), 0); return underside(p[0], p[2]); })), yRod = Math.min(yTop + 1.1, yc - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
+    const N = 10, yc = Math.min(...[-1, 0, 1].map((k) => { const p = W(k * (SP_W / 2 + 0.1), 0); return underside(p[0], p[2]); })), yRod = Math.min(yTop + 0.85, yc - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yRod)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.2, 0.04, 0.04)), C_HW);
     for (let i = 0; i < N; i++) {
       const sx = -SP_W / 2 + 0.18 + (i * (SP_W - 0.36)) / (N - 1), len = (0.32 + 0.6 * rs()) * barK, warm = rs() < 0.3;
@@ -292,11 +299,50 @@ export function buildTeto(venue, arch, M, U) {
   // (todas as pontas a ≥ 14,4 m do centro: nada pendurado no vão quando o teto abre) e o quadro inicial das vistas 360°
   // dos lugares (nenhuma placa grande cortada no alto do quadro).
   for (const [x, z, yTip, yawDeg] of [
-    [-8.5, -6.0, 5.6, 165],    // sobre a pista, junto ao camarote, fora do aro; virada para a pista (a hero a vê quase de perfil)
+    [-8.5, -6.0, 5.3, 165],    // sobre a pista, junto ao camarote, fora do aro; virada para a pista (a hero a vê quase de perfil,
+                               // inteira no canto de cima à direita em todo o vaivém da câmera, sem encostar na borda)
     [6.0, -3.5, 5.0, 120],     // sobre a pista, entre o camarote e o bar central (fora do quadro do bar central)
     [1.0, -9.0, 6.0, 330],     // sobre a frente do camarote, alta, virada para a pista (fora da linha de vista do mezanino)
     [-19.0, -14.0, 5.7, 150],  // sobre o mezanino, na curva (fora da hero, longe da linha de vista dos lugares de perto)
   ]) spaten(x, z, yTip, (yawDeg * Math.PI) / 180);
+
+  // ---- mangueiras de LED nos pilares (cliente: os cubos de LED dos pilares saem; as mangueiras do teto descem por eles).
+  // Os pilares ficam embaixo do aro do teto retrátil; só a quina do lado da pista voltada para fora do aro sobe livre até
+  // o forro. Duas fitas do forro chegam a essa quina pelo lado de fora do aro — uma do vértice do contorno da ilha que
+  // aponta para o pilar, outra da ponta solta da diagonal curta (fecham um "V", como o zigue-zague do resto) — e dali
+  // a mangueira desce. As outras três quinas saem de um anel logo abaixo do fundo do aro. Tudo termina a PILAR_Y0 do piso.
+  // Mesmo perfil fino, cor de cena (tom B, o das fitas de onde saem) e Geo L das fitas: nenhuma draw call nova.
+  // Os trechos verticais e a chegada ao pilar não passam por okAt (que cortaria tudo perto do aro).
+  {
+    const w = TETO.LED_W, hw = PILAR_W / 2, off = hw + 0.01 + w / 2; // eixo da mangueira: 1 cm fora das faces do pilar
+    const yAro = CEIL - ROOF.COLLAR_DROP, yRing = yAro - 0.08, col = [TETO.PILAR_K, TETO.PILAR_K, TETO.PILAR_K], uv = uvScene(tB);
+    const rAt = (x, z) => Math.hypot(x - R.x, z - R.z);
+    // halo nas faces: faixa de 0,3 m a partir da quina, clara junto da mangueira e apagada na outra ponta
+    const hc = [TETO.PILAR_HALO, TETO.PILAR_HALO, TETO.PILAR_HALO], h0 = [0, 0, 0];
+    const haloFace = (a, b, y0, y1) => { // a: na quina (claro), b: para dentro da face (apagado); 6 mm fora da face
+      const V = (p, y, cc) => H._v(p[0], y, p[1], 0, 0, 0, 1, tB, cc);
+      V(a, y0, hc); V(b, y0, h0); V(b, y1, h0); V(a, y0, hc); V(b, y1, h0); V(a, y1, hc);
+    };
+    for (const P of PILARES) {
+      const corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([sx, sz]) => ({ sx, sz, x: P.x + sx * off, z: P.z + sz * off }));
+      const y0 = arch.floorAt(P.x + off, P.z) + TETO.PILAR_Y0;
+      // quina livre (fora do aro): a mais longe do centro do aro
+      const free = corners.reduce((m, c) => (rAt(c.x, c.z) > rAt(m.x, m.z) ? c : m));
+      for (const c of corners) {
+        const yTop = c === free && rAt(c.x, c.z) > R.rOut + 0.03 ? CEIL : yAro - 0.005;
+        tube([c.x, y0, c.z], [c.x, yTop, c.z], w, col, uv);
+        // halo nas duas faces vizinhas à quina
+        const fx = P.x + c.sx * (hw + 0.006), fz = P.z + c.sz * (hw + 0.006), cx = P.x + c.sx * hw, cz = P.z + c.sz * hw, yh = Math.min(yTop, yAro);
+        haloFace([fx, cz], [fx, cz - c.sz * 0.3], y0, yh);
+        haloFace([cx, fz], [cx - c.sx * 0.3, fz], y0, yh);
+      }
+      // anel logo abaixo do aro amarrando as quatro quinas
+      for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; tube([a.x, yRing, a.z], [b.x, yRing, b.z], w, col, uv); }
+      // fitas do forro até a quina livre: do vértice do contorno da ilha mais perto do pilar e da ponta solta da diagonal curta
+      const near = (pts) => pts.filter(([x, z]) => okAt(x, z)).reduce((m, p) => (Math.hypot(p[0] - P.x, p[1] - P.z) < Math.hypot(m[0] - P.x, m[1] - P.z) ? p : m));
+      for (const src of [near(contour), near(stubs.map((s) => s[0]))]) rail(src, [free.x, free.z], CEIL, tB, CEIL, 0.8);
+    }
+  }
 
   // ---- bordas do camarote/mezanino: a fita âmbar sob o lábio (arch.js) banha a testeira e um pouco do piso embaixo
   for (const [p0, p1, ox, oz, low, top] of arch.edgeRuns || []) {
