@@ -210,7 +210,7 @@ export function makeMaterials(T, U) {
   return M;
 }
 
-// Estado por lugar (textura N×2: linha 0 = [realce, apagado, próprio, –], linha 1 = cor do LED) lido no vértice.
+// Estado por lugar (textura N×2: linha 0 = [realce, apagado, próprio, mesa vizinha escondida na vista 360°], linha 1 = cor do LED) lido no vértice.
 // lamp: luminária de mesa "virtual" por instância (um ponto de luz analítico, sem custo de luz dinâmica).
 function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn = false, leather = false, mapGlow = 0.02, mapLift = 0.0, dayMul = 6, dayAdd = 0.1 } = {}) {
   const rug = base && mat.userData.rug;
@@ -230,7 +230,8 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         vPC = texture2D(uState, vec2((pIdx + 0.5) / uStateW, 0.75)).rgb;
         vKind = ${base ? 'aExtra.y' : '0.0'};
         ${lamp ? 'vLamp = vec4((viewMatrix * vec4(aLamp.xyz, 1.0)).xyz, aLamp.w);' : ''}
-        ${hideOwn ? 'transformed *= 1.0 - step(0.5, max(vPS.b, vPS.a)); // próprio lugar (b) ou mesa vizinha na frente da vista (a, places.js HIDE_NEAR)' : ''}`);
+        ${hideOwn ? 'transformed *= 1.0 - step(0.5, max(vPS.b, vPS.a)); // próprio lugar (b) ou mesa vizinha na frente da vista (a, places.js HIDE_NEAR)' : ''}
+        ${base ? 'transformed *= 1.0 - step(0.5, vPS.a); // a base luminosa some junto com a mesa vizinha escondida (sobrava um quadrado aceso solto)' : ''}`);
     const pars = `#include <common>
         varying vec4 vPS; varying vec3 vPC; varying float vKind; uniform float uMapMix; uniform float uDay; uniform vec3 uLampCol;
         ${lamp ? 'varying vec4 vLamp;' : ''}${rug ? ' varying vec2 vRugUV; uniform sampler2D uRug;' : ''}`;

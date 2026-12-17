@@ -80,9 +80,13 @@ export async function createWorld({ canvas, venue } = {}) {
   const keyL = new THREE.SpotLight(0xffc49a, KEY_K, 70, 0.7, 0.9, 1.5); keyL.position.set(-9.5, 8.6, fz); keyL.target.position.set(-26.5, 1.5, fz);
   const screenL = new THREE.PointLight(0x40c8ff, 300, 80, 1.6); screenL.position.set(-21.5, 6.4, fz);
   const barInfo = arch.anchors['bar-central:info'] || { x: 14.7, z: 5, h: 0 };
-  const barL = new THREE.PointLight(0xb8c8ff, 300, 34, 1.7); barL.position.set(barInfo.x, barInfo.h + 3.2, barInfo.z); // luz fria das vitrines (no vídeo o bar central não tem luz quente)
+  // luz fria das vitrines (no vídeo o bar central não tem luz quente). Foco para baixo (cone de 80°), não ponto: como
+  // ponto, 30 cm abaixo do pórtico preto, ela batia rasante na face de baixo das vigas e fazia um clarão branco estourado
+  // no meio da vista do bar central e do L34. Para baixo do cone a luz no bar é a mesma; para cima ela não vai.
+  const barL = new THREE.SpotLight(0xb8c8ff, 130, 34, 1.4, 0.35, 1.7);
+  barL.position.set(barInfo.x, barInfo.h + 3.2, barInfo.z); barL.target.position.set(barInfo.x, barInfo.h, barInfo.z);
   const fillL = new THREE.PointLight(0xffb478, 60, 22, 1.7);
-  for (const l of [hemi, keyL, keyL.target, screenL, barL, fillL]) { l.layers.enable(1); scene.add(l); }
+  for (const l of [hemi, keyL, keyL.target, screenL, barL, barL.target, fillL]) { l.layers.enable(1); scene.add(l); }
 
   // ------------------------------------------------------------ câmera, pós, reflexo
   const rig = new Rig(venue, arch, P);

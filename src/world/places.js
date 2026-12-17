@@ -6,12 +6,14 @@ import { LEATHER } from './materials.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BASE_H = 0.06;
-// Vista 360° de um lugar: as mesas (e o que está em cima delas) de OUTROS lugares a menos de HIDE_NEAR.r metros do
-// olho e dentro do cone até o palco (ângulo que o palco ocupa visto do olho, com folga de `pad` e no máximo `half` para
-// cada lado) somem, como o público colado na câmera (publico.js) e a mesa do próprio lugar. Calculado uma vez por lugar
-// (olho e palco são fixos) e lido no shader pelo canal alfa da textura de estado: nenhum custo por quadro.
+// Vista 360° de um lugar: as mesas soltas (e o que está em cima delas, a base luminosa e o halo no piso) de OUTROS lugares
+// a menos de HIDE_NEAR.r metros do olho e dentro do cone até o palco (ângulo que o palco ocupa visto do olho, com folga de
+// `pad` e no máximo `half` para cada lado) somem, como o público colado na câmera (publico.js) e a mesa do próprio lugar.
+// Mesa de lounge ou da suíte nunca some. Com 4 m, as mesas mais longe (a M88 vista do L34, a 4,15 m) ficam: elas mal
+// tapam o palco e sumir com elas deixava um buraco no meio do quadro. Calculado uma vez por lugar (olho e palco são
+// fixos) e lido no shader pelo canal alfa da textura de estado: nenhum custo por quadro.
 const DEG = Math.PI / 180;
-const HIDE_NEAR = { r: 4.5, half: 35 * DEG, pad: 2 * DEG };
+const HIDE_NEAR = { r: 4.0, half: 35 * DEG, pad: 2 * DEG };
 
 // InstancedMesh com atributos por instância: aPlace (índice do lugar) e aLamp (luminária virtual xyz + intensidade).
 class Inst {
@@ -404,7 +406,8 @@ export function buildPlaces(venue, arch, M, U) {
       a0 = Math.max(a0 - H.pad, -H.half); a1 = Math.min(a1 + H.pad, H.half);
       r.hideNear = new Set();
       for (const t of tables.pos) {
-        if (t.idx === r.idx) continue;
+        // só mesas soltas (mesa4/mesa6): a mesa de um lounge ou da suíte nunca some (sobraria um U de sofás sem mesa)
+        if (t.idx === r.idx || places[t.idx].isLounge) continue;
         const vx = t.x - E.x, vz = t.z - E.z, along = vx * dx + vz * dz;
         if (along <= 0.2 || Math.hypot(vx, t.y - E.y, vz) > H.r) continue;
         const a = ang(t.x, t.z), w = Math.atan(t.r * 0.8 / along); // largura angular da mesa (vista de quina)
@@ -433,7 +436,7 @@ export function buildPlaces(venue, arch, M, U) {
     uniforms: { uState: U.state, uStateW: U.stateW, uMapMix: U.mapMix, uDay: U.day },
     vertexShader: `uniform sampler2D uState; uniform float uStateW; attribute vec2 aExtra; varying vec3 vC; varying float vT; varying vec2 vS;
       void main(){ vec4 st = texture2D(uState, vec2((aExtra.x + 0.5) / uStateW, 0.25)); vC = texture2D(uState, vec2((aExtra.x + 0.5) / uStateW, 0.75)).rgb;
-        vT = aExtra.y; vS = st.rg; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        vT = aExtra.y; vS = st.rg; gl_Position = projectionMatrix * modelViewMatrix * vec4(position * (1.0 - step(0.5, st.a)), 1.0); }`, // some com a mesa escondida
     fragmentShader: `varying vec3 vC; varying float vT; varying vec2 vS; uniform float uMapMix; uniform float uDay;
       void main(){ float a = pow(clamp(1.0 - vT, 1e-4, 1.0), 2.6); gl_FragColor = vec4(vC * a * (0.2 + 0.9 * vS.x + 0.16 * uMapMix) * (1.0 - 0.92 * vS.y) * (1.0 - 0.75 * uDay), 1.0); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,

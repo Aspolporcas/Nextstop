@@ -194,7 +194,12 @@ export function buildTeto(venue, arch, M, U) {
   soffit(B, yB, yA, tM);
   // (o contorno mais de dentro, em escala 0,32, foi retirado: com ele as linhas ficavam juntas demais)
   const contour = scale(A, CI, 1.13);
-  line(contour, CEIL, tB, { closed: true, haloK: 0.8 }); // contorno de fora, no forro liso (cortado no aro)
+  // contorno de fora, no forro liso (cortado no aro). Polilinha aberta sem o vértice mais perto do aro (o 13, em
+  // [-5,98; 4,99], dentro da folga): com ele os dois trechos vizinhos paravam no meio do forro, como pontas soltas entre
+  // os pilares. Dos vértices vizinhos (12 e 14) as fitas descem pelos pilares (ver mais abaixo), que continuam o contorno.
+  const gap = contour.reduce((m, p, i) => (Math.hypot(p[0] - R.x, p[1] - R.z) < Math.hypot(contour[m][0] - R.x, contour[m][1] - R.z) ? i : m), 0);
+  if (okAt(...contour[gap])) line(contour, CEIL, tB, { closed: true, haloK: 0.8 }); // (se o contorno mudar e nenhum cair na folga)
+  else line([...contour.slice(gap + 1), ...contour.slice(0, gap)], CEIL, tB, { haloK: 0.8 });
   ceilAt.push({ poly: B, y: yB }, { poly: A, y: yA });
 
   // ---- mezanino / camarote: faixa rebaixada que acompanha a parede curva, borda de dentro em dentes
@@ -255,12 +260,13 @@ export function buildTeto(venue, arch, M, U) {
     [-20.15, -17.2, 0.61, 0.79],                     // parede curva do mezanino
   ]) sign(x, z, nx, nz);
 
-  // ---- tubo de seção quadrada (fitas de LED de cor fixa, barras de luz): 4 faces, material dos dois lados
-  const tube = (a, b, t, col, uv = UV_FIX) => {
+  // ---- tubo de seção quadrada (fitas de LED de cor fixa, barras de luz): 4 faces, material dos dois lados.
+  // uv vale na ponta a e uvB na ponta b: com dois tons de cena (uvScene), o shader faz o degradê ao longo do tubo.
+  const tube = (a, b, t, col, uv = UV_FIX, uvB = uv) => {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize();
     const u = new THREE.Vector3().crossVectors(d, Math.abs(d.y) > 0.9 ? xAxis : yAxis).normalize().multiplyScalar(t / 2);
     const v = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(t / 2);
-    const P = (p, su, sv) => p.clone().addScaledVector(u, su).addScaledVector(v, sv).toArray(), UV = [uv, uv, uv, uv];
+    const P = (p, su, sv) => p.clone().addScaledVector(u, su).addScaledVector(v, sv).toArray(), UV = [uv, uv, uvB, uvB];
     for (const [s0, s1] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) L.quad(P(A, ...s0), P(A, ...s1), P(B, ...s1), P(B, ...s0), col, UV);
   };
 
@@ -311,36 +317,41 @@ export function buildTeto(venue, arch, M, U) {
   // o forro. Duas fitas do forro chegam a essa quina pelo lado de fora do aro — uma do vértice do contorno da ilha que
   // aponta para o pilar, outra da ponta solta da diagonal curta (fecham um "V", como o zigue-zague do resto) — e dali
   // a mangueira desce. As outras três quinas saem de um anel logo abaixo do fundo do aro. Tudo termina a PILAR_Y0 do piso.
-  // Mesmo perfil fino, cor de cena (tom B, o das fitas de onde saem) e Geo L das fitas: nenhuma draw call nova.
+  // Mesmo perfil fino, cor de cena e Geo L das fitas: nenhuma draw call nova. Degradê de cena pela altura: tom B no alto
+  // (o das fitas do forro de onde saem) e tom A perto do piso. Só com o tom B o pilar ficava roxo na cena magenta e
+  // violeta na azul, quase igual: não parecia trocar de cor junto com o resto da casa.
   // Os trechos verticais e a chegada ao pilar não passam por okAt (que cortaria tudo perto do aro).
   {
     const w = TETO.LED_W, hw = PILAR_W / 2, off = hw + 0.01 + w / 2; // eixo da mangueira: 1 cm fora das faces do pilar
-    const yAro = CEIL - ROOF.COLLAR_DROP, yRing = yAro - 0.08, col = [TETO.PILAR_K, TETO.PILAR_K, TETO.PILAR_K], uv = uvScene(tB);
+    const yAro = CEIL - ROOF.COLLAR_DROP, yRing = yAro - 0.08, col = [TETO.PILAR_K, TETO.PILAR_K, TETO.PILAR_K];
     const rAt = (x, z) => Math.hypot(x - R.x, z - R.z);
     // halo nas faces: faixa de 0,3 m a partir da quina, clara junto da mangueira e apagada na outra ponta
     const hc = [TETO.PILAR_HALO, TETO.PILAR_HALO, TETO.PILAR_HALO], h0 = [0, 0, 0];
-    const haloFace = (a, b, y0, y1) => { // a: na quina (claro), b: para dentro da face (apagado); 6 mm fora da face
-      const V = (p, y, cc) => H._v(p[0], y, p[1], 0, 0, 0, 1, tB, cc);
-      V(a, y0, hc); V(b, y0, h0); V(b, y1, h0); V(a, y0, hc); V(b, y1, h0); V(a, y1, hc);
-    };
     for (const P of PILARES) {
       const corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([sx, sz]) => ({ sx, sz, x: P.x + sx * off, z: P.z + sz * off }));
       const y0 = arch.floorAt(P.x + off, P.z) + TETO.PILAR_Y0;
+      const toneAt = (y) => tA + (tB - tA) * Math.min(1, Math.max(0, (y - y0) / (CEIL - y0))); // A no pé, B no forro
+      const haloFace = (a, b, ya, yb) => { // a: na quina (claro), b: para dentro da face (apagado); 6 mm fora da face
+        const V = (p, y, cc) => H._v(p[0], y, p[1], 0, 0, 0, 1, toneAt(y), cc);
+        V(a, ya, hc); V(b, ya, h0); V(b, yb, h0); V(a, ya, hc); V(b, yb, h0); V(a, yb, hc);
+      };
       // quina livre (fora do aro): a mais longe do centro do aro
       const free = corners.reduce((m, c) => (rAt(c.x, c.z) > rAt(m.x, m.z) ? c : m));
       for (const c of corners) {
         const yTop = c === free && rAt(c.x, c.z) > R.rOut + 0.03 ? CEIL : yAro - 0.005;
-        tube([c.x, y0, c.z], [c.x, yTop, c.z], w, col, uv);
+        tube([c.x, y0, c.z], [c.x, yTop, c.z], w, col, uvScene(toneAt(y0)), uvScene(toneAt(yTop)));
         // halo nas duas faces vizinhas à quina
         const fx = P.x + c.sx * (hw + 0.006), fz = P.z + c.sz * (hw + 0.006), cx = P.x + c.sx * hw, cz = P.z + c.sz * hw, yh = Math.min(yTop, yAro);
         haloFace([fx, cz], [fx, cz - c.sz * 0.3], y0, yh);
         haloFace([cx, fz], [cx - c.sx * 0.3, fz], y0, yh);
       }
       // anel logo abaixo do aro amarrando as quatro quinas
-      for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; tube([a.x, yRing, a.z], [b.x, yRing, b.z], w, col, uv); }
+      const uvRing = uvScene(toneAt(yRing));
+      for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4]; tube([a.x, yRing, a.z], [b.x, yRing, b.z], w, col, uvRing); }
       // fitas do forro até a quina livre: do vértice do contorno da ilha mais perto do pilar e da ponta solta da diagonal curta
-      const near = (pts) => pts.filter(([x, z]) => okAt(x, z)).reduce((m, p) => (Math.hypot(p[0] - P.x, p[1] - P.z) < Math.hypot(m[0] - P.x, m[1] - P.z) ? p : m));
-      for (const src of [near(contour), near(stubs.map((s) => s[0]))]) rail(src, [free.x, free.z], CEIL, tB, CEIL, 0.8);
+      // (sem nenhum ponto fora da folga do aro — se o contorno ou TETO.KEEP mudarem —, a fita é pulada em vez de quebrar o mundo)
+      const near = (pts) => pts.filter(([x, z]) => okAt(x, z)).reduce((m, p) => (!m || Math.hypot(p[0] - P.x, p[1] - P.z) < Math.hypot(m[0] - P.x, m[1] - P.z) ? p : m), null);
+      for (const src of [near(contour), near(stubs.map((s) => s[0]))]) if (src) rail(src, [free.x, free.z], CEIL, tB, CEIL, 0.8);
     }
   }
 
