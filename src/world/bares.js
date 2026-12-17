@@ -1,15 +1,17 @@
 // Bares e patrocínio de parede (vídeos da casa vazia e em montagem):
-//  - bar central (ilha): balcão BRANCO liso (tampo e frente) com rodapé recuado e fita de LED âmbar banhando o piso; por
-//    dentro, bancada de inox com pilhas de copos e, no meio da ilha, geladeiras de porta de vidro acesas (latas e
-//    garrafas em silhueta) costas com costas, intercaladas com bancadas de inox com garrafinhas de água azuis;
+//  - bar central (ilha): balcão BRANCO liso (tampo e frente) com rodapé recuado aceso pela fita de LED âmbar, que banha
+//    forte o piso logo à frente; por dentro, bancada de inox com pilhas de copos e, no meio da ilha, geladeiras de porta
+//    de vidro acesas (latas e garrafas em silhueta; cabeçote prata, só duas com a marca) costas com costas,
+//    intercaladas com bancadas de inox com garrafinhas de água azuis;
 //  - bar do mezanino: o mesmo balcão branco e, no fundo, parede de painéis verticais retroiluminados AZUIS (vidro canelado);
 //  - bar do fundo (#BRILHA JK): balcão branco-menta, estante de nichos âmbar e o letreiro de lâmpadas pendurado inclinado;
 //  - patrocínio liberado pelo cliente: neon vermelho "Red Bull" em 2 paredes e pares de telas "VODKA & RED BULL".
 // Custo: 3 draw calls com um atlas em canvas 1024² — balcões (sempre visíveis, inclusive no mapa), o resto dos bares e
 // o patrocínio (some no modo mapa, como sumiam as vitrines) e o banho âmbar do LED no piso (aditivo, idem). Sem luzes
 // reais: tudo emissivo (cor > 1 brilha com o bloom). Por vértice, aExtra.x é o ganho no modo dia (luz de serviço) e
-// aExtra.y quanto o branco puxa a cor da luz da cena à noite (uPal[1]); os uniformes compartilhados chegam por bind(U)
-// e a visibilidade por apply(map), ambos chamados em publico.js.
+// aExtra.y quanto o branco toma a cor da luz da cena à noite (U.sceneA, magenta/verde/azul, como nos vídeos); no mapa
+// os balcões escurecem (U.mapMix) para não competir com as cores das categorias. Os uniformes compartilhados chegam
+// por bind(U) e a visibilidade por apply(map), ambos chamados em publico.js.
 import * as THREE from 'three';
 import { Geo, rgb, rng, chamferBox } from './util.js';
 
@@ -31,7 +33,7 @@ function beamBetween(geo, a, b, t, col) {
 }
 
 // cores (lineares)
-const WHITE = [0.30, 0.31, 0.32];                 // balcão branco: sem luz própria, só o "branco no escuro" (emissivo fraco)
+const WHITE = [0.20, 0.205, 0.21];                // balcão branco: sem luz própria, só o "branco no escuro" (emissivo fraco)
 const AMBER = rgb(0xff9a3c), WARM = rgb(0xffb070), C_DARK = rgb(0x0d0e10), C_BLACKM = rgb(0x26282c);
 const INOX = [0.5, 0.52, 0.55];                   // inox (multiplica a textura escovada)
 const PLINTH = rgb(0x050607);
@@ -40,7 +42,8 @@ const PLINTH = rgb(0x050607);
 const S = 1024;
 const FONT = 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif';
 const RG = {
-  fridge: [0, 0, 256, 512],      // porta de vidro da geladeira (com o cabeçote "Red Bull")
+  fridge: [0, 0, 256, 512],      // porta de vidro da geladeira com o cabeçote "Red Bull" (só 2 portas)
+  fridgeN: [768, 384, 1024, 896], // a mesma porta com cabeçote prata liso (as outras)
   panel: [256, 0, 512, 512],     // painel de vidro canelado azul retroiluminado
   poster: [512, 0, 768, 448],    // tela vertical "VODKA & RED BULL"
   neon: [16, 584, 656, 994],     // neon "Red Bull" (fundo transparente, recortado por alphaTest)
@@ -57,15 +60,20 @@ function makeAtlas() {
   const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
   const g = cv.getContext('2d'), rnd = rng(57);
   g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
-  // ---- geladeira: moldura escura, cabeçote prata com a marca, interior branco-azulado com prateleiras de latas/garrafas
-  {
-    const [x, y, x1, y1] = RG.fridge, w = x1 - x, h = y1 - y, hh = 70;
+  // ---- geladeira: moldura escura, cabeçote prata (com ou sem a marca), interior branco-azulado com prateleiras de latas/garrafas
+  const fridgeArt = ([x, y, x1, y1], brand) => {
+    const w = x1 - x, h = y1 - y, hh = 70;
     g.fillStyle = '#121418'; g.fillRect(x, y, w, h);
     const hg = g.createLinearGradient(x, y, x, y + hh); hg.addColorStop(0, '#e6e9ee'); hg.addColorStop(1, '#a9b1bb');
     g.fillStyle = hg; g.fillRect(x + 8, y + 8, w - 16, hh - 12);
-    g.fillStyle = '#ffc21a'; g.beginPath(); g.arc(x + w / 2, y + 26, 13, 0, Math.PI * 2); g.fill(); // sol
-    g.fillStyle = '#d4122e'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 900 25px ${FONT}`;
-    g.fillText('Red Bull', x + w / 2, y + 50);
+    if (brand) {
+      g.fillStyle = '#ffc21a'; g.beginPath(); g.arc(x + w / 2, y + 26, 13, 0, Math.PI * 2); g.fill(); // sol
+      g.fillStyle = '#d4122e'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `italic 900 25px ${FONT}`;
+      g.fillText('Red Bull', x + w / 2, y + 50);
+    } else { // cabeçote liso: só um filete escuro e o "led" verde do termostato
+      g.fillStyle = 'rgba(40,46,54,0.55)'; g.fillRect(x + 22, y + 36, w - 44, 3);
+      g.fillStyle = '#3cff8a'; g.fillRect(x + w - 34, y + 22, 8, 5);
+    }
     const ix = x + 14, iy = y + hh + 4, iw = w - 28, ih = h - hh - 44;
     const lg = g.createLinearGradient(ix, iy, ix, iy + ih); lg.addColorStop(0, '#ffffff'); lg.addColorStop(0.5, '#eef6ff'); lg.addColorStop(1, '#cfe0f0');
     g.fillStyle = lg; g.fillRect(ix, iy, iw, ih);
@@ -99,7 +107,8 @@ function makeAtlas() {
     // grade de ventilação embaixo
     g.fillStyle = '#0a0b0d'; g.fillRect(x + 8, y + h - 36, w - 16, 28);
     g.fillStyle = '#23262b'; for (let k = 0; k < 6; k++) g.fillRect(x + 14, y + h - 32 + k * 4, w - 28, 1.5);
-  }
+  };
+  fridgeArt(RG.fridge, true); fridgeArt(RG.fridgeN, false);
   // ---- painel azul: vidro canelado (caneluras verticais), mais claro no meio da altura, filetes de luz em diagonal
   {
     const [x, y, x1, y1] = RG.panel, w = x1 - x, h = y1 - y;
@@ -222,40 +231,54 @@ function inoxBox(B, F, t0, t1, f0, f1, y1, faces, uv) {
 }
 
 // ------------------------------------------------------------------ balcão branco (bar central e mezanino)
-// Tampo e frente brancos e lisos; rodapé preto recuado com fita de LED âmbar logo abaixo do corpo. C: malha dos balcões;
-// W: banho de luz âmbar no piso, à frente do rodapé (aditivo, some ao longe e nas pontas).
+// Tampo e frente brancos e lisos (à noite tingidos pela luz da cena, como nos vídeos); rodapé recuado aceso pela fita de
+// LED âmbar logo abaixo do corpo. C: malha dos balcões; W: banho de luz âmbar no piso, à frente do rodapé (aditivo).
 function whiteCounter(C, W, F, len, tExt = 0.02) {
   const L = len / 2, k = (s) => mul(WHITE, s);
-  C.ex = [2.3, 0.28];
-  lbox(C, F, -L - tExt, L + tExt, -0.34, 0.36, 1.05, 1.11, { top: k(1.3), front: k(1.12), back: k(0.75), end: k(1.0), bottom: k(0.45) }); // tampo
-  lbox(C, F, -L, L, -0.30, 0.30, 0.13, 1.05, { front: [k(0.66), k(1.0)], back: k(0.48), end: k(0.82) });                 // corpo
+  // tampo: ganho de dia 3,45 (o branco de dia continua o de antes); aExtra.y = quanto toma a cor da cena à noite
+  C.ex = [3.45, 0.55];
+  lbox(C, F, -L - tExt, L + tExt, -0.34, 0.36, 1.05, 1.11, { top: k(1.3), front: k(1.12) }); // tampo
+  C.ex = [3.45, 0.35];
+  lbox(C, F, -L - tExt, L + tExt, -0.34, 0.36, 1.05, 1.11, { back: k(0.75), end: k(1.0), bottom: k(0.4) });
+  // corpo: frente em degradê (escura embaixo, clara sob o tampo) para não ficar chapada
+  C.ex = [3.45, 0.55];
+  lbox(C, F, -L, L, -0.30, 0.30, 0.13, 1.05, { front: [k(0.3), k(1.1)] });
+  C.ex = [3.45, 0.3];
+  lbox(C, F, -L, L, -0.30, 0.30, 0.13, 1.05, { back: k(0.48), end: k(0.7) });
+  // rodapé recuado: a fita âmbar no alto dele joga luz para baixo — a face fica âmbar, forte em cima e mais fraca no pé
+  C.ex = [0.5, 0];
+  lbox(C, F, -L + 0.08, L - 0.08, -0.25, 0.2, 0, 0.13, { front: [mul(AMBER, 0.5), mul(AMBER, 1.45)] });
   C.ex = [25, 0];
-  lbox(C, F, -L + 0.08, L - 0.08, -0.25, 0.2, 0, 0.13, { front: PLINTH, end: PLINTH });                                    // rodapé recuado
-  // fita de LED âmbar no alto do rodapé, sob o corpo (a luz desce para o piso), e o brilho dela na face de baixo do corpo
+  lbox(C, F, -L + 0.08, L - 0.08, -0.25, 0.2, 0, 0.13, { end: PLINTH });
+  // a fita (3 cm) e o brilho dela na face de baixo do corpo
   C.ex = [0.6, 0];
   quad4(C, F.P(-L + 0.1, 0.205, 0.092), F.P(L - 0.1, 0.205, 0.092), F.P(L - 0.1, 0.205, 0.124), F.P(-L + 0.1, 0.205, 0.124), mul(AMBER, 3.4), F.N);
-  quad4(C, F.P(-L + 0.05, 0.2, 0.128), F.P(L - 0.05, 0.2, 0.128), F.P(L - 0.05, 0.3, 0.128), F.P(-L + 0.05, 0.3, 0.128), mul(AMBER, 1.5), [0, -1, 0]);
-  // banho no piso: forte junto ao rodapé, some em ~0,9 m e nas pontas
+  quad4(C, F.P(-L + 0.05, 0.2, 0.128), F.P(L - 0.05, 0.2, 0.128), F.P(L - 0.05, 0.3, 0.128), F.P(-L + 0.05, 0.3, 0.128), mul(AMBER, 2.0), [0, -1, 0]);
+  // banho no piso: faixa forte e estreita junto ao rodapé (some em ~0,5 m) e um resto fraco até ~1,2 m; some nas pontas
   W.ex = [0.15, 0];
-  const A = mul(AMBER, 0.34), Z = [0, 0, 0], y = 0.008, f0 = 0.2, f1 = 1.1, e = L + 0.15, m = L - 0.45, up = [0, 1, 0];
-  quad4(W, F.P(-m, f0, y), F.P(m, f0, y), F.P(m, f1, y), F.P(-m, f1, y), [A, A, Z, Z], up);
-  quad4(W, F.P(-e, f0, y), F.P(-m, f0, y), F.P(-m, f1, y), F.P(-e, f1, y), [Z, A, Z, Z], up);
-  quad4(W, F.P(m, f0, y), F.P(e, f0, y), F.P(e, f1, y), F.P(m, f1, y), [A, Z, Z, Z], up);
+  const Z = [0, 0, 0], y = 0.008, f0 = 0.2, e = L + 0.15, m = L - 0.45, up = [0, 1, 0];
+  for (const [A, f1, yy] of [[mul(AMBER, 0.9), 0.7, y], [mul(AMBER, 0.16), 1.25, y + 0.002]]) {
+    quad4(W, F.P(-m, f0, yy), F.P(m, f0, yy), F.P(m, f1, yy), F.P(-m, f1, yy), [A, A, Z, Z], up);
+    quad4(W, F.P(-e, f0, yy), F.P(-m, f0, yy), F.P(-m, f1, yy), F.P(-e, f1, yy), [Z, A, Z, Z], up);
+    quad4(W, F.P(m, f0, yy), F.P(e, f0, yy), F.P(e, f1, yy), F.P(m, f1, yy), [A, Z, Z, Z], up);
+  }
 }
 
-// material dos bares: MeshBasic + atlas, com o remendo de dia/cor da cena (ver cabeçalho)
+// material dos bares: MeshBasic + atlas, com o remendo de dia/cor da cena/mapa (ver cabeçalho)
 function barMaterial(atlas, UB, key, extra = {}) {
   const m = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, ...extra });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uDay = UB.uDay; s.uniforms.uPal = UB.uPal;
+    s.uniforms.uDay = UB.uDay; s.uniforms.uSA = UB.uSA; s.uniforms.uMap = UB.uMap;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aExtra; varying vec2 vBx;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBx = aExtra;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay; uniform vec3 uPal[3]; varying vec2 vBx;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay; uniform vec3 uSA; uniform float uMap; varying vec2 vBx;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          vec3 pc = uPal[1] / max(max(uPal[1].r, max(uPal[1].g, uPal[1].b)), 1e-3); // cor da luz da cena, normalizada
-          diffuseColor.rgb *= mix(vec3(1.0), pc, vBx.y * (1.0 - uDay));               // à noite o branco puxa a cor da luz
-          diffuseColor.rgb *= mix(1.0, vBx.x, uDay);                                   // modo dia: luz de serviço acesa
+          float mapK = smoothstep(0.3, 0.9, uMap);
+          vec3 pc = uSA / max(max(uSA.r, max(uSA.g, uSA.b)), 1e-3);                       // cor da luz da cena, normalizada
+          diffuseColor.rgb *= mix(vec3(1.0), pc * 2.0, vBx.y * (1.0 - uDay) * (1.0 - mapK)); // à noite o branco toma a cor da cena
+          diffuseColor.rgb *= mix(1.0, vBx.x, uDay);                                     // modo dia: luz de serviço acesa
+          diffuseColor.rgb *= 1.0 - 0.45 * mapK;                                         // mapa: balcão neutro e mais escuro que as categorias
         }`);
   };
   m.customProgramCacheKey = () => key;
@@ -269,7 +292,7 @@ export function buildBares(venue, ctx) {
   const B = new Geo(true), C = new Geo(true), W = new Geo(true); // B: some no mapa; C: balcões; W: banho de luz (aditivo)
   B.ex = [1, 0]; C.ex = [1, 0]; W.ex = [1, 0];
   const rnd = rng(91);
-  const UVF = uvR(RG.fridge), UVP = uvR(RG.panel), UVP2 = uvR(RG.panel, 2, true), UVS = uvR(RG.poster), UVN = uvR(RG.neon, 0), UVI = uvR(RG.inox, 3);
+  const UVF = uvR(RG.fridge), UVFN = uvR(RG.fridgeN), UVP = uvR(RG.panel), UVP2 = uvR(RG.panel, 2, true), UVS = uvR(RG.poster), UVN = uvR(RG.neon, 0), UVI = uvR(RG.inox, 3);
   const CUPC = [0.46, 0.54, 0.6];
 
   // pilhas de copos ao longo de um trecho (referencial do balcão), na altura y
@@ -297,10 +320,11 @@ export function buildBares(venue, ctx) {
     const s = F.P(t, -0.15, 1.11 + 0.17); B.ex = [1, 0]; face(B, s, [-F.fx, 0, -F.fz], 0.29, 0.2, [0.12, 0.3, 0.75]);
   };
   // geladeira de porta de vidro (piso local h0), frente para n; ry gira a caixa
-  const fridge = (x, z, n, h0) => {
+  // porta abaixo do limiar do bloom (0,82), levemente fria: geladeira acesa, não caixa de luz branca
+  const fridge = (x, z, n, h0, brand = false) => {
     const ry = Math.atan2(n[0], n[2]);
     B.ex = [5, 0]; solid(B, mat4(x, h0 + 0.99, z, 0.64, 1.98, 0.62, ry), [0.03, 0.032, 0.036]);
-    B.ex = [0.9, 0]; face(B, [x + n[0] * 0.313, h0 + 0.99, z + n[2] * 0.313], n, 0.6, 1.9, [1.3, 1.3, 1.36], UVF);
+    B.ex = [1.5, 0]; face(B, [x + n[0] * 0.313, h0 + 0.99, z + n[2] * 0.313], n, 0.6, 1.9, [0.73, 0.77, 0.82], brand ? UVF : UVFN);
   };
 
   for (const b of venue.bars) {
@@ -328,7 +352,8 @@ export function buildBares(venue, ctx) {
       }
       // miolo: geladeiras costas com costas (3 módulos de 2 portas por lado), bancadas de inox entre elas
       const mods = [-4.6, 0, 4.6].map((dz) => b.z + dz), FD = 0.31 + 0.01;
-      for (const zc of mods) for (const sx of [-1, 1]) for (const dz of [-0.33, 0.33]) fridge(b.x + sx * FD, zc + dz, [sx, 0, 0], h0);
+      // a marca só em 2 portas (uma de cada lado, em módulos diferentes); as outras com o cabeçote liso
+      mods.forEach((zc, mi) => { for (const sx of [-1, 1]) for (const dz of [-0.33, 0.33]) fridge(b.x + sx * FD, zc + dz, [sx, 0, 0], h0, dz > 0 && mi === (sx < 0 ? 1 : 0)); });
       for (let i = 0; i < mods.length - 1; i++) {
         const z0 = mods[i] + 0.68, z1 = mods[i + 1] - 0.68, zc = (z0 + z1) / 2, L = z1 - z0;
         const F = frameOf(b.x, zc, 0, 1, 1, 0, h0);
@@ -427,7 +452,7 @@ export function buildBares(venue, ctx) {
   posters(13.95, -12.05, 0, 1, LH.camarote);                  // camarote 10: parede do fundo
 
   // ------------------------------------------------------------------ malhas
-  const UB = { uDay: { value: 0 }, uPal: { value: [new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1), new THREE.Color(1, 1, 1)] } };
+  const UB = { uDay: { value: 0 }, uSA: { value: new THREE.Color(1, 1, 1) }, uMap: { value: 0 } };
   const atlas = makeAtlas();
   const mat = barMaterial(atlas, UB, 'bares', { alphaTest: 0.3 });
   const matW = barMaterial(null, UB, 'bares-banho', { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -440,8 +465,8 @@ export function buildBares(venue, ctx) {
   return {
     counters, deco, wash,
     attach(group) { group.add(counters, deco, wash); },
-    // liga os uniformes compartilhados (dia e cor da cena); chamado antes do primeiro quadro
-    bind(U) { if (!U) return; UB.uDay = U.day || UB.uDay; UB.uPal = U.palette || UB.uPal; mat.needsUpdate = true; matW.needsUpdate = true; },
+    // liga os uniformes compartilhados (dia, cor da cena e mapa); chamado antes do primeiro quadro
+    bind(U) { if (!U) return; UB.uDay = U.day || UB.uDay; UB.uSA = U.sceneA || UB.uSA; UB.uMap = U.mapMix || UB.uMap; mat.needsUpdate = true; matW.needsUpdate = true; },
     // a cada vista (publico.apply): os balcões ficam sempre; o resto some no modo mapa / corte, como as vitrines sumiam
     apply(map) { deco.visible = wash.visible = !map; },
   };

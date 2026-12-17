@@ -196,20 +196,23 @@ export async function createWorld({ canvas, venue } = {}) {
     keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 130 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
   }
   // Cenas de luz como nos vídeos da casa: magenta/roxo (festa), verde e azul/violeta (casa em montagem). Cada cena
-  // fica HOLD s parada; na troca (FADE s) a cor velha apaga enquanto a nova acende — sem passar por branco.
-  const CENA = { HOLD: 11.5, FADE: 2.5 };
+  // fica HOLD s parada; na troca (FADE s) as cores se cruzam (pesos 1 − s e s, sem buraco no meio) com um vale raso de
+  // brilho (mínimo ~65%), para a troca se ler como troca de cena sem a casa apagar nem passar por branco.
+  // As cenas têm a luminância (Y) parecida — o verde puro e o azul puro enganam: com a mesma intensidade de canal, o
+  // verde dá ~3,5× a luminância do azul. Magenta Y ≈ 0,29/0,22, verde ≈ 0,33/0,32, azul ≈ 0,25/0,23.
+  const CENA = { HOLD: 11.5, FADE: 2.5, DIP: 0.35 };
   const CENAS = [
-    [new THREE.Color(0xff3cd2), new THREE.Color(0xc040ff)],                                     // magenta / roxo
-    [new THREE.Color(0x14ff4c).multiplyScalar(0.78), new THREE.Color(0x26ffb0).multiplyScalar(0.72)], // verde / verde-água
-    [new THREE.Color(0x2c58ff).multiplyScalar(1.15), new THREE.Color(0x8e3cff)],                // azul / violeta
+    [new THREE.Color(0xff3cd2), new THREE.Color(0xc040ff)],                                       // magenta / roxo
+    [new THREE.Color(0x14ff4c).multiplyScalar(0.46), new THREE.Color(0x26ffb0).multiplyScalar(0.43)], // verde / verde-água
+    [new THREE.Color(0x2c58ff).multiplyScalar(1.7), new THREE.Color(0x8e3cff).multiplyScalar(1.4)],   // azul / violeta
   ];
-  let sceneLock = null; // índice fixo (teste) ou null = ciclo automático
+  let sceneLock = null, sceneFade = 0; // índice fixo e fração da troca para a próxima (teste) ou null = ciclo automático
   function stepScene(t) {
     const per = CENA.HOLD + CENA.FADE, n = CENAS.length;
     let i = 0, f = 0;
-    if (sceneLock !== null) i = sceneLock;
+    if (sceneLock !== null) { i = sceneLock; f = sceneFade; }
     else { const s = t / per, k = Math.floor(s); i = k % n; f = smoothstep(CENA.HOLD, per, (s - k) * per); }
-    const a = CENAS[i], b = CENAS[(i + 1) % n], wa = 1 - smoothstep(0, 0.6, f), wb = smoothstep(0.4, 1, f);
+    const a = CENAS[i], b = CENAS[(i + 1) % n], v = 1 - CENA.DIP * Math.sin(Math.PI * f), wa = (1 - f) * v, wb = f * v;
     U.sceneA.value.setRGB(a[0].r * wa + b[0].r * wb, a[0].g * wa + b[0].g * wb, a[0].b * wa + b[0].b * wb);
     U.sceneB.value.setRGB(a[1].r * wa + b[1].r * wb, a[1].g * wa + b[1].g * wb, a[1].b * wa + b[1].b * wb);
   }
@@ -394,9 +397,11 @@ export async function createWorld({ canvas, venue } = {}) {
     },
     stats() { return { fps: stat.fps, drawCalls: stat.drawCalls, triangles: stat.triangles }; },
     // Cena de luz: 0 = magenta/roxo, 1 = verde, 2 = azul; null (ou sem argumento) volta ao ciclo automático.
-    setLightScene(i) {
+    // fade (teste, 0..1): fração da troca da cena i para a seguinte.
+    setLightScene(i, fade = 0) {
       const k = Number(i);
       sceneLock = i === null || i === undefined || !isFinite(k) ? null : ((Math.round(k) % CENAS.length) + CENAS.length) % CENAS.length;
+      sceneFade = clamp(Number(fade) || 0, 0, 1);
       stepScene(time); if (!running && !disposed) renderMain();
     },
   };

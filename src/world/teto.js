@@ -265,7 +265,7 @@ export function buildTeto(venue, arch, M, U) {
   const spaten = (x, z, yTip, yaw) => {
     const r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SP_H;
     const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
-    const panelK = [1.15, 1.15, 1.15];
+    const panelK = [0.7, 0.7, 0.7]; // letras brancas abaixo do limiar do bloom (só o contorno dourado brilha)
     for (const d of [0.016, -0.016]) { // frente e verso (o verso espelha o u para o texto ler certo dos dois lados)
       const f = d > 0;
       L.tri(W(-SP_W / 2, yTop, d), W(0, yTip, d), W(SP_W / 2, yTop, d), panelK, f ? SP_TL : SP_TR, SP_TIP, f ? SP_TR : SP_TL);
@@ -274,25 +274,28 @@ export function buildTeto(venue, arch, M, U) {
     tube(W(-SP_W / 2 - 0.02, yTop + 0.02), W(0, yTip - 0.03), 0.05, gold); // contorno dourado do V
     tube(W(0, yTip - 0.03), W(SP_W / 2 + 0.02, yTop + 0.02), 0.05, gold);
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.03)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.06, 0.06, 0.05)), C_HW); // aresta de cima
-    // barras de luz penduradas numa haste preta acima da placa
-    const yRod = yTop + 1.1, N = 12, yc = underside(x, z);
+    // barras de luz penduradas numa haste preta acima da placa (placa alta: a haste encosta no forro e as barras encurtam)
+    const N = 12, yc = Math.min(...[-1, 0, 1].map((k) => { const p = W(k * (SP_W / 2 + 0.1), 0); return underside(p[0], p[2]); })), yRod = Math.min(yTop + 1.1, yc - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yRod)), new THREE.Quaternion().setFromAxisAngle(yAxis, yaw), new THREE.Vector3(SP_W + 0.2, 0.04, 0.04)), C_HW);
     for (let i = 0; i < N; i++) {
-      const sx = -SP_W / 2 + 0.18 + (i * (SP_W - 0.36)) / (N - 1), len = 0.32 + 0.6 * rs(), warm = rs() < 0.3;
+      const sx = -SP_W / 2 + 0.18 + (i * (SP_W - 0.36)) / (N - 1), len = (0.32 + 0.6 * rs()) * barK, warm = rs() < 0.3;
       tube(W(sx, yRod - 0.03), W(sx, yRod - 0.03 - len), 0.032, mul(warm ? GOLD_R : GOLD, TETO.SPATEN_K * (0.85 + 0.3 * rs())));
     }
     // cabos: haste → forro e placa → haste
     for (const sx of [-SP_W / 2 + 0.05, SP_W / 2 - 0.05]) {
-      const p = W(sx, 0);
-      Gm.add(cube, new THREE.Matrix4().makeTranslation(p[0], (yRod + yc) / 2, p[2]).multiply(new THREE.Matrix4().makeScale(0.012, yc - yRod, 0.012)), C_HW);
+      const p = W(sx, 0), yu = underside(p[0], p[2]); // cada cabo vai até o forro logo acima dele (liso ou rebaixado)
+      Gm.add(cube, new THREE.Matrix4().makeTranslation(p[0], (yRod + yu) / 2, p[2]).multiply(new THREE.Matrix4().makeScale(0.012, yu - yRod, 0.012)), C_HW);
       Gm.add(cube, new THREE.Matrix4().makeTranslation(p[0], (yTop + yRod) / 2, p[2]).multiply(new THREE.Matrix4().makeScale(0.012, yRod - yTop, 0.012)), C_HW);
     }
   };
+  // Posições conferidas contra a vista hero (nada atrás dos filtros nem de frente para a câmera), o aro do teto retrátil
+  // (todas as pontas a ≥ 14,4 m do centro: nada pendurado no vão quando o teto abre) e o quadro inicial das vistas 360°
+  // dos lugares (nenhuma placa grande cortada no alto do quadro).
   for (const [x, z, yTip, yawDeg] of [
-    [-9.6, -5.0, 4.7, 78],     // sobre a pista, junto ao camarote (de frente para a pista)
-    [10.5, -4.7, 4.7, 200],    // sobre a pista, entre o camarote e o bar central
-    [2.0, -17.4, 5.2, 170],    // sobre o mezanino, de frente para a borda
-    [-21.2, -12.2, 5.2, 140],  // sobre o mezanino, na curva
+    [-8.5, -6.0, 5.6, 165],    // sobre a pista, junto ao camarote, fora do aro; virada para a pista (a hero a vê quase de perfil)
+    [6.0, -3.5, 5.0, 120],     // sobre a pista, entre o camarote e o bar central (fora do quadro do bar central)
+    [1.0, -9.0, 6.0, 330],     // sobre a frente do camarote, alta, virada para a pista (fora da linha de vista do mezanino)
+    [-19.0, -14.0, 5.7, 150],  // sobre o mezanino, na curva (fora da hero, longe da linha de vista dos lugares de perto)
   ]) spaten(x, z, yTip, (yawDeg * Math.PI) / 180);
 
   // ---- bordas do camarote/mezanino: a fita âmbar sob o lábio (arch.js) banha a testeira e um pouco do piso embaixo
