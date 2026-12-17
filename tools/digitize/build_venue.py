@@ -163,7 +163,7 @@ def main():
             # cliente: as mesas 44–47 ficam encostadas na parede do fumódromo (não no meio do mezanino)
             _mv = {'M44': 5.75, 'M45': 6.6, 'M46': 7.45, 'M47': 8.3}
             if p.get('id') in _mv: p['x'], p['z'], p['r'] = _mv[p['id']], -20.75, 0.5
-            _lab = {'M44': 4.6, 'M45': 6.0, 'M46': 7.4, 'M47': 8.8}  # no mapa de cima os números ficam mais separados
+            _lab = {'M44': 3.58, 'M45': 5.81, 'M46': 8.04, 'M47': 10.29}  # no mapa de cima os números ficam espaçados como no mapa impresso
             if p.get('id') in _lab: p['mapOff'] = [round(_lab[p['id']] - p['x'], 2), 1.15]
             dx, dz = focus[0] - p['x'], focus[1] - p['z']
             p['stageDist'] = round(math.hypot(dx, dz), 1)

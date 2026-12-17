@@ -235,19 +235,20 @@ export function buildPublico(venue, arch, U) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float tone = fract(vInfo.z);
-          vec3 skin = mix(vec3(0.10, 0.055, 0.035), vec3(0.62, 0.40, 0.30), tone) * mix(0.6, 1.0, uDay); // à noite a pele fica ~40% mais escura
+          vec3 skin = mix(vec3(0.10, 0.055, 0.035), vec3(0.62, 0.40, 0.30), tone) * mix(0.3, 1.0, uDay); // à noite a pele fica bem mais escura: no vídeo o público é uma massa escura em contraluz
           float hh = fract(vInfo.w * 3.7);
           vec3 hair = hh < 0.55 ? vec3(0.012, 0.009, 0.007) : hh < 0.8 ? vec3(0.06, 0.035, 0.018) : vec3(0.42, 0.30, 0.15);
           if (vPart > 0.5 && vPart < 1.5) diffuseColor.rgb = (vLy > 1.615 || (vLy > 1.55 && hh > 0.62 && vInfo.z < 1.5)) ? hair : skin;
           else if (vPart > 4.5 && vPart < 5.5) diffuseColor.rgb = vInfo.z > 1.5 ? vec3(0.015) : vColor.rgb * 0.35 + vec3(0.006, 0.008, 0.014);
           else if (vPart > 1.5 && vPart < 2.5 && vLy > 1.95) diffuseColor.rgb = skin;
           else if (vPart > 2.5 && vPart < 3.5) diffuseColor.rgb = vec3(0.02);
+          diffuseColor.rgb *= mix(0.45, 1.0, uDay); // à noite, silhueta escura (sem cara de manequim)
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           // contraluz colorido do palco e do teto de LED (lê a silhueta no escuro), como no vídeo
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
-          vec3 rimC = mix(uPal[2], uPal[1], 0.35 + 0.3 * sin(vInfo.w)) * 0.5;
+          vec3 rimC = mix(uPal[2], uPal[1], 0.35 + 0.3 * sin(vInfo.w)) * 0.28;
           totalEmissiveRadiance += rimC * rim * (1.0 - uDay) * (vPart > 2.5 && vPart < 3.5 ? 0.0 : 1.0);
           totalEmissiveRadiance += diffuseColor.rgb * 0.03 * (1.0 - uDay); // não some de todo no escuro
           if (vPart > 2.5 && vPart < 3.5) totalEmissiveRadiance += vec3(1.7, 1.9, 2.3) * (1.0 - 0.5 * uDay);
@@ -390,7 +391,7 @@ export function buildPublico(venue, arch, U) {
       if (deco) deco.visible = !map;
       const seat = pose && pose.seat;
       RU.uHideOn.value = seat ? 1 : 0;
-      RU.uCam.value.copy(cam.position); RU.uHideNear.value = seat ? 4.0 : 4.2; // ninguém grande colado na frente do quadro
+      RU.uCam.value.copy(cam.position); RU.uHideNear.value = seat ? 4.0 : 6.5; // ninguém grande colado na frente do quadro
       if (seat) RU.uHide.value.set(cam.position.x, cam.position.z, focus.x, focus.z);
     },
   };
