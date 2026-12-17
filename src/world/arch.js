@@ -253,12 +253,13 @@ export function buildArch(venue, M) {
     truss(G.rigMetal, [tx, ty, z0 - 0.6], [tx, ty, z1 + 0.6], 0.5, rgb(0x3a3d43));
     for (const zz of [z0 - 0.55, z1 + 0.55]) { const fy = floorAt(tx, zz); for (const ox of [-0.16, 0.16]) beamBetween(G.rigMetal, [tx + ox, fy, zz], [tx + ox, ty + 0.5, zz], 0.07, C_BLACKM); for (let yy = fy + 0.6; yy < ty; yy += 1.2) beamBetween(G.rigMetal, [tx - 0.16, yy, zz], [tx + 0.16, yy + 0.6, zz], 0.035, C_BLACKM); }
     // poucas cabeças móveis, coloridas e suaves (magenta / ciano / âmbar): nada de branco
+    const heads = []; anchors.stageRig = { tx, ty, z0, z1, zc, xBack, xFront, h, heads };
     const HEADS = [[1.0, 0.25, 0.72], [0.2, 0.78, 1.0], [1.0, 0.6, 0.22], [1.0, 0.6, 0.22], [0.2, 0.78, 1.0], [1.0, 0.25, 0.72]], nH = HEADS.length;
     for (let k = 0; k < nH; k++) {
       const z = z0 + 1.2 + ((zw - 2.4) * k) / (nH - 1), hc = HEADS[k];
-      G.rigMetal.add(CBOX, mat4(tx, ty - 0.48, z, 0.34, 0.42, 0.34), C_DARK2);
-      G.rigEmis.add(DISC, mat4(tx + 0.02, ty - 0.7, z, 0.12, 1, 0.12), mul(hc, 5.5));
       const f = (k - (nH - 1) / 2) / ((nH - 1) / 2);
+      // corpo/lente das cabeças: desenhados em palco.js (anchors.stageRig.heads)
+      heads.push({ x: tx, y: ty - 0.7, z, color: hc, dir: [0.82, -0.4, f * 0.46] });
       beams.push({ origin: [tx, ty - 0.7, z], dir: [0.82, -0.4, f * 0.46], len: 22, radius: 1.35, color: hc, k: 0.2,
         sway: { ax: 0.1, ay: 0.14, az: 0.26, sp: 0.09 + 0.011 * k, ph: k * 1.7 } });
     }
@@ -269,14 +270,7 @@ export function buildArch(venue, M) {
       G.emis.add(DISC, mat4(xBack + 1.0, h + 0.52, z, 0.13, -1, 0.13), mul(rgb(0xff4fb8), 5));
       beams.push({ origin: [xBack + 1.0, h + 0.5, z], dir: [0.5, 0.82, f * 0.34], len: 12, radius: 0.8, color: [1.0, 0.3, 0.72], k: 0.2, sway: { ax: 0.12, ay: 0, az: 0.24, sp: 0.07 + 0.01 * k, ph: 2 + k * 1.3 } });
     }
-    // line arrays (presos ao pórtico)
-    for (const zz of [z0 + 0.3, z1 - 0.3]) {
-      for (let k = 0; k < 7; k++) {
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(xFront - 0.5 - k * 0.035, 7.1 - k * 0.37, zz), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.04 - k * 0.045), new THREE.Vector3(0.62, 0.34, 1.0));
-        G.rigMetal.add(CBOX, m, rgb(0x0b0b0d));
-      }
-      beamBetween(G.rigMetal, [xFront - 0.5, 7.3, zz], [tx, ty + 0.25, zz], 0.05, C_BLACKM);
-    }
+    // line arrays, cubos de LED e lasers: palco.js
   }
 
   // ------------------------------------------------------------------ blocos (apoio, bastidor)

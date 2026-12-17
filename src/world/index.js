@@ -10,6 +10,7 @@ import { buildTeto } from './teto.js';
 import { makeScreen, makeBeams, FloorReflection, Post } from './fx.js';
 import { Rig } from './camera.js';
 import { ROOF, roofFrame, roofGap, makeSky } from './roof.js';
+import { buildPalco } from './palco.js';
 
 export async function createWorld({ canvas, venue } = {}) {
   if (!canvas || !venue || !Array.isArray(venue.places)) throw new Error('createWorld: informe { canvas, venue }.');
@@ -60,6 +61,7 @@ export async function createWorld({ canvas, venue } = {}) {
   const arch = buildArch(venue, M);
   buildTeto(venue, arch, M, U); // forro com LED, caixas de delay e placas (antes de finalize: usa arch.G)
   const P = buildPlaces(venue, arch, M, U);
+  buildPalco(venue, arch, U, T); // telão de 4 faces, cubos de LED, cabeças móveis, line arrays e lasers (antes do finalize)
   arch.finalize();
   scene.add(arch.group, P.group);
   const screen = makeScreen(arch.anchors.screen, T.logo, U); scene.add(screen);
