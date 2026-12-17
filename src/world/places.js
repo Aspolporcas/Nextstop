@@ -6,6 +6,12 @@ import { LEATHER } from './materials.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BASE_H = 0.06;
+// Vista 360° de um lugar: as mesas (e o que está em cima delas) de OUTROS lugares a menos de HIDE_NEAR.r metros do
+// olho e dentro do cone até o palco (ângulo que o palco ocupa visto do olho, com folga de `pad` e no máximo `half` para
+// cada lado) somem, como o público colado na câmera (publico.js) e a mesa do próprio lugar. Calculado uma vez por lugar
+// (olho e palco são fixos) e lido no shader pelo canal alfa da textura de estado: nenhum custo por quadro.
+const DEG = Math.PI / 180;
+const HIDE_NEAR = { r: 4.5, half: 35 * DEG, pad: 2 * DEG };
 
 // InstancedMesh com atributos por instância: aPlace (índice do lugar) e aLamp (luminária virtual xyz + intensidade).
 class Inst {
@@ -46,7 +52,7 @@ const BIN = (() => {
   return G.build();
 })();
 class Tables {
-  constructor() { this.G = new Geo(); this.meta = []; this.rnd = 0; }
+  constructor() { this.G = new Geo(); this.meta = []; this.rnd = 0; this.pos = []; }
   // (x, y, z) = centro no piso (fora da base luminosa: a mesa encostada na parede pode passar da borda da base);
   // tampo a TAB_H acima da base. L = comprimento (eixo local x, girado de ry), W = largura
   add(x, y, z, L, W, ry, idx, lamp, bin = false) {
@@ -67,6 +73,7 @@ class Tables {
     if (bin) part(0, BASE_H, 0, 1, 1, 1, BIN_C, BIN);
     for (let i = v1; i < G.count; i++) { G.uv[i * 2] = 0.5; G.uv[i * 2 + 1] = 0.82; } // estrutura: metade branca da textura
     this.meta.push([v0, G.count, idx, lamp]);
+    this.pos.push({ idx, x, y: yt + y, z, r: Math.hypot(L, W) / 2 }); // centro do tampo (para a vista 360°: hideNear)
   }
   build() {
     const g = this.G.build(), n = this.G.count, pl = new Float32Array(n), lp = new Float32Array(n * 4);
@@ -387,10 +394,29 @@ export function buildPlaces(venue, arch, M, U) {
     places.push(rec); byId.set(p.id, rec);
   });
 
+  // mesas de outros lugares que tapariam o pé do palco na vista 360° de cada lugar (ver HIDE_NEAR)
+  {
+    const sx = venue.stage.focus[0], sz = venue.stage.focus[1], H = HIDE_NEAR;
+    for (const r of places) {
+      const E = r.eye; let dx = sx - E.x, dz = sz - E.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      const ang = (x, z) => Math.atan2((x - E.x) * dz - (z - E.z) * dx, (x - E.x) * dx + (z - E.z) * dz); // sinal: lado do eixo olho→palco (só o intervalo importa)
+      let a0 = 0, a1 = 0; for (const [x, z] of venue.stage.poly) { const a = ang(x, z); a0 = Math.min(a0, a); a1 = Math.max(a1, a); }
+      a0 = Math.max(a0 - H.pad, -H.half); a1 = Math.min(a1 + H.pad, H.half);
+      r.hideNear = new Set();
+      for (const t of tables.pos) {
+        if (t.idx === r.idx) continue;
+        const vx = t.x - E.x, vz = t.z - E.z, along = vx * dx + vz * dz;
+        if (along <= 0.2 || Math.hypot(vx, t.y - E.y, vz) > H.r) continue;
+        const a = ang(t.x, t.z), w = Math.atan(t.r * 0.8 / along); // largura angular da mesa (vista de quina)
+        if (a + w > a0 && a - w < a1) r.hideNear.add(t.idx);
+      }
+    }
+  }
+
   // assentos dos balcões dos bares (índice neutro N)
   for (const s of arch.barStools) I.barStool.add(TRS(s.x, s.h, s.z, 1, 1, 1, 0), N, [s.lx, s.h + 2.0, s.lz, 1.1]);
 
-  // ---- textura de estado: linha 0 = [realce, apagado, próprio, 0]; linha 1 = cor do LED (linear)
+  // ---- textura de estado: linha 0 = [realce, apagado, próprio, mesa escondida na vista do lugar]; linha 1 = cor do LED (linear)
   const data = new Uint8Array(W * 2 * 4);
   places.forEach((r) => { const o = (W + r.idx) * 4; data[o] = Math.round(clamp(r.color.r, 0, 1) * 255); data[o + 1] = Math.round(clamp(r.color.g, 0, 1) * 255); data[o + 2] = Math.round(clamp(r.color.b, 0, 1) * 255); data[o + 3] = 255; });
   { const o = (W + N) * 4; data[o] = 255; data[o + 1] = 150; data[o + 2] = 70; data[o + 3] = 255; }
@@ -425,7 +451,7 @@ export function buildPlaces(venue, arch, M, U) {
       vertexShader: `uniform sampler2D uState; uniform float uStateW; uniform float uTime; attribute vec4 aGlow; attribute float aPlace; varying vec2 vQ; varying float vK;
         void main(){ vec4 st = texture2D(uState, vec2((aPlace + 0.5) / uStateW, 0.25));
           float fl = 0.9 + 0.1 * sin(uTime * 5.3 + aPlace * 2.4) * sin(uTime * 3.1 + aPlace);
-          vK = (1.0 - 0.9 * st.g) * (1.0 - step(0.5, st.b)) * fl; vQ = position.xy;
+          vK = (1.0 - 0.9 * st.g) * (1.0 - step(0.5, max(st.b, st.a))) * fl; vQ = position.xy;
           vec4 mv = viewMatrix * vec4(aGlow.xyz, 1.0); mv.xy += position.xy * aGlow.w; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying vec2 vQ; varying float vK; uniform float uMapMix;
         void main(){ float r = length(vQ); float a = exp(-r * r * 7.0) * 0.6 + exp(-r * r * 60.0) * 1.6; a *= smoothstep(1.0, 0.7, r);
@@ -473,6 +499,7 @@ export function buildPlaces(venue, arch, M, U) {
   };
   function update(dt) {
     let changed = dirty; dirty = false;
+    const ownRec = st.own ? byId.get(st.own) : null;
     const k = 1 - Math.exp(-dt * 11);
     for (const r of places) {
       const i = r.idx;
@@ -483,6 +510,7 @@ export function buildPlaces(venue, arch, M, U) {
       if (Math.abs(hi[i] - gh) > 0.002) { hi[i] += (gh - hi[i]) * k; changed = true; } else hi[i] = gh;
       if (Math.abs(dim[i] - gd) > 0.002) { dim[i] += (gd - dim[i]) * k; changed = true; } else dim[i] = gd;
       const o = i * 4; data[o] = Math.round(hi[i] * 255); data[o + 1] = Math.round(dim[i] * 255); data[o + 2] = r.id === st.own ? 255 : 0;
+      data[o + 3] = ownRec && ownRec.hideNear.has(i) ? 255 : 0;
     }
     if (changed) stateTex.needsUpdate = true;
     for (const h of [haloHover, haloSel]) { const u = h.material.uniforms.uAmt; if (h.visible && u.value < 1) u.value = Math.min(1, u.value + dt * 5); }
@@ -493,10 +521,12 @@ export function buildPlaces(venue, arch, M, U) {
     // estado temporário e neutro (miniaturas): sem realce/filtro; só o foco de nível e o "próprio lugar" pedidos. null restaura.
     override(o) {
       overridden = !!o;
+      const own = byId.get(o ? o.own : st.own);
       for (const r of places) {
         const k = r.idx * 4;
         if (o) { data[k] = 0; data[k + 1] = o.level && r.level !== o.level ? Math.round(0.72 * 255) : 0; data[k + 2] = r.id === o.own ? 255 : 0; }
         else { data[k] = Math.round(hi[r.idx] * 255); data[k + 1] = Math.round(dim[r.idx] * 255); data[k + 2] = r.id === st.own ? 255 : 0; }
+        data[k + 3] = own && own.hideNear.has(r.idx) ? 255 : 0;
       }
       stateTex.needsUpdate = true;
     },

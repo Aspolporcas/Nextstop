@@ -18,7 +18,7 @@ const SAFE_OUT = (cap = '16.0') => `
 // material ganha um levante difuso proporcional a uDay, sombreado como luz hemisférica (mais claro para cima).
 const DAY_GLSL = (mul, add) => `
         { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float dH = 0.6 + 0.4 * dot(normal, dUp);
-          totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * ${typeof mul === 'string' ? mul : mul.toFixed(2)} + vec3(${add.toFixed(3)})); }`;
+          totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * ${typeof mul === 'string' ? mul : mul.toFixed(2)} + vec3(${typeof add === 'string' ? add : add.toFixed(3)})); }`;
 // encadeia um remendo de modo dia (e o saneamento) num material padrão do three
 function dayPatch(mat, U, mul, add) {
   const prev = mat.onBeforeCompile;
@@ -33,9 +33,9 @@ function dayPatch(mat, U, mul, add) {
   mat.customProgramCacheKey = () => `${key}|day-${mul}-${add}`;
 }
 
-// couro caramelo dos sofás (linear); places.js tinge as instâncias com múltiplos dele, o shader usa a luminância
-// relativa para levar o tom à cor da categoria na vista de cima
-export const LEATHER = new THREE.Color(0.34, 0.15, 0.036);
+// couro caramelo/conhaque dos sofás (linear, vídeo v4_13); places.js tinge as instâncias com múltiplos dele, o shader usa
+// a luminância relativa para levar o tom à cor da categoria na vista de cima (o mapa não depende deste tom)
+export const LEATHER = new THREE.Color(0.30, 0.145, 0.045);
 const LEATHER_LUM = LEATHER.r * 0.3 + LEATHER.g * 0.6 + LEATHER.b * 0.1;
 
 export function makeMaterials(T, U) {
@@ -117,6 +117,23 @@ export function makeMaterials(T, U) {
   M.dark = std({ vertexColors: true, roughness: 0.62, metalness: 0.12 });
   M.metal = std({ vertexColors: true, roughness: 0.34, metalness: 1.0 });
   M.gloss = std({ vertexColors: true, roughness: 0.14, metalness: 0.3 });
+  // Marcas no uv (arch.js): u = 2 casas brancas do xadrez do palco, que esmaecem no mapa (de cima, e de dia ainda mais,
+  // o xadrez era a área mais chamativa da planta; no 3D o contraste continua o mesmo); u = 3 tubos de inox do corrimão,
+  // que à noite ganham um brilho fraco na cor da cena, mais forte de quina (reflexo da luz da casa, como no vídeo v4_1)
+  M.gloss.onBeforeCompile = (s) => {
+    s.uniforms.uMapMix = U.mapMix; s.uniforms.uSceneA = U.sceneA;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vChk; varying float vInox;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvChk = step(1.5, uv.x) * step(uv.x, 2.5); vInox = step(2.5, uv.x);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vChk; varying float vInox; uniform float uMapMix; uniform vec3 uSceneA;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - 0.8 * vChk * uMapMix;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (vInox > 0.5) {
+          float iF = pow(clamp(1.0 - abs(dot(normal, normalize(vViewPosition))), 1e-4, 1.0), 2.0);
+          vec3 iC = uSceneA / max(max(uSceneA.r, max(uSceneA.g, uSceneA.b)), 1e-3);
+          totalEmissiveRadiance += (vec3(0.035) + iC * 0.025 + (vec3(0.07) + iC * 0.11) * iF) * (1.0 - uDay);
+        }`);
+  };
+  M.gloss.customProgramCacheKey = () => 'gloss-xadrez';
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
   // folhas do teto retrátil: deslocadas no vértice (uRoofShift · lado); fitas de LED pela cor do vértice (aExtra.y)
   M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35 });
@@ -182,7 +199,9 @@ export function makeMaterials(T, U) {
   M.lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1, 1) });
   M.base = std({ vertexColors: true, roughness: 0.64, metalness: 0.0 });
   M.base.userData.rug = makeRug(); // tapete preto rajado de branco no piso dos lounges (some na vista de cima)
-  patchPlace(M.cushion, U, { lamp: true, mapGlow: 0.05, mapLift: 0.09, leather: true, dayMul: 1.4 }); // na vista de cima o estofado pega a cor da categoria (lê como o mapa impresso)
+  // na vista de cima o estofado pega a cor da categoria (lê como o mapa impresso); de dia, pouco cinza somado (o cinza
+  // desbotava o caramelo para bege)
+  patchPlace(M.cushion, U, { lamp: true, mapGlow: 0.05, mapLift: 0.09, leather: true, dayMul: 1.7, dayAdd: 0.04 });
   patchPlace(M.table, U, { lamp: true, mapLift: 0.07, hideOwn: true, dayMul: 2.6 }); // em pé ao lado da própria mesa, o tampo taparia o pé do quadro
   patchPlace(M.stool, U, { lamp: true, mapLift: 0.07 }); // na vista de cima a mobília não pode sumir no preto
   patchPlace(M.bucket, U, { lamp: true, hideOwn: true }); // no assento, o balde do próprio lugar sairia gigante em primeiro plano
@@ -211,7 +230,7 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         vPC = texture2D(uState, vec2((pIdx + 0.5) / uStateW, 0.75)).rgb;
         vKind = ${base ? 'aExtra.y' : '0.0'};
         ${lamp ? 'vLamp = vec4((viewMatrix * vec4(aLamp.xyz, 1.0)).xyz, aLamp.w);' : ''}
-        ${hideOwn ? 'transformed *= 1.0 - step(0.5, vPS.b);' : ''}`);
+        ${hideOwn ? 'transformed *= 1.0 - step(0.5, max(vPS.b, vPS.a)); // próprio lugar (b) ou mesa vizinha na frente da vista (a, places.js HIDE_NEAR)' : ''}`);
     const pars = `#include <common>
         varying vec4 vPS; varying vec3 vPC; varying float vKind; uniform float uMapMix; uniform float uDay; uniform vec3 uLampCol;
         ${lamp ? 'varying vec4 vLamp;' : ''}${rug ? ' varying vec2 vRugUV; uniform sampler2D uRug;' : ''}`;
@@ -244,7 +263,9 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
           ${rug ? 'e += isRug * diffuseColor.rgb * (0.05 + 1.4 * uDay);' : ''}
           totalEmissiveRadiance += e;
         }` + DAY_GLSL(0, 0.05) : `#include <emissivemap_fragment>
-        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
+        // realce do selecionado: tinge a peça com a cor da categoria — menos o lugar de onde se olha (vista 360°: o
+        // próprio sofá virava vermelho-coral em primeiro plano)
+        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r * (1.0 - vPS.b)) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, leather ? `mix(${dayAdd.toFixed(3)}, 0.1, uMapMix)` : dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
     // tampo da base: contra a luz do palco, o brilho especular rasante lavava a cor (virava uma placa esbranquiçada)
     if (base) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15;');

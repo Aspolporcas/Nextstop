@@ -46,7 +46,7 @@ const RG = {
   fridgeN: [768, 384, 1024, 896], // a mesma porta com cabeçote prata liso (as outras)
   panel: [256, 0, 512, 512],     // painel de vidro canelado azul retroiluminado
   poster: [512, 0, 768, 448],    // tela vertical "VODKA & RED BULL"
-  neon: [16, 584, 656, 994],     // neon "Red Bull" (fundo transparente, recortado por alphaTest)
+  neon: [16, 694, 656, 994],     // neon "Red Bull" (fundo transparente, recortado por alphaTest)
   inox: [768, 0, 1024, 384],     // porta de armário de inox escovado (bancadas por dentro dos balcões)
   white: [904, 904, 1016, 1016], // pixel branco (caixas e copos sem textura)
 };
@@ -151,7 +151,8 @@ function makeAtlas() {
     g.fillStyle = 'rgba(255,255,255,0.7)'; for (let k = 0; k < 4; k++) g.fillRect(gx - 16 + (k % 2) * 16, gy - 12 + k * 13, 13, 11);
     g.fillStyle = 'rgba(255,255,255,0.9)'; g.font = `700 12px ${FONT}`; g.fillText('BEBA COM MODERAÇÃO · 18+', x + w / 2, y + h - 22);
   }
-  // ---- neon "Red Bull": tubos vermelhos (texto) e um sol em tubo amarelo-alaranjado; fundo transparente
+  // ---- neon "Red Bull" (vídeos v1_14, v3_24): sol em disco CHEIO amarelo-alaranjado, aceso por inteiro, logo acima do
+  // texto em tubo vermelho; fundo transparente
   {
     const [x, y, x1, y1] = RG.neon, w = x1 - x, h = y1 - y;
     g.clearRect(x - 12, y - 12, w + 24, h + 24);
@@ -160,11 +161,17 @@ function makeAtlas() {
       g.shadowColor = col; g.shadowBlur = 18; g.strokeStyle = col; g.lineWidth = width; draw(); g.restore();
       g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = core; g.lineWidth = width * 0.4; draw(); g.restore();
     };
-    const cx = x + w / 2;
-    tube('#ffae1a', '#fff1c4', 15, () => { g.beginPath(); g.arc(cx, y + 108, 74, 0, Math.PI * 2); g.stroke(); });
     g.font = `italic 900 150px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     let fs = 150; while (g.measureText('Red Bull').width > w - 50 && fs > 60) { fs -= 4; g.font = `italic 900 ${fs}px ${FONT}`; }
-    tube('#ff1f35', '#ffc8cc', 16, () => g.strokeText('Red Bull', cx, y + h - 96));
+    const asc = g.measureText('Red Bull').actualBoundingBoxAscent || fs * 0.43;
+    // texto embaixo; o sol (raio 54 px) fica 18 px acima do topo das letras, no meio
+    const cx = x + w / 2, ty = y + h - 74, sr = 54, sy = ty - asc - 8 - 18 - sr;
+    g.save(); g.shadowColor = '#ff9a12'; g.shadowBlur = 26;
+    const sg = g.createRadialGradient(cx - 8, sy - 10, 4, cx, sy, sr);
+    sg.addColorStop(0, '#fff4c2'); sg.addColorStop(0.45, '#ffd23a'); sg.addColorStop(0.85, '#ffab1c'); sg.addColorStop(1, '#ff8a0a');
+    g.fillStyle = sg; g.beginPath(); g.arc(cx, sy, sr, 0, Math.PI * 2); g.fill(); g.restore();
+    tube('#ff9a12', '#ffd36a', 7, () => { g.beginPath(); g.arc(cx, sy, sr - 2, 0, Math.PI * 2); g.stroke(); }); // borda do disco em tubo
+    tube('#ff1f35', '#ffc8cc', 16, () => g.strokeText('Red Bull', cx, ty));
   }
   // ---- porta de armário de inox: escovado na horizontal, junta escura em volta e puxador
   {
@@ -437,16 +444,17 @@ export function buildBares(venue, ctx) {
   const neon = (x, z, nx, nz, h0, y, w) => face(B, [x + nx * 0.04, h0 + y, z + nz * 0.04], [nx, 0, nz], w, w * ((RG.neon[3] - RG.neon[1]) / (RG.neon[2] - RG.neon[0])), [2.3, 2.3, 2.3], UVN);
   neon(5.2, -21.95, 0, 1, LH.mezanino, 3.62, 1.35);   // mezanino: parede do fundo, ao lado do bar (acima do volume do fumódromo)
   neon(25.7, -8.4, 0, 1, LH.pista, 3.55, 1.6);        // pista leste: parede norte, de frente para o bar central
-  // pares de telas verticais "VODKA & RED BULL" (moldura preta fina)
-  const posters = (x, z, nx, nz, h0) => {
-    const r = [nz, -nx], ry = Math.atan2(nx, nz), w = 0.6, h = 1.05, y = h0 + 1.32 + h / 2;
+  // pares de telas verticais "VODKA & RED BULL" (moldura preta fina), no alto da parede como no vídeo v3_31: base a
+  // ~2 m do piso local; yMax = teto do que está atrás (a tela e a moldura param abaixo dele)
+  const posters = (x, z, nx, nz, h0, yMax = Infinity) => {
+    const r = [nz, -nx], ry = Math.atan2(nx, nz), w = 0.6, h = 1.05, y = Math.min(h0 + 2.0, yMax - h - 0.025) + h / 2;
     for (const s of [-1, 1]) {
       const px = x + r[0] * s * 0.36, pz = z + r[1] * s * 0.36;
       B.ex = [8, 0]; solid(B, mat4(px + nx * 0.025, y, pz + nz * 0.025, w + 0.05, h + 0.05, 0.05, ry), [0.015, 0.015, 0.018]);
       B.ex = [1, 0]; face(B, [px + nx * 0.052, y, pz + nz * 0.052], [nx, 0, nz], w, h, [1.15, 1.15, 1.15], UVS);
     }
   };
-  posters(10.75, -21.445, 0, 1, LH.mezanino);                 // mezanino: frente do volume do fumódromo, perto das mesas 44–47
+  posters(10.75, -21.445, 0, 1, LH.mezanino, LH.mezanino + 2.86); // mezanino: frente do volume do fumódromo (3 m, fita quente no alto), perto das mesas 44–47
   { const a = [-16.3, -19.8], b = [-13.65, -21.1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
     posters((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -uz, ux, LH.mezanino); } // mezanino: parede curva, sobre a mesa 42
   posters(13.95, -12.05, 0, 1, LH.camarote);                  // camarote 10: parede do fundo

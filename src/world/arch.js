@@ -8,6 +8,9 @@ import { buildBares } from './bares.js';
 
 export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
 export const CUT = 3.7;       // altura do corte tipo maquete na vista de cima
+// Marcas no uv do material brilhante (M.gloss não usa textura; fora de 0..1 nenhuma outra peça cai aí), lidas em materials.js:
+export const CHECKER_UV = [2, 0]; // casas brancas do xadrez do palco (esmaecem no mapa)
+export const INOX_UV = [3, 0];    // tubos de inox do corrimão (à noite pegam um brilho da cor da cena, como no vídeo v4_1)
 export const REFLECT_LAYER = 1;
 
 const WARM = rgb(0xffb070), WARM_W = rgb(0xffd9b0), TEAL = rgb(0x39c6e0), AMBER = rgb(0xff9a3c);
@@ -43,6 +46,8 @@ function clipZ(poly, z, keepGreater) {
   return out;
 }
 const C_DARK = rgb(0x0d0e10), C_DARK2 = rgb(0x17181c), C_METAL = rgb(0x8a8f98), C_BLACKM = rgb(0x26282c), C_BRASS = rgb(0xb08a4a);
+const INOX = [0.3, 0.31, 0.325]; // inox claro do corrimão das escadas (no material brilhante: o metálico puro só refletia o
+                                  // ambiente escuro e o tubo sumia à noite)
 
 function beamBetween(geo, a, b, t, col) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length();
@@ -54,6 +59,13 @@ const CBOX = chamferBox(0.07);
 const DISC = new THREE.CircleGeometry(1, 10).rotateX(Math.PI / 2); // olhando para baixo
 const BALL = new THREE.SphereGeometry(1, 8, 6);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 10);
+// tubo redondo de raio r entre dois pontos (corrimão de inox das escadas), marcado com INOX_UV
+function tubeBetween(geo, a, b, r, col) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), len = d.length(), v0 = geo.count;
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  geo.add(CYL, new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(r, len, r)), col);
+  for (let i = v0; i < geo.count; i++) { geo.uv[i * 2] = INOX_UV[0]; geo.uv[i * 2 + 1] = INOX_UV[1]; }
+}
 const mat4 = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz));
 
 export function buildArch(venue, M) {
@@ -193,13 +205,13 @@ export function buildArch(venue, M) {
         const cx = s.x - (aX ? s.up[0] * off : 0), cz = s.z - (aX ? 0 : s.up[1] * off);
         G.emis.flat(rectPoly(cx, cz, aX ? 0.05 : wv, aX ? wv : 0.05), h + 0.016, true, mul(WARM, 2.2 * k * k));
       }
-      // guarda-corpo vermelho nos dois lados e no fundo; a boca (lado oposto a up) fica livre
+      // guarda-corpo nos dois lados e no fundo (tubo duplo de inox, montantes vermelhos); a boca (lado oposto a up) fica livre
       const ex = aX ? s.up[0] : 0, ez = aX ? 0 : s.up[1], sxn = aX ? 0 : 1, szn = aX ? 1 : 0;
       const far = [s.x + ex * run / 2, s.z + ez * run / 2], near = [s.x - ex * run / 2, s.z - ez * run / 2], hw = width / 2;
       const runs = [[[near[0] + sxn * hw, near[1] + szn * hw], [far[0] + sxn * hw, far[1] + szn * hw]], [[near[0] - sxn * hw, near[1] - szn * hw], [far[0] - sxn * hw, far[1] - szn * hw]],
         [[far[0] + sxn * hw, far[1] + szn * hw], [far[0] - sxn * hw, far[1] - szn * hw]]];
       for (const [p, q] of runs) {
-        for (const hh of [1.0, 0.55]) beamBetween(G.gloss, [p[0], h + hh, p[1]], [q[0], h + hh, q[1]], 0.05, RED);
+        for (const hh of [1.0, 0.55]) tubeBetween(G.gloss, [p[0], h + hh, p[1]], [q[0], h + hh, q[1]], 0.024, INOX);
         const L = Math.hypot(q[0] - p[0], q[1] - p[1]), nP = Math.max(1, Math.round(L / 1.3));
         for (let k = 0; k <= nP; k++) { const t = k / nP, px = p[0] + (q[0] - p[0]) * t, pz = p[1] + (q[1] - p[1]) * t; beamBetween(G.gloss, [px, h, pz], [px, h + 1.0, pz], 0.045, RED); }
       }
@@ -222,13 +234,13 @@ export function buildArch(venue, M) {
       const lx = cx - (alongX ? s.up[0] * (tread / 2 + 0.006) : 0), lz = cz - (alongX ? 0 : s.up[1] * (tread / 2 + 0.006));
       G.emis.box(lx, top - 0.025, lz, alongX ? 0.012 : width - 0.1, 0.022, alongX ? width - 0.1 : 0.012, mul(WARM, 2.6));
     }
-    // corrimãos tubulares vermelhos dos dois lados (como no modelo do cliente), acompanhando a inclinação
+    // corrimão dos dois lados acompanhando a inclinação (vídeo v4_1): tubo duplo de inox claro; só os montantes são vermelhos
     const RED = rgb(0xc0271c);
     for (const side of [-1, 1]) {
       const off = side * (width / 2 - 0.06);
       const lo = alongX ? [s.x - s.up[0] * run / 2, s.z + off] : [s.x + off, s.z - s.up[1] * run / 2];
       const hi = alongX ? [s.x + s.up[0] * run / 2, s.z + off] : [s.x + off, s.z + s.up[1] * run / 2];
-      for (const hh of [0.95, 0.55]) beamBetween(G.gloss, [lo[0], h0 + hh + 0.12, lo[1]], [hi[0], h1 + hh, hi[1]], 0.05, RED);
+      for (const hh of [0.95, 0.55]) tubeBetween(G.gloss, [lo[0], h0 + hh + 0.12, lo[1]], [hi[0], h1 + hh, hi[1]], 0.024, INOX);
       const nP = Math.max(2, Math.round(run / 1.3));
       for (let k = 0; k <= nP; k++) { const t = k / nP, px = lo[0] + (hi[0] - lo[0]) * t, pz = lo[1] + (hi[1] - lo[1]) * t, py = h0 + dh * t; beamBetween(G.gloss, [px, py + (k ? 0 : 0.1), pz], [px, py + 0.95 + 0.12 * (1 - t), pz], 0.045, RED); }
     }
@@ -245,13 +257,14 @@ export function buildArch(venue, M) {
     const sp = stage.poly, h = stage.h, zs = sp.map((p) => p[1]), z0 = Math.min(...zs), z1 = Math.max(...zs), xs = sp.map((p) => p[0]), xBack = Math.min(...xs), xFront = Math.max(...xs);
     G.gloss.flat(sp, h, true, rgb(0x08090b));
     // piso do palco em xadrez preto e branco (vídeos v2_36, v3_42): casas de 0,6 m; as brancas são um cinza contido
-    // (o palco leva a luz principal: branco puro estourava na vista de cima e no iPhone), recortadas pelo contorno
-    { const S = 0.6, WHITE = [0.13, 0.13, 0.135], zm = (z0 + z1) / 2;
+    // (o palco leva a luz principal: branco puro estourava na vista de cima e no iPhone), recortadas pelo contorno.
+    // O material brilhante não usa textura: u = 2 nas casas brancas marca para o shader esmaecê-las no mapa (materials.js)
+    { const S = 0.6, WHITE = [0.13, 0.13, 0.135], zm = (z0 + z1) / 2, chk = () => CHECKER_UV;
       for (let i = Math.floor((xBack - xFront) / S) - 1; i * S + xFront < xFront + S; i++) for (let j = Math.floor((z0 - zm) / S) - 1; zm + j * S < z1 + S; j++) {
         if ((i + j) & 1) continue;
         const cx0 = xFront + i * S, cz0 = zm + j * S;
         let q = clipX(sp, cx0, true); q = clipX(q, cx0 + S, false); q = clipZ(q, cz0, true); q = clipZ(q, cz0 + S, false);
-        q = dedupe(q, 0.005); if (q.length >= 3) G.gloss.flat(q, h + 0.003, true, WHITE);
+        q = dedupe(q, 0.005); if (q.length >= 3) G.gloss.flat(q, h + 0.003, true, WHITE, chk);
       } }
     for (let i = 0; i < sp.length; i++) {
       const a = sp[i], b = sp[(i + 1) % sp.length], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
