@@ -107,6 +107,17 @@ self.addEventListener('fetch', (e) => {
 });
 `);
 
+// Netlify / Cloudflare Pages leem este arquivo: a página e o service worker sempre conferem a versão nova.
+await writeFile(path.join(OUT, '_headers'), `/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+`);
+
 await writeFile(path.join(OUT, 'LEIA-ME.txt'), `VILA JK · MAPA IMERSIVO — como publicar
 
 1) Suba TODOS os arquivos desta pasta para uma pasta do site (do jeito que estão: index.html, sw.js,

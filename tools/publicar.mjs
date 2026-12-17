@@ -1,0 +1,75 @@
+// Publica o mapa num endereço neutro do Netlify (https://<nome>.netlify.app/), pronto para mandar no WhatsApp.
+//   node tools/publicar.mjs            → publica de novo no mesmo site (ou cria o site na primeira vez)
+// O token do Netlify vai no cabeçalho Authorization. Fora da sessão de nuvem (onde o proxy injeta o token),
+// rode com NETLIFY_TOKEN=... no ambiente.
+// O id e o nome do site ficam em tools/netlify-site.json (não é segredo) para as próximas publicações.
+import { readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const STATE = path.join(ROOT, 'tools/netlify-site.json');
+const API = 'https://api.netlify.com/api/v1';
+const TOKEN = process.env.NETLIFY_TOKEN || 'token-injetado-pelo-proxy';
+const NOMES = ['vilajk-mapa', 'mapa-vilajk', 'vilajk-mapa-imersivo', 'vilajk-mapa-3d', 'mapa-vila-jk'];
+
+function api(method, rota, { json, file, type } = {}) {
+  const args = ['-sS', '-X', method, '-H', `Authorization: Bearer ${TOKEN}`, '-H', 'User-Agent: vilajk-publicar',
+    '-w', '\n%{http_code}', API + rota];
+  if (json) args.push('-H', 'Content-Type: application/json', '--data-binary', JSON.stringify(json));
+  if (file) args.push('-H', `Content-Type: ${type}`, '--data-binary', '@' + file);
+  const out = execFileSync('curl', args, { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const k = out.lastIndexOf('\n'), status = Number(out.slice(k + 1)), corpo = out.slice(0, k);
+  let dados = null; try { dados = JSON.parse(corpo); } catch { dados = corpo; }
+  return { status, dados };
+}
+
+// 1) o site: reaproveita o salvo ou cria com o primeiro nome livre
+let site = null;
+try { site = JSON.parse(await readFile(STATE, 'utf8')); } catch {}
+if (site) {
+  const r = api('GET', `/sites/${site.id}`);
+  if (r.status !== 200) { console.log(`site salvo não encontrado (${r.status}); criando outro`); site = null; }
+}
+if (!site) {
+  for (const nome of NOMES) {
+    const r = api('POST', '/sites', { json: { name: nome } });
+    if (r.status === 201 || r.status === 200) { site = { id: r.dados.id, nome: r.dados.name }; break; }
+    if (r.status === 401 || r.status === 403) throw new Error(`Netlify recusou o token (${r.status}): ${JSON.stringify(r.dados)}`);
+    console.log(`nome ${nome} indisponível (${r.status}: ${JSON.stringify(r.dados).slice(0, 160)})`);
+  }
+  if (!site) throw new Error('nenhum nome livre; acrescente opções em NOMES');
+  await writeFile(STATE, JSON.stringify(site, null, 2) + '\n');
+}
+const url = `https://${site.nome}.netlify.app/`;
+console.log('site:', url);
+
+// 2) o pacote com o endereço final (a prévia do WhatsApp precisa da imagem em endereço completo)
+execFileSync('node', ['build.mjs'], { cwd: ROOT, stdio: 'inherit' });
+execFileSync('node', ['tools/site.mjs', '--url', url], { cwd: ROOT, stdio: 'inherit' });
+const zip = path.join(ROOT, 'dist/vila-jk-site.zip');
+
+// 3) publica o zip e espera ficar no ar
+const d = api('POST', `/sites/${site.id}/deploys`, { file: zip, type: 'application/zip' });
+if (d.status >= 300) throw new Error(`falha ao enviar (${d.status}): ${JSON.stringify(d.dados).slice(0, 400)}`);
+let dep = d.dados;
+for (let t = 0; t < 60 && dep.state !== 'ready'; t++) {
+  if (dep.state === 'error') throw new Error('o Netlify acusou erro: ' + dep.error_message);
+  execFileSync('sleep', ['2']);
+  dep = api('GET', `/deploys/${dep.id}`).dados;
+}
+if (dep.state !== 'ready') throw new Error('o deploy não ficou pronto a tempo: ' + dep.state);
+
+// 4) confere se o que está no ar é exatamente o que foi gerado
+const no_ar = api('GET', `/deploys/${dep.id}/files`).dados;
+const sha = async (f) => createHash('sha1').update(await readFile(path.join(ROOT, 'dist/site', f))).digest('hex');
+let ok = true;
+for (const f of ['index.html', 'sw.js', 'manifest.webmanifest', 'previa.jpg']) {
+  const remoto = no_ar.find((x) => x.path === '/' + f);
+  const igual = remoto && remoto.sha === await sha(f);
+  if (!igual) ok = false;
+  console.log(`${igual ? 'ok ' : 'ERRO'} /${f}`);
+}
+console.log(`publicado: ${url} (deploy ${dep.id}, ${ok ? 'arquivos conferidos' : 'ARQUIVOS DIFERENTES'})`);
+if (!ok) process.exit(1);
