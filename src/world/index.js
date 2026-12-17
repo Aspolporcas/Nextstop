@@ -11,6 +11,7 @@ import { makeScreen, makeBeams, FloorReflection, Post } from './fx.js';
 import { Rig } from './camera.js';
 import { ROOF, roofFrame, roofGap, makeSky } from './roof.js';
 import { buildPalco } from './palco.js';
+import { buildPublico } from './publico.js';
 
 export async function createWorld({ canvas, venue } = {}) {
   if (!canvas || !venue || !Array.isArray(venue.places)) throw new Error('createWorld: informe { canvas, venue }.');
@@ -64,6 +65,7 @@ export async function createWorld({ canvas, venue } = {}) {
   buildPalco(venue, arch, U, T); // telão de 4 faces, cubos de LED, cabeças móveis, line arrays e lasers (antes do finalize)
   arch.finalize();
   scene.add(arch.group, P.group);
+  const pub = buildPublico(venue, arch, U); scene.add(pub.group); // público, bartenders, vitrines e TVs do bar central
   const screen = makeScreen(arch.anchors.screen, T.logo, U); scene.add(screen);
   const beams = makeBeams(arch.beams, U); scene.add(beams);
   const sky = makeSky(U, CEIL); arch.rig.add(sky); // céu noturno: só aparece pelo furo do teto
@@ -169,6 +171,7 @@ export async function createWorld({ canvas, venue } = {}) {
     const above = cam.position.y > CEIL - 0.1;
     arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, folhas do teto e céu
     beams.visible = cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
+    pub.apply(cam, mapMix, cut, pose);
     const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;
     const ro = roofSt.open; // teto aberto: um toque de luar no ambiente e um pouco menos de névoa
     hemi.intensity = lerp(0.2 + 0.09 * ro, 2.4, mapMix) + 1.2 * day;
@@ -301,6 +304,9 @@ export async function createWorld({ canvas, venue } = {}) {
       } catch (e) { console.warn('[world] setDaylight falhou', e); return Promise.resolve(); }
     },
     daylight() { return { value: daySt.value, target: daySt.target, moving: daySt.moving }; },
+    // Público em pé na pista (some sozinho no modo mapa). on: true/false.
+    setCrowd(on) { pub.setVisible(on !== false && on !== 0); if (!running && !disposed) renderMain(); },
+    crowd() { return { on: pub.visible(), people: pub.count, staff: pub.staff }; },
     mapPan(dx, dy) { if (isFinite(dx) && isFinite(dy)) rig.mapPan(dx, dy); },
     mapZoom(factor, clientX, clientY) {
       const b = canvas.getBoundingClientRect();

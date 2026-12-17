@@ -31,6 +31,7 @@ export function createApp({ world, venue, flat = false }) {
     bar: null,            // bar em foco na aba Bares
     look: { yaw: 0, pitch: 0, vyaw: 0 },
     roof: false,          // teto retrátil aberto?
+    people: true,         // público na pista visível?
     day: false,           // modo dia (claro)?
   };
   let flight = 0;         // contador para ignorar voos de câmera que foram substituídos
@@ -310,6 +311,20 @@ export function createApp({ world, venue, flat = false }) {
     try { localStorage.setItem('vilajk-dia', state.day ? '1' : '0'); } catch { /* sem armazenamento */ }
   }
   dayBtn.addEventListener('click', () => setDay(!state.day));
+
+  // ── público na pista (pessoas em pé, bartenders) ───────────────────────
+  const hasPeople = !flat && typeof world.setCrowd === 'function';
+  const peopleButtons = [...document.querySelectorAll('[data-people]')];
+  if (!hasPeople) body.dataset.nopeople = '';
+  function setPeople(on) {
+    if (!hasPeople) return;
+    state.people = !!on;
+    for (const b of peopleButtons) { b.setAttribute('aria-pressed', String(state.people)); b.title = state.people ? 'Esconder as pessoas' : 'Mostrar as pessoas'; }
+    thumbs.clear();
+    world.setCrowd(state.people);
+    try { localStorage.setItem('vilajk-pessoas', state.people ? '1' : '0'); } catch { /* sem armazenamento */ }
+  }
+  peopleButtons.forEach((b) => b.addEventListener('click', () => setPeople(!state.people)));
 
   // ── ponteiro no mapa (arrastar, zoom, toque) e na vista 360° ───────────
   const pointers = new Map();
@@ -616,6 +631,7 @@ export function createApp({ world, venue, flat = false }) {
     renderPanel(); applyFilter(); fitCanvas();
     world.start();
     try { if (localStorage.getItem('vilajk-dia') === '1') setDay(true, { immediate: true }); } catch { /* sem armazenamento */ }
+    { let on = true; try { on = localStorage.getItem('vilajk-pessoas') !== '0'; } catch { /* sem armazenamento */ } setPeople(on); }
     const link = readHash();
     if (link.place) {
       setRoof(true, { immediate: true });
@@ -634,5 +650,5 @@ export function createApp({ world, venue, flat = false }) {
     }
   }
 
-  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, setDay, openList, closeList };
+  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, setDay, setPeople, openList, closeList };
 }

@@ -104,6 +104,19 @@ body[data-view="map"] #shade { opacity: .75; }
 body:not([data-view="hero"]):not([data-view="scene"]) #roof, body[data-noroof] .roof { opacity: 0; visibility: hidden; pointer-events: none; }
 body[data-viewer] #roof { filter: blur(14px); opacity: .45; pointer-events: none; }
 
+/* ── público (pessoas na pista) ──────────────────────────────────────── */
+#people { position: fixed; z-index: 10; right: var(--pad); top: calc(clamp(104px, 17vh, 132px) + 46px); }
+#v-people { position: absolute; left: 14px; top: 118px; }
+.people svg .cut { opacity: 0; transition: opacity .3s; }
+.people svg .p2 { transition: opacity .3s; }
+.people[aria-pressed="false"] { color: rgba(255, 255, 255, .62); }
+.people[aria-pressed="false"] svg .cut { opacity: 1; }
+.people[aria-pressed="false"] svg .p2 { opacity: .35; }
+body:not([data-view="hero"]):not([data-view="scene"]) #people, body[data-nopeople] .people { opacity: 0; visibility: hidden; pointer-events: none; }
+body[data-noroof] #people { top: clamp(104px, 17vh, 132px); }
+body[data-noroof] #v-people { top: 76px; }
+body[data-viewer] #people { filter: blur(14px); opacity: .45; pointer-events: none; }
+
 /* ── modo dia / noite ────────────────────────────────────────────────── */
 #daylight { position: fixed; z-index: 10; right: var(--pad); bottom: calc(14px + var(--safe-b)); }
 body[data-view="loading"] #daylight, body[data-noday] #daylight { opacity: 0; visibility: hidden; pointer-events: none; }
