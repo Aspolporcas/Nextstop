@@ -29,11 +29,18 @@ function api(method, rota, { json, file, type } = {}) {
 let site = null;
 try { site = JSON.parse(await readFile(STATE, 'utf8')); } catch {}
 if (site) {
+  // só cria outro site se o salvo não existir mais (404); qualquer outro erro para tudo, para o link não mudar
   const r = api('GET', `/sites/${site.id}`);
-  if (r.status !== 200) { console.log(`site salvo não encontrado (${r.status}); criando outro`); site = null; }
+  if (r.status === 200) site.nome = r.dados.name;
+  else if (r.status === 404) { console.log('site salvo não existe mais (404); criando outro'); site = null; }
+  else throw new Error(`não consegui conferir o site salvo (${r.status}); rode de novo: ${JSON.stringify(r.dados).slice(0, 200)}`);
 }
 if (!site) {
   for (const nome of NOMES) {
+    // se um site com esse nome já é desta conta (ex.: o arquivo de estado se perdeu), reaproveita
+    const meus = api('GET', `/sites?name=${nome}&filter=all`);
+    const achado = meus.status === 200 && Array.isArray(meus.dados) && meus.dados.find((x) => x.name === nome);
+    if (achado) { site = { id: achado.id, nome }; break; }
     const r = api('POST', '/sites', { json: { name: nome } });
     if (r.status === 201 || r.status === 200) { site = { id: r.dados.id, nome: r.dados.name }; break; }
     if (r.status === 401 || r.status === 403) throw new Error(`Netlify recusou o token (${r.status}): ${JSON.stringify(r.dados)}`);
@@ -57,12 +64,16 @@ let dep = d.dados;
 for (let t = 0; t < 60 && dep.state !== 'ready'; t++) {
   if (dep.state === 'error') throw new Error('o Netlify acusou erro: ' + dep.error_message);
   execFileSync('sleep', ['2']);
-  dep = api('GET', `/deploys/${dep.id}`).dados;
+  const r = api('GET', `/deploys/${dep.id}`);
+  if (r.status === 200 && r.dados && r.dados.id) dep = r.dados;
+  else console.log(`consulta do deploy falhou (${r.status}); tentando de novo`);
 }
 if (dep.state !== 'ready') throw new Error('o deploy não ficou pronto a tempo: ' + dep.state);
 
 // 4) confere se o que está no ar é exatamente o que foi gerado
-const no_ar = api('GET', `/deploys/${dep.id}/files`).dados;
+const lista = api('GET', `/deploys/${dep.id}/files`);
+if (lista.status !== 200 || !Array.isArray(lista.dados)) throw new Error(`não consegui listar os arquivos do deploy (${lista.status})`);
+const no_ar = lista.dados;
 const sha = async (f) => createHash('sha1').update(await readFile(path.join(ROOT, 'dist/site', f))).digest('hex');
 let ok = true;
 for (const f of ['index.html', 'sw.js', 'manifest.webmanifest', 'previa.jpg']) {

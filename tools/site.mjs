@@ -92,8 +92,9 @@ await writeFile(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
 
 // service worker: guarda tudo na instalação; a página vem da rede quando há internet (pega a versão nova) e do
 // aparelho quando não há (ou quando a rede demora mais de 4 s). A versão do cache muda junto com a página.
-const FILES = ['./', './index.html', './manifest.webmanifest', './previa.jpg', ...icons.map(([f]) => './icones/' + f)];
-const ver = createHash('sha1').update(html).digest('hex').slice(0, 10);
+const FILES = ['./', './manifest.webmanifest', './previa.jpg', ...icons.map(([f]) => './icones/' + f)];
+const SW_REV = 2; // suba quando mudar a lógica do service worker abaixo (troca o cache de quem já abriu)
+const ver = createHash('sha1').update(html).update(String(SW_REV)).digest('hex').slice(0, 10);
 await writeFile(path.join(OUT, 'sw.js'), `// Vila JK · Mapa imersivo — funcionamento offline (gerado por tools/site.mjs)
 const CACHE = 'vilajk-${ver}';
 const FILES = ${JSON.stringify(FILES)};
@@ -110,12 +111,12 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   if (r.mode === 'navigate') {
     const rede = fetch(r).then((res) => {
-      if (res.ok) { const copia = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copia)); }
+      if (res.ok && !res.redirected) { const copia = res.clone(); caches.open(CACHE).then((c) => c.put('./', copia)); }
       return res;
     });
     const espera = new Promise((_, falha) => setTimeout(() => falha(new Error('lento')), 4000));
     e.respondWith(Promise.race([rede, espera])
-      .catch(() => caches.match('./index.html').then((m) => m || caches.match('./')).then((m) => m || rede)));
+      .catch(() => caches.match('./').then((m) => m || rede)));
     return;
   }
   e.respondWith(caches.match(r, { ignoreSearch: true }).then((m) => m || fetch(r)));

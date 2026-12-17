@@ -415,6 +415,8 @@ body[data-viewer] #stage { visibility: hidden; }
   .viewer-card { width: min(100%, calc((100vh - 120px) * 16 / 9)); }
   .viewer-foot { padding: 8px 10px 2px; }
   .viewer-foot h2 { font-size: 18px; }
+  /* celular deitado: o quadro é baixo e ‹ › ficavam sob Teto/Pessoas; descem para os cantos de baixo */
+  .viewer-frame .nav { top: auto; bottom: 12px; margin-top: 0; }
 }
 @media (hover: none) { #preview { display: none; } }
 @media (prefers-reduced-motion: reduce) {
