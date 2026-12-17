@@ -1,0 +1,22 @@
+VILA JK · MAPA IMERSIVO — como publicar
+
+1) Suba TODOS os arquivos desta pasta para uma pasta do site (do jeito que estão: index.html, sw.js,
+   manifest.webmanifest, previa.jpg e a pasta icones). Qualquer hospedagem de site serve (Hostinger, Locaweb,
+   HostGator, Netlify, Vercel, Cloudflare Pages...). O site precisa estar em https (cadeado).
+   Exemplo: se a pasta ficar em https://seusite.com.br/mapa/ , esse é o link para compartilhar.
+
+2) Compartilhe o link (WhatsApp, Instagram, e-mail). Quem abrir vê o mapa 3D no celular ou no computador.
+
+3) Sem internet: depois de abrir o link uma vez com internet, a página fica guardada no aparelho e abre e funciona
+   sem internet (mapa, vistas 360°, teto, modo dia/noite).
+   Para ficar com um ícone na tela do celular:
+   - iPhone (Safari): botão Compartilhar → "Adicionar à Tela de Início".
+   - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
+
+4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Depois de saber o
+   endereço final do site, troque no index.html a linha
+       <meta property="og:image" content="previa.jpg">
+   por (exemplo)
+       <meta property="og:image" content="https://seusite.com.br/mapa/previa.jpg">
+
+Observação: abrir o index.html direto do computador (dois cliques) também funciona sem internet.
