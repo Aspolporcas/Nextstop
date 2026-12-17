@@ -1,6 +1,6 @@
-// A casa funcionando: público em pé na pista, bartenders de jaleco branco, vitrines iluminadas e garrafinhas de água
-// no bar central e a parede de TVs ao lado dele (vídeo de referência do cliente).
-// Custo: 2 draw calls — público + bartenders (um InstancedMesh) e a decoração do bar (uma malha com atlas em canvas).
+// A casa funcionando: público em pé na pista, bartenders de jaleco branco (bar central e bar do mezanino) e a parede de
+// TVs ao lado do bar central (vídeo de referência do cliente). Geladeiras, copos e água dos bares: bares.js.
+// Custo: 2 draw calls — público + bartenders (um InstancedMesh) e a parede de TVs (uma malha com atlas em canvas).
 // Sem luzes reais: tudo é emissivo + bloom. O público some no modo mapa e abre um corredor até o palco na vista do lugar.
 import * as THREE from 'three';
 import { Geo, pointInPoly, rng, rgb } from './util.js';
@@ -120,10 +120,9 @@ function placeUpstairs(venue, arch, n, seed = 5) {
   return out;
 }
 
-// ------------------------------------------------------------------ atlas (1024²): 16 quadros de "vídeo" das TVs + vitrine
+// ------------------------------------------------------------------ atlas (1024²): 16 quadros de "vídeo" das TVs
 const TV = { cols: 4, rows: 4, w: 256, h: 144 };          // quadros 256×144 nos 576 px de cima
-const VIT = { x: 0, y: 600, w: 160, h: 380 };              // face da vitrine
-const WHITE = { x: 200, y: 620 };                          // pixel branco (garrafas, moldura)
+const WHITE = { x: 200, y: 620 };                          // pixel branco (moldura e caixa das TVs)
 function makeAtlas() {
   const S = 1024, cv = document.createElement('canvas'); cv.width = S; cv.height = S;
   const g = cv.getContext('2d'), rnd = rng(31);
@@ -157,21 +156,6 @@ function makeAtlas() {
     g.fillStyle = 'rgba(0,0,0,0.18)'; for (let yy = y; yy < y + TV.h; yy += 3) g.fillRect(x, yy, TV.w, 1);
     g.restore();
   }
-  // vitrine: luz branca-fria por dentro, três prateleiras com garrafas em silhueta, moldura escura
-  { const { x, y, w, h } = VIT;
-    const lg = g.createLinearGradient(x, y, x, y + h); lg.addColorStop(0, '#f4fbff'); lg.addColorStop(0.5, '#dfeefa'); lg.addColorStop(1, '#bcd3e6'); g.fillStyle = lg; g.fillRect(x, y, w, h);
-    const rg = g.createRadialGradient(x + w / 2, y + h * 0.4, 10, x + w / 2, y + h * 0.4, h * 0.6); rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(x, y, w, h);
-    for (let s = 0; s < 3; s++) {
-      const sy = y + 26 + s * ((h - 40) / 3), base = sy + (h - 40) / 3 - 10;
-      g.fillStyle = 'rgba(90,110,130,0.65)'; g.fillRect(x + 8, base, w - 16, 4);
-      for (let i = 0; i < 6; i++) {
-        const bx = x + 16 + i * ((w - 32) / 5.5) + rnd() * 4, bh = 50 + rnd() * 34, bw = 9 + rnd() * 5;
-        g.fillStyle = `rgba(${30 + rnd() * 40 | 0},${40 + rnd() * 40 | 0},${60 + rnd() * 50 | 0},0.78)`;
-        g.fillRect(bx - bw / 2, base - bh * 0.62, bw, bh * 0.62); g.fillRect(bx - 2.5, base - bh, 5, bh * 0.4);
-      }
-    }
-    g.strokeStyle = '#1a1d22'; g.lineWidth = 9; g.strokeRect(x + 4, y + 4, w - 8, h - 8);
-  }
   g.fillStyle = '#fff'; g.fillRect(WHITE.x - 8, WHITE.y - 8, 16, 16);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;
@@ -180,6 +164,7 @@ const auv = (px, py) => [px / 1024, 1 - py / 1024]; // pixel do canvas → uv (f
 
 // ------------------------------------------------------------------ montagem
 export function buildPublico(venue, arch, U) {
+  if (arch.bares) arch.bares.bind(U); // balcões e geladeiras (bares.js): modo dia e cor da cena
   const group = new THREE.Group();
   const bar = venue.bars.find((b) => b.id === 'bar-central' && b.island);
   const h0 = bar ? arch.LH[bar.level] || 0 : 0;
@@ -191,6 +176,11 @@ export function buildPublico(venue, arch, U) {
     const hw = bar.w / 2, hd = bar.d / 2, xi = 0.45 + 1.0; // logo atrás do balcão (lado de dentro do anel)
     for (const sx of [-1, 1]) for (const t of [-0.36, -0.12, 0.1, 0.33]) staff.push({ x: bar.x + sx * (hw - xi), z: bar.z + t * bar.d + sx * 0.4, y: h0, face: Math.atan2(sx, 0) });
     for (const sz of [-1, 1]) staff.push({ x: bar.x + sz * 0.9, z: bar.z + sz * (hd - xi), y: h0, face: Math.atan2(0, sz) });
+  }
+  const topo = venue.bars.find((b) => b.id === 'bar-topo');
+  if (topo) { // corredor entre o balcão e a bancada do fundo (o balcão olha para +z, para o salão)
+    const zc = topo.z - topo.d / 2 + 0.95;
+    for (const t of [-0.3, 0.12]) staff.push({ x: topo.x + t * topo.w, z: zc, y: arch.LH[topo.level] || 0, face: 0 });
   }
   const N = crowdPts.length + staff.length;
   const geo = personGeometry();
@@ -287,7 +277,7 @@ export function buildPublico(venue, arch, U) {
   crowd.instanceMatrix.needsUpdate = true; if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
   group.add(crowd);
 
-  // ---------- decoração do bar central + parede de TVs: uma malha com atlas ----------
+  // ---------- parede de TVs do bar central: uma malha com atlas ----------
   const atlas = makeAtlas();
   const G = new Geo(true);
   const WUV = auv(WHITE.x, WHITE.y);
@@ -311,37 +301,6 @@ export function buildPublico(venue, arch, U) {
     G.quad(A, B, Cc, D, c, uv);
   };
   const BOXG = new THREE.BoxGeometry(1, 1, 1);
-  const CYLG = new THREE.CylinderGeometry(1, 1, 1, 5, 1);
-
-  if (bar) {
-    const hw = bar.w / 2, hd = bar.d / 2, inw = 0.45, yTop = h0 + 1.1 + 0.035;
-    const vu = [auv(VIT.x, VIT.y + VIT.h), auv(VIT.x + VIT.w, VIT.y + VIT.h), auv(VIT.x + VIT.w, VIT.y), auv(VIT.x, VIT.y)];
-    const VC = [1.25, 1.32, 1.42];
-    const vitrine = (x, z) => {
-      const s = 0.46, H = 0.88, yc = yTop + H / 2;
-      for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) face(x + nx * s / 2, yc, z + nz * s / 2, s, H, nx, nz, vu, VC);
-      solid(x, yTop + H + 0.02, z, s + 0.03, 0.04, s + 0.03, [0.05, 0.05, 0.055]);      // tampa escura
-      solid(x, yTop + 0.03, z, s + 0.04, 0.06, s + 0.04, [0.03, 0.03, 0.035]);          // base
-    };
-    // garrafinhas de água azuis em fileiras (tampa clara)
-    const bottles = (x, z, along, nRows, nCols) => {
-      for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
-        const ox = along === 'z' ? (r - (nRows - 1) / 2) * 0.085 : (c - (nCols - 1) / 2) * 0.085;
-        const oz = along === 'z' ? (c - (nCols - 1) / 2) * 0.085 : (r - (nRows - 1) / 2) * 0.085;
-        solid(x + ox, yTop + 0.11, z + oz, 0.032, 0.22, 0.032, [0.06, 0.32, 1.25], 0, CYLG);
-      }
-    };
-    for (const sx of [-1, 1]) {
-      const x = bar.x + sx * (hw - inw) + sx * 0.06;
-      for (const t of [-0.3, 0.02, 0.3]) vitrine(x, bar.z + t * bar.d);
-      for (const t of [-0.42, -0.16, 0.16, 0.42]) bottles(x, bar.z + t * bar.d, 'z', 2, 6);
-    }
-    for (const sz of [-1, 1]) {
-      const z = bar.z + sz * (hd - inw) + sz * 0.06;
-      vitrine(bar.x - 1.6, z);
-      bottles(bar.x + 1.2, z, 'x', 2, 7);
-    }
-  }
 
   // parede de TVs: 2 fileiras × 4, pendurada no alto do lado oeste da ilha do bar central (de frente para a pista),
   // apoiada sobre o pórtico preto do bar — como no vídeo, onde as TVs aparecem logo acima do bar.
@@ -391,6 +350,7 @@ export function buildPublico(venue, arch, U) {
       const map = mapMix > 0.5 || cut > 0.5;
       crowd.visible = on && !map;
       if (deco) deco.visible = !map;
+      if (arch.bares) arch.bares.apply(map); // geladeiras, copos, painéis e patrocínio (bares.js) somem junto
       const seat = pose && pose.seat;
       RU.uHideOn.value = seat ? 1 : 0;
       RU.uCam.value.copy(cam.position); RU.uHideNear.value = seat ? 4.0 : 6.5; // ninguém grande colado na frente do quadro

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Geo, ccw, inset, pointInPoly, rectPoly, rgb, chamferBox, rng, dedupe } from './util.js';
 import { lmUV } from './textures.js';
 import { buildFixedRoof, buildLeaves, ROOF } from './roof.js';
+import { buildBares } from './bares.js';
 
 export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
 export const CUT = 3.7;       // altura do corte tipo maquete na vista de cima
@@ -12,7 +13,6 @@ export const REFLECT_LAYER = 1;
 const WARM = rgb(0xffb070), WARM_W = rgb(0xffd9b0), TEAL = rgb(0x39c6e0), AMBER = rgb(0xff9a3c);
 const RINGC = [1.0, 0.74, 0.46]; // anel de luz: branco-quente (não compete com as cores de categoria)
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const MQ_V = 0.625, MQ_SIGN_ASPECT = 352 / 2048; // atlas do bar ao lado do palco: estante embaixo (v < MQ_V), letreiro em cima
 const SV0 = 0.625; // atlas das placas: SAÍDA na faixa de cima (v ≥ SV0), pictogramas dos banheiros embaixo
 const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
 // Camarote em arquibancada (modelo do cliente): a plataforma indicada é fatiada em patamares, um por lounge, que
@@ -324,112 +324,9 @@ export function buildArch(venue, M) {
     }
   }
 
-  // ------------------------------------------------------------------ bares
-  const pendant = (x, y, z, top) => {
-    G.emis.add(BALL, mat4(x, y, z, 0.085, 0.11, 0.085), mul(rgb(0xffc27a), 6.5));
-    G.metal.add(CYL, mat4(x, y + 0.13, z, 0.11, 0.07, 0.11), C_BRASS);
-    beamBetween(G.metal, [x, y + 0.16, z], [x, top, z], 0.012, C_BLACKM);
-  };
-  // Balcão reto: c = centro, t = direção do comprimento, f = direção para o público; len/dep/h0
-  // estilo: 'onyx' (escuro com frente de ônix), 'light' (ilha central: balcão claro, como no modelo do cliente) ou
-  // 'white' (bar ao lado do palco, foto do cliente: branco liso banhado de ciano frio, sem banquetas, com pilhas de copos)
-  const CYAN = rgb(0x35d6ee);
-  const counter = (cx, cz, tx, tz, fx, fz, len, h0, stools = true, style = 'onyx') => {
-    const ry = Math.atan2(-tz, tx);
-    const a = [cx - tx * (len / 2 - 0.05) + fx * 0.318, cz - tz * (len / 2 - 0.05) + fz * 0.318], b = [cx + tx * (len / 2 - 0.05) + fx * 0.318, cz + tz * (len / 2 - 0.05) + fz * 0.318];
-    const left = (-tz * fx + tx * fz) > 0; // wall(left=true) olha para a esquerda de a→b = (−tz, tx)
-    if (style === 'white') {
-      const H = 1.16;
-      G.dark.add(CBOX, mat4(cx, h0 + H / 2, cz, len, H, 0.62, ry), rgb(0x8d9a9e));
-      G.gloss.add(CBOX, mat4(cx + fx * 0.04, h0 + H + 0.035, cz + fz * 0.04, len + 0.08, 0.07, 0.8, ry), rgb(0xc9d2d4));
-      // frente branca lisa acesa de ciano (mais clara em cima) + rodapé recuado escuro com fita ciano
-      G.emis.wall(a, b, h0 + 0.14, h0 + H - 0.02, left, [0.13, 0.42, 0.48]);
-      G.emis.wall([a[0] + fx * 0.006, a[1] + fz * 0.006], [b[0] + fx * 0.006, b[1] + fz * 0.006], h0 + H - 0.05, h0 + H - 0.02, left, mul(CYAN, 1.5));
-      G.dark.wall(a, b, h0, h0 + 0.14, left, rgb(0x050607));
-      G.emis.wall([a[0] + fx * 0.004, a[1] + fz * 0.004], [b[0] + fx * 0.004, b[1] + fz * 0.004], h0 + 0.1, h0 + 0.14, left, mul(CYAN, 2.2));
-      // pilhas de copos transparentes e azuis em cima do balcão
-      const rnd = rng(77), yT = h0 + H + 0.07;
-      for (const [t0, n, blue] of [[-0.44, 9, false], [-0.31, 6, true], [-0.12, 5, false], [0.06, 7, false], [0.2, 5, true], [0.4, 4, false]]) {
-        for (let k = 0; k < n; k++) {
-          const t = t0 * len + (k % 5) * 0.095, d = -0.14 + Math.floor(k / 5) * 0.11 + (rnd() - 0.5) * 0.02, hh = 0.12 + rnd() * 0.2;
-          G.gloss.add(CYL, mat4(cx + tx * t + fx * d, yT + hh / 2, cz + tz * t + fz * d, 0.036, hh, 0.036), blue ? [0.03, 0.2, 0.75] : [0.62, 0.7, 0.74]);
-        }
-      }
-      return;
-    }
-    const light = style === 'light';
-    // ilha central (vídeo): balcão preto com tampo escuro; a luz vem das vitrines brancas e do teto de LED
-    G.dark.add(CBOX, mat4(cx, h0 + 0.53, cz, len, 1.06, 0.62, ry), light ? rgb(0x121214) : C_DARK);
-    G.gloss.add(CBOX, mat4(cx + fx * 0.06, h0 + 1.1, cz + fz * 0.06, len + 0.1, 0.07, 0.86, ry), light ? rgb(0x0c0c0e) : rgb(0x0a0a0c));
-    const e0 = [a[0] + fx * 0.11, a[1] + fz * 0.11], e1 = [b[0] + fx * 0.11, b[1] + fz * 0.11];
-    if (light) { // frente preta lisa + só uma fita fina de LED fria embaixo do tampo
-      G.dark.wall(a, b, h0 + 0.02, h0 + 1.0, left, rgb(0x0b0b0d));
-      G.emis.wall(e0, e1, h0 + 1.035, h0 + 1.05, left, [0.35, 0.5, 0.85]);
-    } else {
-      // frente de ônix: a face olha para f
-      G.onyx.wall(a, b, h0 + 0.1, h0 + 1.0, left, [1, 1, 1], 0, len / 3.2, 0, 1);
-      G.emis.wall(e0, e1, h0 + 1.03, h0 + 1.06, left, mul(AMBER, 3.5));
-      G.emis.wall([a[0] + fx * 0.004, a[1] + fz * 0.004], [b[0] + fx * 0.004, b[1] + fz * 0.004], h0 + 0.02, h0 + 0.07, left, mul(AMBER, 2.4));
-      beamBetween(G.metal, [a[0] + fx * 0.25, h0 + 0.24, a[1] + fz * 0.25], [b[0] + fx * 0.25, h0 + 0.24, b[1] + fz * 0.25], 0.035, C_BRASS); // apoio de pé
-    }
-    if (false && light) { // (retirado: prateleira retroiluminada quente não aparece no vídeo) // lado de dentro (de quem atende): prateleira baixa de garrafas retroiluminada, vista através do vão
-      const i0 = [a[0] - fx * 0.64, a[1] - fz * 0.64], i1 = [b[0] - fx * 0.64, b[1] - fz * 0.64];
-      G.shelf.wall(i0, i1, h0 + 0.12, h0 + 0.98, !left, [1, 1, 1], 0, Math.max(1, Math.round(len / 4.5)), 0.34, 1);
-    }
-    if (false && stools) { /* pedido do cliente: nenhum bar tem banqueta */ const n = Math.floor((len - 0.6) / 1.05); for (let k = 0; k < n; k++) { const t = (k - (n - 1) / 2) * 1.05; barStools.push({ x: cx + tx * t + fx * 0.78, z: cz + tz * t + fz * 0.78, h: h0, lx: cx + tx * t + fx * 0.3, lz: cz + tz * t + fz * 0.3 }); } }
-  };
-  const shelfWall = (a, b, y0, y1, left) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); G.shelf.wall(a, b, y0, y1, left, [1, 1, 1], 0, Math.max(1, Math.round(L / 4.5)), 0, 1); };
-  for (const b of venue.bars) {
-    const h0 = LH[b.level];
-    if (b.island) {
-      // ilha (vídeo): anel de balcão preto com vão livre no meio + pórtico preto (sem moldura dourada nem pendentes)
-      const hw = b.w / 2, hd = b.d / 2, inw = 0.45;
-      counter(b.x - hw + inw, b.z, 0, 1, -1, 0, b.d - 0.1, h0, true, 'light');
-      counter(b.x + hw - inw, b.z, 0, 1, 1, 0, b.d - 0.1, h0, true, 'light');
-      counter(b.x, b.z - hd + inw, 1, 0, 0, -1, b.w - 1.5, h0, true, 'light');
-      counter(b.x, b.z + hd - inw, 1, 0, 0, 1, b.w - 1.5, h0, true, 'light');
-      const yc = h0 + 3.55, fr = rectPoly(b.x, b.z, b.w - 0.9, b.d - 0.9), fi = rectPoly(b.x, b.z, b.w - 1.3, b.d - 1.3);
-      for (let i = 0; i < 4; i++) {
-        const p = fr[i], q = fr[(i + 1) % 4], pi = fi[i], qi = fi[(i + 1) % 4];
-        beamBetween(G.metal, [p[0], yc, p[1]], [q[0], yc, q[1]], 0.16, C_BLACKM);
-        beamBetween(G.metal, [p[0], yc, p[1]], [p[0], CEIL, p[1]], 0.03, C_BLACKM);
-      }
-      anchors[b.id] = new THREE.Vector3(b.x, h0 + 3.0, b.z);
-      anchors[b.id + ':info'] = { island: true, x: b.x, z: b.z, w: b.w, d: b.d, h: h0 };
-      continue;
-    }
-    // bar de parede: descobre de que lado está o fundo (fora do contorno)
-    const alongX = b.w >= b.d, len = alongX ? b.w : b.d, dep = alongX ? b.d : b.w;
-    const tx = alongX ? 1 : 0, tz = alongX ? 0 : 1;
-    let bn = [-tz, tx]; // candidato a normal do fundo
-    const niche = niches.find((n) => n.ref === b);
-    if (niche) bn = niche.n; else if (inside(b.x + bn[0] * (dep / 2 + 0.6), b.z + bn[1] * (dep / 2 + 0.6))) bn = [-bn[0], -bn[1]];
-    const fx = -bn[0], fz = -bn[1];
-    const bcx = b.x + bn[0] * (dep / 2 - 0.07), bcz = b.z + bn[1] * (dep / 2 - 0.07);
-    const a = [bcx - tx * (len / 2 - 0.2), bcz - tz * (len / 2 - 0.2)], c = [bcx + tx * (len / 2 - 0.2), bcz + tz * (len / 2 - 0.2)];
-    const left = (-tz * fx + tx * fz) > 0;
-    if (niche) { // bar ao lado do palco: estante escura de nichos com fundo âmbar (metade de baixo do atlas)
-      G.marquee.wall(a, c, h0 + 0.95, h0 + niche.h - 0.08, left, [1, 1, 1], 0, 1, 0, MQ_V);
-    } else shelfWall(a, c, h0 + 1.0, h0 + 2.7, left);
-    G.dark.add(CBOX, mat4(b.x + bn[0] * (dep / 2 - 0.32), h0 + 0.48, b.z + bn[1] * (dep / 2 - 0.32), alongX ? len - 0.3 : 0.5, 0.96, alongX ? 0.5 : len - 0.3), C_DARK);
-    const fcx = b.x + fx * (dep / 2 - 0.42), fcz = b.z + fz * (dep / 2 - 0.42);
-    counter(fcx, fcz, tx, tz, fx, fz, len - 0.5, h0, !niche, niche ? 'white' : 'onyx');
-    const top = niche ? niche.h : h0 + 3.3;
-    if (!niche) for (let t = -len / 2 + 1; t <= len / 2 - 0.9; t += 1.5) pendant(fcx + tx * t + fx * 0.05, h0 + 2.15, fcz + tz * t + fz * 0.05, top);
-    else {
-      // letreiro "#BRILHA JK" (letras-caixa vermelhas com lâmpadas) pendurado sobre o balcão, de frente para o salão
-      const sl = Math.min(len - 0.6, 7.0), sh = sl * MQ_SIGN_ASPECT, sy = niche.h + 0.12, px = fcx + fx * 0.75, pz = fcz + fz * 0.75;
-      G.marquee.wall([px - tx * sl / 2, pz - tz * sl / 2], [px + tx * sl / 2, pz + tz * sl / 2], sy, sy + sh, left, [1, 1, 1], 0, 1, MQ_V + 0.01, 1);
-      for (const t of [-0.42, -0.14, 0.14, 0.42]) beamBetween(G.metal, [px + tx * sl * t - fx * 0.03, sy + sh * 0.5, pz + tz * sl * t - fz * 0.03], [px + tx * sl * t - fx * 0.03, CEIL, pz + tz * sl * t - fz * 0.03], 0.02, C_BLACKM);
-      // forro escuro do nicho com embutidos quentes
-      for (let t = -len / 2 + 0.9; t <= len / 2 - 0.8; t += 1.5) G.emis.add(DISC, mat4(b.x + tx * t, niche.h - 0.012, b.z + tz * t, 0.07, 1, 0.07), mul(WARM, 2.6));
-    }
-    if (!niche) { // sanca de luz acima das prateleiras
-      G.emis.wall([a[0] + fx * 0.02, a[1] + fz * 0.02], [c[0] + fx * 0.02, c[1] + fz * 0.02], h0 + 2.78, h0 + 2.84, left, mul(AMBER, 3.2));
-    }
-    anchors[b.id] = new THREE.Vector3(b.x + fx * 0.3, h0 + 2.75, b.z + fz * 0.3);
-    anchors[b.id + ':info'] = { island: false, x: b.x, z: b.z, w: b.w, d: b.d, h: h0, f: [fx, fz], t: [tx, tz], len, sign: !!niche };
-  }
+  // ------------------------------------------------------------------ bares (bares.js: balcões brancos, geladeiras, painéis azuis,
+  // letreiro #BRILHA JK e patrocínio de parede)
+  const bares = buildBares(venue, { G, LH, niches, inside, anchors, CEIL, REFLECT_LAYER });
 
   // ------------------------------------------------------------------ nichos (bar do fundo, saída oeste): caixa para fora da parede
   for (const n of niches) {
@@ -530,7 +427,9 @@ export function buildArch(venue, M) {
 
   // ------------------------------------------------------------------ malhas (finalize() é chamado depois de places.js)
   const group = new THREE.Group(), rig = new THREE.Group(), ceilG = new THREE.Group();
+  bares.attach(group);
   const out = { G, group, rig, ceilG, ring: R, beams, barStools, anchors, platAt, floorAt, inside, outline, plats, stage, LH, railRuns, niches, meshes: null };
+  out.bares = bares; // publico.js liga os uniformes de dia/cor da cena (bares.bind) e a visibilidade por vista (bares.apply)
   out.finalize = () => {
   const mesh = (geo, material, parent, reflect = false, order = 0) => {
     if (!geo.count) return null;
