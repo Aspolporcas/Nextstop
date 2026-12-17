@@ -27,12 +27,13 @@ function makeAtlas() {
   const g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, 512, 128);
   g.fillStyle = '#fff'; g.fillRect(416, 0, 96, 128);
-  // placa: caixa vermelha, filete branco, traços brancos genéricos (sem palavra) e uma seta
+  // placa: caixa vermelha, filete branco, "SAÍDA" e uma seta
   g.fillStyle = '#d8101e'; g.fillRect(0, 0, 384, 128);
   g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4; g.strokeRect(12, 12, 360, 104);
   g.fillStyle = '#fff';
-  const bar = (x, y, w, h) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, h / 2) : g.rect(x, y, w, h); g.fill(); };
-  bar(40, 38, 150, 16); bar(40, 64, 112, 10); bar(40, 84, 132, 10); bar(206, 38, 46, 16);
+  // texto "SAÍDA" (cliente: as placas vermelhas são de saída)
+  g.font = '800 64px "Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('SAÍDA', 146, 68, 220);
   // seta →
   g.fillRect(270, 56, 52, 16);
   g.beginPath(); g.moveTo(312, 38); g.lineTo(350, 64); g.lineTo(312, 90); g.closePath(); g.fill();
@@ -133,7 +134,7 @@ export function buildTeto(venue, arch, M, U) {
   const cPink = mul(PINK, TETO.LED_K), cPurple = mul(PURPLE, TETO.LED_K), cMid = mul(mix(PINK, PURPLE, 0.5), TETO.LED_K);
 
   // ---- pista: ilha de forro em zigue-zague, dois degraus, contornos concêntricos
-  const CI = [13.5, 5.2];
+  const CI = [14.7, 5.08]; // centro do telão de 4 faces (sobre o bar central): o rebaixo e os LEDs ficam em volta dele
   const A = [[-1.5, -5.5], [6, -3.2], [12.5, -6.6], [20, -4.2], [29, -6.6], [29.8, 2.5], [26.5, 7.5], [29.8, 16.8], [19.5, 14.2], [11, 17.2], [3.5, 13.8], [-2, 16.5], [-1.2, 10.5], [-3.6, 5], [0.2, 0.5]];
   const B = scale(A, CI, 0.62);
   soffit(A, yA, CEIL, cPink);

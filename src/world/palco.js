@@ -18,7 +18,8 @@ const CYL = new THREE.CylinderGeometry(1, 1, 1, 12);
 const DISC = new THREE.CircleGeometry(1, 14);
 
 // telão central (posição em planta, base, altura, meia-largura embaixo/em cima)
-export const TELAO = { x: 1.2, z: 5.4, y0: 5.8, y1: 7.9, b: 1.4, t: 2.0 }; // menor, para caber inteiro na abertura (vídeo: distância média)
+// Cliente: o telão de 4 faces fica pendurado em cima do bar central, no forro rebaixado com os desenhos de LED em volta.
+export const TELAO = { x: 14.7, z: 5.08, y0: 6.0, y1: 8.3, b: 1.7, t: 2.3 };
 
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 function bar(geo, a, b, t, col) { // barra de seção quadrada entre dois pontos

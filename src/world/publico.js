@@ -347,7 +347,7 @@ export function buildPublico(venue, arch, U) {
   if (bar) {
     const ux = 0, uz = 1, nx = -1, nz = 0;
     const cx = bar.x - bar.w / 2 + 0.6, cz = bar.z;
-    const tw = 1.6, th = 0.9, gap = 0.12, W = 4 * tw + 3 * gap + 0.5, y0 = 3.95;
+    const tw = 1.6, th = 0.9, gap = 0.12, W = 4 * tw + 3 * gap + 0.5, y0 = 3.3; // abaixo do telão de 4 faces, que fica logo acima do bar
     const ry = Math.atan2(nx, nz);
     solid(cx + nx * 0.14, y0 + 1.06, cz + nz * 0.14, W, 2.5, 0.28, [0.012, 0.012, 0.014], ry); // caixa preta que segura as TVs
     for (const s2 of [-1, 1]) solid(cx + nx * 0.14, (y0 + 2.31 + 8.85) / 2, cz + uz * s2 * W * 0.4, 0.03, 8.85 - y0 - 2.31, 0.03, [0.03, 0.03, 0.035], ry); // cabos até o forro
