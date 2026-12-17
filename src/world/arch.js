@@ -18,6 +18,7 @@ const RINGC = [1.0, 0.74, 0.46]; // anel de luz: branco-quente (não compete com
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const SV0 = 0.625; // atlas das placas: SAÍDA na faixa de cima (v ≥ SV0), pictogramas dos banheiros embaixo
 const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
+const RAIL_H = 1.05, RAIL_T = 0.14; // murinho do guarda-corpo dos camarotes: altura (cintura) e espessura
 // Camarote em arquibancada (modelo do cliente): a plataforma indicada é fatiada em patamares, um por lounge, que
 // descem em direção ao palco. O patamar onde chega a escada fica na altura nominal do nível; cada patamar mais longe
 // do palco sobe `up`, cada um mais perto desce `down`. Só alturas mudam: x,z dos lugares ficam como em venue.json.
@@ -183,13 +184,15 @@ export function buildArch(venue, M) {
         edgeRuns.push([p0, p1, ox, oz, low, p.h]);
         if (stairMouth(qx, qz, ux, uz)) continue; // boca de escada: sem guarda-corpo
         if (p.tier && p.h - low < CAM_TIERS.railMin) continue; // degrau entre patamares da arquibancada: sem guarda-corpo
-        // guarda-corpo preto (montantes + corrimão + barra intermediária), como no modelo do cliente
+        // guarda-corpo dos camarotes (cliente): murinho preto MACIÇO até a cintura, não vazado — face de fora alinhada com
+        // a testeira, 14 cm de espessura, tampa em cima e cabeceiras nas pontas de cada trecho
+        const yT = p.h + RAIL_H, i0 = [p0[0] - ox * RAIL_T, p0[1] - oz * RAIL_T], i1 = [p1[0] - ox * RAIL_T, p1[1] - oz * RAIL_T];
+        G.dark.wall(p0, p1, p.h, yT, false, C_DARK2);  // face de fora (continua a testeira)
+        G.dark.wall(i1, i0, p.h, yT, false, C_RAIL);   // face de dentro (lado do camarote)
+        G.dark.quad([p0[0], yT, p0[1]], [i0[0], yT, i0[1]], [i1[0], yT, i1[1]], [p1[0], yT, p1[1]], C_RAIL); // tampa
+        G.dark.wall(i0, p0, p.h, yT, false, C_RAIL);   // cabeceiras (ficam escondidas entre trechos vizinhos)
+        G.dark.wall(p1, i1, p.h, yT, false, C_RAIL);
         const g0 = [p0[0] - ox * 0.06, p0[1] - oz * 0.06], g1 = [p1[0] - ox * 0.06, p1[1] - oz * 0.06];
-        beamBetween(G.dark, [g0[0], p.h + 1.05, g0[1]], [g1[0], p.h + 1.05, g1[1]], 0.065, C_RAIL);
-        beamBetween(G.dark, [g0[0], p.h + 0.56, g0[1]], [g1[0], p.h + 0.56, g1[1]], 0.03, C_RAIL);
-        beamBetween(G.dark, [g0[0], p.h + 0.1, g0[1]], [g1[0], p.h + 0.1, g1[1]], 0.03, C_RAIL);
-        if (k % 2 === 0) beamBetween(G.dark, [g0[0], p.h, g0[1]], [g0[0], p.h + 1.05, g0[1]], 0.05, C_RAIL);
-        if (k === steps - 1) beamBetween(G.dark, [g1[0], p.h, g1[1]], [g1[0], p.h + 1.05, g1[1]], 0.05, C_RAIL);
         railRuns.push([g0, g1, p.h]);
       }
     }
