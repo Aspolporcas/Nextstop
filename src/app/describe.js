@@ -22,14 +22,25 @@ export function createDescriber(venue) {
     return p.x < 8 ? 'meio do salão' : 'fundo do salão';
   }
 
+  // Pilar no caminho da vista: a linha do lugar até o centro do palco passa a menos de 0,9 m de um dos pilares do salão.
+  function pillarInView(p) {
+    const [bx, bz] = venue.stage.focus, dx = bx - p.x, dz = bz - p.z, L = dx * dx + dz * dz;
+    return (venue.pillars || []).some((q) => {
+      const t = ((q.x - p.x) * dx + (q.z - p.z) * dz) / L;
+      return t > 0.05 && t < 0.95 && Math.hypot(p.x + t * dx - q.x, p.z + t * dz - q.z) < 0.9;
+    });
+  }
+
   function describe(p) {
     const cat = venue.categories[p.kind];
+    const pillar = pillarInView(p);
     return {
       kicker: `${levelLabel[p.level]} · ${cat.label}`,
       title: p.name,
       number: String(p.number),
       capacity: `Até ${p.capacity} pessoas`,
-      desc: `Até ${p.capacity} pessoas · ${zone(p)}`,
+      desc: `Até ${p.capacity} pessoas · ${zone(p)}${pillar ? ' · tem um pilar na frente da vista do palco' : ''}`,
+      pillar,
       level: levelLabel[p.level],
       color: cat.color,
       aria: `${p.name}, até ${p.capacity} pessoas, ${levelLabel[p.level].toLowerCase()}`,

@@ -18,6 +18,9 @@ const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
 // Camarote em arquibancada (modelo do cliente): a plataforma indicada é fatiada em patamares, um por lounge, que
 // descem em direção ao palco. O patamar onde chega a escada fica na altura nominal do nível; cada patamar mais longe
 // do palco sobe `up`, cada um mais perto desce `down`. Só alturas mudam: x,z dos lugares ficam como em venue.json.
+// Cliente (vídeo da casa funcionando): dois pilares pretos do piso ao teto no meio do salão, na borda do teto retrátil,
+// alinhados com as pontas do palco — com os cubos de LED presos neles. Ficam no mapa para mostrar que podem tapar a vista.
+export const PILARES = [{ x: -7.0, z: -0.34 }, { x: -7.0, z: 11.16 }], PILAR_W = 0.7; // mesmos valores de venue.json "pillars" (usados no texto dos lugares)
 export const CAM_TIERS = { platform: 'camarote-arco', up: 0.25, down: 0.15, railMin: 0.5 };
 // recorta um polígono pela faixa x0 ≤ x ≤ x1 (Sutherland–Hodgman, um semiplano de cada vez)
 function clipX(poly, x, keepGreater) {
@@ -273,6 +276,12 @@ export function buildArch(venue, M) {
     // line arrays, cubos de LED e lasers: palco.js
   }
 
+  // ------------------------------------------------------------------ pilares do salão (piso ao teto)
+  for (const p of PILARES) {
+    const w = PILAR_W / 2, poly = [[p.x - w, p.z - w], [p.x + w, p.z - w], [p.x + w, p.z + w], [p.x - w, p.z + w]];
+    G.dark.prism(poly, 0, CEIL, rgb(0x141417), { top: false });
+    G.cap.flat(poly.map(([x, z]) => [x + (x > p.x ? 0.06 : -0.06), z + (z > p.z ? 0.06 : -0.06)]), CUT - 0.012, true); // tampa no corte do mapa
+  }
   // ------------------------------------------------------------------ blocos (apoio, bastidor)
   for (const b of venue.blocks) {
     const h0 = LH[b.level], top = b.level === 'pista' ? 5.2 : h0 + 2.7;

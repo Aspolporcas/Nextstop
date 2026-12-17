@@ -9,6 +9,7 @@
 // Chame buildPalco(venue, arch, U, T) ANTES de arch.finalize().
 import * as THREE from 'three';
 import { rgb } from './util.js';
+import { PILARES } from './arch.js';
 
 const MAG = rgb(0xff2bd0);
 const C_BODY = rgb(0x0c0c0e), C_GRILL = rgb(0x1b1c20), C_PIPE = rgb(0x26282c);
@@ -77,13 +78,10 @@ export function buildPalco(venue, arch, U, T) {
   };
   if (S) {
     const { tx, ty, z0, z1, h } = S;
-    // torres no palco, nas quinas da frente (atrás do pórtico, fora da cabine do DJ)
-    for (const zz of [z0 + 1.6, z1 - 1.6]) {
-      const xx = tx - 1.45;
-      bar(G.rigMetal, [xx, h, zz], [xx, 6.4, zz], 0.22, C_PIPE);
-      box(G.rigMetal, xx, h + 0.05, zz, 0.8, 0.1, 0.8, C_BODY);
-      cluster(xx, h + 1.9, zz, 0.56);
-      cluster(xx, h + 4.25, zz, 0.56);
+    // cubos de LED presos nos dois pilares do salão (vídeo: dois blocos 2×2 em cada pilar, acima do público)
+    for (const p of PILARES) {
+      cluster(p.x + 0.66, 3.4, p.z, 0.56); // na face do pilar voltada para a pista
+      cluster(p.x + 0.66, 5.6, p.z, 0.56);
     }
     // braços além das pontas do pórtico com um cubo pendurado em cada (par suspenso)
     for (const [sgn, zEnd] of [[-1, z0 - 0.6], [1, z1 + 0.6]]) {

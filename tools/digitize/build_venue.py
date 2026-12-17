@@ -194,6 +194,8 @@ def main():
         ring=dict(x=pt(RING['c'])[0], z=pt(RING['c'])[1], rIn=m(RING['r_in']), rOut=m(RING['r_out'])),
         bars=with_rect(BARS), exits=with_rect(EXITS), stairs=with_rect(STAIRS), blocks=with_rect(BLOCKS),
         places=places,
+        # pilares do salão (vídeo da casa funcionando): na borda do teto retrátil, alinhados com as pontas do palco
+        pillars=[dict(x=-7.0, z=-0.34, w=0.7), dict(x=-7.0, z=11.16, w=0.7)],
     )
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, 'w', encoding='utf-8') as f:

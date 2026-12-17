@@ -4,6 +4,7 @@
 // Sem luzes reais: tudo é emissivo + bloom. O público some no modo mapa e abre um corredor até o palco na vista do lugar.
 import * as THREE from 'three';
 import { Geo, pointInPoly, rng, rgb } from './util.js';
+import { PILARES } from './arch.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
 const mat4 = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(new V3(x, y, z), new Q().setFromAxisAngle(UP, ry), new V3(sx, sy, sz));
@@ -86,6 +87,7 @@ function placeCrowd(venue, arch, target, seed = 11) {
     if (rnd() > weight(x, z)) continue;
     if (!arch.inside(x, z) || distPoly(x, z, arch.outline) !== 0) continue;
     if (distEdge(x, z, arch.outline) < 0.7 || blocked(x, z) || near(x, z)) continue;
+    if (PILARES.some((pl) => Math.hypot(pl.x - x, pl.z - z) < 0.9)) continue; // ninguém dentro dos pilares
     const q = { x, z, y: 0 }; pts.push(q);
     const k = key(Math.floor(x / cell), Math.floor(z / cell)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q);
   }
