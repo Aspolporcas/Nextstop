@@ -14,6 +14,11 @@ const OUT = path.join(ROOT, 'dist/site'), ZIP = path.join(ROOT, 'dist/vila-jk-si
 const i = process.argv.indexOf('--url');
 let url = i > -1 ? process.argv[i + 1] : '';
 if (url && !url.endsWith('/')) url += '/';
+// sem --url, usa o endereço do site já publicado pelo tools/publicar.mjs (se houver)
+if (!url) {
+  try { url = `https://${JSON.parse(await readFile(path.join(ROOT, 'tools/netlify-site.json'), 'utf8')).nome}.netlify.app/`; }
+  catch { console.warn('aviso: sem --url a prévia do WhatsApp fica sem imagem (publique com node tools/publicar.mjs)'); }
+}
 
 const NAME = 'Vila JK · Mapa imersivo', SHORT = 'Vila JK', BG = '#05060a';
 
@@ -133,11 +138,9 @@ await writeFile(path.join(OUT, 'LEIA-ME.txt'), `VILA JK · MAPA IMERSIVO — com
    - iPhone (Safari): botão Compartilhar → "Adicionar à Tela de Início".
    - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
 
-4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Depois de saber o
-   endereço final do site, troque no index.html a linha
-       <meta property="og:image" content="previa.jpg">
-   por (exemplo)
-       <meta property="og:image" content="https://seusite.com.br/mapa/previa.jpg">
+4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Este pacote
+   já sai com o endereço ${url || '(nenhum — gere de novo com --url https://endereco-do-site/)'}; se for publicar em
+   outro endereço, gere de novo com: node tools/site.mjs --url https://endereco-do-site/
 
 Observação: abrir o index.html direto do computador (dois cliques) também funciona sem internet.
 `);

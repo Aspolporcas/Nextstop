@@ -13,10 +13,8 @@ VILA JK · MAPA IMERSIVO — como publicar
    - iPhone (Safari): botão Compartilhar → "Adicionar à Tela de Início".
    - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
 
-4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Depois de saber o
-   endereço final do site, troque no index.html a linha
-       <meta property="og:image" content="previa.jpg">
-   por (exemplo)
-       <meta property="og:image" content="https://seusite.com.br/mapa/previa.jpg">
+4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Este pacote
+   já sai com o endereço https://vilajk-mapa.netlify.app/; se for publicar em
+   outro endereço, gere de novo com: node tools/site.mjs --url https://endereco-do-site/
 
 Observação: abrir o index.html direto do computador (dois cliques) também funciona sem internet.
