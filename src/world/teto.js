@@ -29,7 +29,7 @@ export const TETO = {
   PILAR_HALO: 0.22,  // halo que elas jogam nas faces do pilar (aditivo, some de dia)
   PILAR_Y0: 0.4,     // onde as mangueiras dos pilares terminam (m acima do piso)
 };
-// Atlas 512×512. Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
+// Atlas desenhado em coordenadas 512×512 (canvas de 1024 px, escala 2: a placa SPATEN é grande). Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
 // para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (triângulo invertido).
 // Fitas de LED: u = 0,86 → cor fixa (a do vértice); u = 0,97 → cor da cena, tom A→B codificado em v (0,765..0,985).
 const V_TOP = 0.75, SIGN_U1 = 0.75;
@@ -55,8 +55,8 @@ function drawSpaten(g, y0) {
 }
 
 function makeAtlas() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-  const g = c.getContext('2d');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+  const g = c.getContext('2d'); g.scale(2, 2);
   g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
   g.fillStyle = '#fff'; g.fillRect(416, 0, 96, 128);
   drawSpaten(g, 128);
@@ -253,7 +253,7 @@ export function buildTeto(venue, arch, M, U) {
     [32.04, -2.5, -1, 0], [32.04, 11.5, -1, 0],      // parede leste da pista
     [9.5, 18.59, 0, -1], [20.5, 18.59, 0, -1],       // parede sul
     [28.2, -8.34, 0, 1],                             // canto nordeste
-    [17.2, -11.99, 0, 1],                            // fundo do camarote 10
+    [22.6, -11.99, 0, 1],                            // fundo do camarote 10 (à direita da placa SPATEN)
     [-32.04, 17.6, 1, 0],                            // sobre a saída do fumódromo (pista)
     [-12.5, 21.89, 0, -1],                           // parede sudoeste
     [8.12, -21.89, 0, 1],                            // sobre a saída do fumódromo (mezanino)
@@ -276,32 +276,34 @@ export function buildTeto(venue, arch, M, U) {
   // (x, z) = ponto 8 cm à frente da parede; yaw = para onde a face olha (0 = +z).
   const SP_RATIO = 376 / 504, rs = rng(1397);
   const spaten = (x, z, yTip, yaw, SW, gap) => {
+    const tk = Math.max(0.05, SW * 0.012), bt = Math.max(0.032, SW * 0.0055); // espessura do contorno e das barras
     const SH = SW * SP_RATIO, r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SH;
     const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
     const q = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
     const panelK = [0.7, 0.7, 0.7]; // letras brancas abaixo do limiar do bloom (só o contorno dourado brilha)
     L.tri(W(-SW / 2, yTop, 0.016), W(0, yTip, 0.016), W(SW / 2, yTop, 0.016), panelK, SP_TL, SP_TIP, SP_TR);
     const gold = mul(GOLD, TETO.SPATEN_K);
-    tube(W(-SW / 2 - 0.02, yTop + 0.02), W(0, yTip - 0.03), 0.05, gold); // contorno dourado do V
-    tube(W(0, yTip - 0.03), W(SW / 2 + 0.02, yTop + 0.02), 0.05, gold);
-    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.03)), q, new THREE.Vector3(SW + 0.06, 0.06, 0.05)), C_HW); // aresta de cima
+    tube(W(-SW / 2 - tk / 2, yTop + tk / 2), W(0, yTip - tk / 2), tk, gold); // contorno dourado do V
+    tube(W(0, yTip - tk / 2), W(SW / 2 + tk / 2, yTop + tk / 2), tk, gold);
+    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + tk / 2)), q, new THREE.Vector3(SW + tk, tk, 0.05)), C_HW); // aresta de cima
     // barras de luz penduradas numa haste preta acima da placa, presa na parede por dois suportes
-    const N = 12, yRod = Math.min(yTop + 0.85, underside(x, z) - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
+    const N = Math.round(SW * 3), yRod = Math.min(yTop + 0.85, underside(x, z) - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yRod)), q, new THREE.Vector3(SW + 0.2, 0.04, 0.04)), C_HW);
     for (let i = 0; i < N; i++) {
       const sx = -SW / 2 + 0.18 + (i * (SW - 0.36)) / (N - 1), len = (0.32 + 0.6 * rs()) * barK, warm = rs() < 0.3;
-      tube(W(sx, yRod - 0.03), W(sx, yRod - 0.03 - len), 0.032, mul(warm ? GOLD_R : GOLD, TETO.SPATEN_K * (0.85 + 0.3 * rs())));
+      tube(W(sx, yRod - 0.03), W(sx, yRod - 0.03 - len), bt, mul(warm ? GOLD_R : GOLD, TETO.SPATEN_K * (0.85 + 0.3 * rs())));
     }
-    for (const sx of [-SW / 2 + 0.1, SW / 2 - 0.1]) { // suportes haste → parede e placa → parede
+    for (const sx of [-SW / 2 + 0.1, 0, SW / 2 - 0.1]) { // suportes haste → parede e placa → parede
       Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(sx, yRod, -gap / 2)), q, new THREE.Vector3(0.03, 0.03, gap)), C_HW);
       Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(sx * 0.6, yTop - 0.15, -gap / 2)), q, new THREE.Vector3(0.03, 0.03, gap)), C_HW);
     }
   };
-  { // Lounge 10 (camarote, x 12,65..21): parede do fundo em z = -12,05, face para a pista (+z), acima do encosto do sofá
-    // (forro liso, 9,2 m). Na metade leste do lounge: à esquerda ficam as telas VODKA & RED BULL (x ≈ 13,3..14,6) e a
-    // placa SAÍDA do fundo do camarote 10 (x 17,2, a ~4,25 m); a SPATEN (2,8 m) vai de x ≈ 18,5 a 21,3.
-    const hC = (venue.levels.find((l) => l.id === 'camarote') || { h: 1.2 }).h;
-    spaten(19.9, -12.05 + 0.08, hC + 2.25, 0, 2.8, 0.08);
+  { // Lounge 10 (camarote, x 12,65..21): a placa fica bem no centro da parede do fundo (z = -12,05, face para a pista)
+    // e ocupa praticamente a parede inteira do lounge (cliente). Ponta acima do encosto do sofá; forro liso (9,2 m).
+    // A placa SAÍDA desta parede fica à direita dela (x 22,6) e as telas VODKA & RED BULL não ficam nesta parede.
+    const L10 = venue.places.find((p) => p.id === 'L10'), hC = (venue.levels.find((l) => l.id === 'camarote') || { h: 1.2 }).h;
+    const cx = L10 ? (Math.min(...L10.poly.map((v) => v[0])) + Math.max(...L10.poly.map((v) => v[0]))) / 2 : 16.82;
+    spaten(cx, -12.05 + 0.08, hC + 1.5, 0, 7.2, 0.08);
   }
 
   // ---- mangueiras de LED nos pilares (cliente: os cubos de LED dos pilares saem; as mangueiras do teto descem por eles).

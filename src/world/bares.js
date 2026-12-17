@@ -457,7 +457,7 @@ export function buildBares(venue, ctx) {
   posters(10.75, -21.445, 0, 1, LH.mezanino, LH.mezanino + 2.86); // mezanino: frente do volume do fumódromo (3 m, fita quente no alto), perto das mesas 44–47
   { const a = [-16.3, -19.8], b = [-13.65, -21.1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
     posters((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -uz, ux, LH.mezanino); } // mezanino: parede curva, sobre a mesa 42
-  posters(13.95, -12.05, 0, 1, LH.camarote);                  // camarote 10: parede do fundo
+  // (a parede do fundo do camarote 10 é da placa SPATEN, que ocupa a parede inteira do lounge)
 
   // ------------------------------------------------------------------ malhas
   const UB = { uDay: { value: 0 }, uSA: { value: new THREE.Color(1, 1, 1) }, uMap: { value: 0 } };
