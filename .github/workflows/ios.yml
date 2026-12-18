@@ -7,6 +7,9 @@ on:
       - ".github/workflows/ios.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -17,11 +20,6 @@ jobs:
       - name: Gerar projeto
         working-directory: ios
         run: xcodegen generate
-      - name: Guardar projeto gerado
-        uses: actions/upload-artifact@v4
-        with:
-          name: xcodeproj
-          path: ios/NextstopNFC.xcodeproj
       - name: Compilar (sem assinatura)
         working-directory: ios
         run: |
@@ -29,3 +27,9 @@ jobs:
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO build | tail -n 40
           test ${PIPESTATUS[0]} -eq 0
+      - name: Salvar projeto gerado no branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ios/NextstopNFC.xcodeproj ios/NextstopNFC/Info.plist ios/NextstopNFC/NextstopNFC.entitlements
+          git diff --cached --quiet || { git commit -m "Atualiza projeto Xcode gerado"; git push; }
