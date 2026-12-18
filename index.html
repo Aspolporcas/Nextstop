@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leitor NFC</title>
+<meta name="claude:search" content="Página que lê cartões e tags NFC pelo Chrome no Android usando Web NFC. A pessoa toca em ler, encosta o cartão no celular e vê o número de série e os registros NDEF decodificados, com histórico e opção de gravar texto ou link na tag. Visual de ficha técnica em azul cobalto com ilustração de celular e cartão.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1e,#e9edff);--mut:light-dark(#4a5170,#9aa3c7);--zone:light-dark(#eef2ff,#141a33);--line:light-dark(#d4dcfb,#243058);--co:#1240e0;--ok:light-dark(#0a7a45,#4fd69a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,6vw,48px);font-weight:600}
+h2{font-size:22px;font-weight:600;margin-bottom:12px}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--co);color:#fff}
+header p{margin:8px 0 0;color:#dbe3ff;max-width:60ch}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,4vw,48px);align-items:center}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+svg.art{width:100%;max-height:340px;display:block}
+.panel{background:var(--zone);border:1px solid var(--line);border-radius:14px;padding:20px}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:48px;padding:0 22px;border-radius:12px;border:0;cursor:pointer;background:var(--co);color:#fff}
+button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ff9f1a;outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#status{margin:14px 0 0;font-weight:600}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+.uid{font:600 clamp(22px,4vw,30px) "Space Grotesk",monospace;overflow-wrap:anywhere;margin:4px 0 12px}
+.lbl{color:var(--mut);font-size:14px}
+.rec{border-top:1px solid var(--line);padding:12px 0}
+.rec b{font-family:"Space Grotesk",sans-serif}
+.rec code{display:block;margin-top:4px;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;font:16px Inter,sans-serif;min-height:48px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+ol{margin:0;padding-left:20px}
+ol li{margin-bottom:6px}
+.hist li{list-style:none;border-top:1px solid var(--line);padding:8px 0;font-size:15px}
+.hist{padding:0;margin:0}
+.warn{background:#fff4d6;color:#4a3500;border-radius:12px;padding:14px 16px;margin-top:16px}
+.warn[hidden]{display:none}
+.pulse{transform-origin:center;animation:p 1.6s ease-out infinite}
+.pulse:nth-of-type(2){animation-delay:.4s}.pulse:nth-of-type(3){animation-delay:.8s}
+@keyframes p{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
+.idle .pulse{animation:none;opacity:.35}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none;opacity:.6}}
+footer{color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap hero">
+    <div>
+      <h1>Leitor NFC</h1>
+      <p>Encoste um cartão ou tag NFC no celular para ver o número de série e os dados gravados nele.</p>
+      <div class="row" style="margin-top:20px">
+        <button id="scan" style="background:#fff;color:#1240e0">Ler cartão</button>
+        <button id="stop" class="sec" style="color:#fff;border-color:#8fa6ff" disabled>Parar</button>
+      </div>
+      <p id="status" style="color:#fff">Toque em “Ler cartão” e encoste o cartão na parte de trás do celular.</p>
+      <div id="warn" class="warn" hidden></div>
+    </div>
+    <svg class="art idle" id="art" viewBox="0 0 420 320" role="img" aria-label="Celular lendo um cartão NFC">
+      <ellipse cx="210" cy="300" rx="150" ry="12" fill="#0a2a9e" opacity=".5"/>
+      <rect x="120" y="20" width="150" height="270" rx="24" fill="#0b0f1e"/>
+      <rect x="128" y="28" width="134" height="254" rx="18" fill="#1b2450"/>
+      <rect x="128" y="28" width="134" height="254" rx="18" fill="url(#gl)"/>
+      <rect x="175" y="38" width="40" height="6" rx="3" fill="#0b0f1e"/>
+      <text x="195" y="150" text-anchor="middle" fill="#dbe3ff" font-family="Space Grotesk,sans-serif" font-size="15">Aproxime</text>
+      <text x="195" y="170" text-anchor="middle" fill="#dbe3ff" font-family="Space Grotesk,sans-serif" font-size="15">o cartão</text>
+      <g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round">
+        <path class="pulse" d="M286 120 q14 30 0 60"/>
+        <path class="pulse" d="M302 106 q24 44 0 88"/>
+        <path class="pulse" d="M318 92 q34 58 0 116"/>
+      </g>
+      <g transform="rotate(-12 360 180)">
+        <rect x="318" y="110" width="96" height="140" rx="10" fill="#f3f6ff"/>
+        <rect x="318" y="110" width="96" height="34" rx="10" fill="#ff9f1a"/>
+        <rect x="318" y="130" width="96" height="14" fill="#ff9f1a"/>
+        <rect x="334" y="160" width="30" height="24" rx="4" fill="#d9b44a"/>
+        <path d="M334 172h30M349 160v24" stroke="#a8862a" stroke-width="2"/>
+        <rect x="334" y="200" width="64" height="7" rx="3" fill="#c7d0f0"/>
+        <rect x="334" y="214" width="44" height="7" rx="3" fill="#c7d0f0"/>
+      </g>
+      <defs><linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".14"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    </svg>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap grid">
+    <section class="panel" aria-live="polite">
+      <h2>Última leitura</h2>
+      <div id="result"><p class="lbl">Nenhum cartão lido ainda.</p></div>
+      <div class="row" style="margin-top:12px"><button id="copy" class="sec" disabled>Copiar resultado</button></div>
+    </section>
+    <div style="display:grid;gap:20px;align-content:start">
+      <section class="panel">
+        <h2>Gravar na tag</h2>
+        <label for="wtype">Tipo</label>
+        <select id="wtype"><option value="text">Texto</option><option value="url">Link (URL)</option></select>
+        <label for="wval">Conteúdo</label>
+        <input id="wval" placeholder="Ex.: https://exemplo.com.br">
+        <div class="row" style="margin-top:12px"><button id="write">Gravar e encostar tag</button></div>
+        <p class="lbl" style="margin-bottom:0">Só funciona em tags graváveis (NTAG, MIFARE Ultralight). Cartões de transporte, banco e crachás geralmente são protegidos.</p>
+      </section>
+      <section class="panel">
+        <h2>Histórico</h2>
+        <ul class="hist" id="hist"><li class="lbl">Vazio.</li></ul>
+      </section>
+    </div>
+  </div>
+</main>
+
+<section class="band" style="background:var(--zone)">
+  <div class="wrap">
+    <h2>Como usar</h2>
+    <ol>
+      <li>Abra esta página no <b>Chrome para Android</b> (versão 89 ou mais nova), por HTTPS.</li>
+      <li>Ative o NFC em Configurações → Dispositivos conectados → NFC.</li>
+      <li>Toque em “Ler cartão”, permita o acesso ao NFC e encoste o cartão no meio da traseira do celular.</li>
+      <li>iPhone e navegadores de computador não suportam Web NFC. Neles, use um app como NFC Tools.</li>
+    </ol>
+    <p class="lbl">A página lê o número de série (UID) e registros NDEF. Setores criptografados (MIFARE Classic, DESFire, EMV) não são acessíveis pelo navegador.</p>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Nextstop · Leitor NFC. Nada é enviado para servidores: tudo fica no seu celular.</div></footer>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const st = $('status'), art = $('art'), warn = $('warn');
+  let ctrl = null, last = null, hist = [];
+
+  const setStatus = (t, cls = '') => { st.textContent = t; st.className = cls; st.style.color = cls ? '' : '#fff'; };
+  const showWarn = t => { warn.textContent = t; warn.hidden = false; };
+
+  try { hist = JSON.parse(localStorage.getItem('nfc-hist') || '[]'); } catch { hist = []; }
+
+  const hex = buf => [...new Uint8Array(buf.buffer || buf, buf.byteOffset || 0, buf.byteLength)].map(b => b.toString(16).padStart(2, '0')).join(' ');
+
+  function decode(r) {
+    const out = { tipo: r.recordType, mime: r.mediaType || '', id: r.id || '', valor: '' };
+    if (!r.data) return out;
+    try {
+      if (r.recordType === 'text') out.valor = new TextDecoder(r.encoding || 'utf-8').decode(r.data) + (r.lang ? `  (${r.lang})` : '');
+      else if (r.recordType === 'url' || r.recordType === 'absolute-url') out.valor = new TextDecoder().decode(r.data);
+      else if (r.recordType === 'mime' && /json|text|xml/.test(r.mediaType)) out.valor = new TextDecoder().decode(r.data);
+      else if (r.recordType === 'smart-poster' && r.toRecords) out.valor = r.toRecords().map(x => decode(x)).map(x => `${x.tipo}: ${x.valor}`).join('\n');
+      else out.valor = hex(r.data);
+    } catch { out.valor = hex(r.data); }
+    return out;
+  }
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const nomes = { text: 'Texto', url: 'Link', 'absolute-url': 'Link absoluto', mime: 'Dado MIME', 'smart-poster': 'Smart poster', empty: 'Vazio', unknown: 'Desconhecido' };
+
+  function render() {
+    if (!last) return;
+    const recs = last.registros.length
+      ? last.registros.map(r => `<div class="rec"><b>${esc(nomes[r.tipo] || r.tipo)}</b>${r.mime ? ` <span class="lbl">${esc(r.mime)}</span>` : ''}<code>${esc(r.valor || '(sem dados)')}</code></div>`).join('')
+      : '<p class="lbl">Sem registros NDEF. O cartão pode estar vazio ou ser protegido.</p>';
+    $('result').innerHTML = `<div class="lbl">Número de série (UID)</div><div class="uid">${esc(last.uid || 'não informado')}</div><div class="lbl">Lido em ${esc(last.hora)} · ${last.registros.length} registro(s)</div>${recs}`;
+    $('copy').disabled = false;
+  }
+
+  function renderHist() {
+    $('hist').innerHTML = hist.length
+      ? hist.slice(0, 10).map(h => `<li><b>${esc(h.uid || 'sem UID')}</b><br><span class="lbl">${esc(h.hora)} · ${h.registros.length} registro(s)</span></li>`).join('')
+      : '<li class="lbl">Vazio.</li>';
+  }
+  renderHist();
+
+  const supported = 'NDEFReader' in window;
+  if (!supported) {
+    showWarn(window.top !== window.self
+      ? 'Esta página está dentro de outra página (iframe), e a Web NFC só funciona com ela aberta diretamente no Chrome do Android.'
+      : 'Este navegador não suporta Web NFC. Abra no Chrome para Android, com NFC ativado.');
+    $('scan').disabled = true; $('write').disabled = true;
+  }
+
+  async function scan() {
+    try {
+      ctrl = new AbortController();
+      const reader = new NDEFReader();
+      await reader.scan({ signal: ctrl.signal });
+      art.classList.remove('idle');
+      $('scan').disabled = true; $('stop').disabled = false;
+      setStatus('Pronto. Encoste o cartão no celular…');
+      reader.onreadingerror = () => setStatus('Não consegui ler esse cartão. Tente segurar parado por mais tempo, ou ele pode ser protegido.', 'bad');
+      reader.onreading = e => {
+        const d = new Date();
+        last = { uid: (e.serialNumber || '').toUpperCase(), hora: d.toLocaleString('pt-BR'), registros: [...e.message.records].map(decode) };
+        hist.unshift(last); hist = hist.slice(0, 20);
+        try { localStorage.setItem('nfc-hist', JSON.stringify(hist)); } catch {}
+        render(); renderHist();
+        setStatus('Cartão lido!', 'ok');
+        if (navigator.vibrate) navigator.vibrate(120);
+      };
+    } catch (err) {
+      setStatus(err.name === 'NotAllowedError' ? 'Permissão de NFC negada. Libere nas configurações do site.' : 'Erro ao iniciar: ' + err.message, 'bad');
+    }
+  }
+
+  function stop() {
+    if (ctrl) ctrl.abort();
+    ctrl = null; art.classList.add('idle');
+    $('scan').disabled = !supported; $('stop').disabled = true;
+    setStatus('Leitura parada.');
+  }
+
+  async function write() {
+    const val = $('wval').value.trim();
+    if (!val) { setStatus('Digite o conteúdo para gravar.', 'bad'); return; }
+    try {
+      const w = new NDEFReader();
+      setStatus('Encoste a tag para gravar…');
+      art.classList.remove('idle');
+      await w.write({ records: [{ recordType: $('wtype').value, data: val }] }, { timeout: 15000 });
+      setStatus('Gravado com sucesso!', 'ok');
+    } catch (err) {
+      setStatus('Não foi possível gravar: ' + err.message, 'bad');
+    } finally { if (!ctrl) art.classList.add('idle'); }
+  }
+
+  async function copy() {
+    if (!last) return;
+    const txt = `UID: ${last.uid}\nLido em: ${last.hora}\n` + last.registros.map(r => `${r.tipo}${r.mime ? ' ' + r.mime : ''}: ${r.valor}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); setStatus('Resultado copiado.', 'ok'); }
+    catch { setStatus('Não consegui copiar.', 'bad'); }
+  }
+
+  $('scan').addEventListener('click', scan);
+  $('stop').addEventListener('click', stop);
+  $('write').addEventListener('click', write);
+  $('copy').addEventListener('click', copy);
+}
+</script>
+</body>
+</html>
