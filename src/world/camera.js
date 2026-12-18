@@ -45,8 +45,10 @@ export class Rig {
   _resolve(shot, plain) {
     const P = this.portrait, st = this.venue.stage, fz = st.focus[1], A = this.arch.anchors;
     if (shot === 'hero') {
-      // palco/telão embaixo e o círculo do teto retrátil no alto do quadro (dá para ver o céu quando abre)
-      return P ? this.lookPose(V(10.0, 2.7, 16.0), V(-27, 3.5, 6.6), this.vfov(48, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
+      // palco/telão embaixo e o círculo do teto retrátil no alto do quadro (dá para ver o céu quando abre). A metade que abre
+      // é a da pista, mais perto da câmera: no celular a câmera fica entre os dois pilares, perto o bastante do círculo para
+      // ver, por cima da metade fixa (palco), o céu que aparece da esquerda para a direita.
+      return P ? this.lookPose(V(2.0, 1.9, 0.5), V(-26, 6.5, 7.0), this.vfov(64, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
         : this.lookPose(V(5.2, 2.4, -5.8), V(-23, 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
     }
     if (shot === 'stage') {
@@ -96,6 +98,11 @@ export class Rig {
       if (level && !(level in this.arch.LH)) return null;
       const home = this.mapHome(level, plain);
       return { ...this.mapPose(home.cx, home.cz, home.zoom, plain), map: true, level, home, mapMix: 1, cut: 1 };
+    }
+    if (shot.startsWith('look:')) { // pose livre, para conferir o modelo: look:x,y,z:tx,ty,tz[:fov]
+      const [p, t, f] = shot.slice(5).split(':').map((s) => s.split(',').map(Number));
+      if (!p || !t || p.length < 3 || t.length < 3 || [...p, ...t].some((n) => !isFinite(n))) return null;
+      return this.lookPose(V(p[0], p[1], p[2]), V(t[0], t[1], t[2]), f && isFinite(f[0]) ? f[0] : 60, { drift: 0, mapMix: 0 });
     }
     return null;
   }

@@ -1,39 +1,43 @@
-// Teto retrátil sobre o palco: teto fixo com furo circular, aro de aço com LED indireto, cobertura móvel em folhas
-// que deslizam por cima do teto fixo e o céu noturno visto pelo furo. O mecanismo real não é conhecido: curso, eixo e
-// número de folhas ficam nas constantes abaixo para trocar fácil.
+// Teto retrátil sobre o palco: teto fixo com furo circular, aro de aço com LED indireto e, por cima, uma CÚPULA curva
+// dividida em duas metades (cliente: "ele é oval... é meio oval e abre a metade"). Uma metade é fixa; a outra, uma casca
+// um pouco maior por fora, gira em torno do eixo vertical do círculo e para em cima da fixa. Aberto, o céu aparece em
+// metade do círculo e a abertura cresce como um leque. Direção da divisão, lado que abre, flecha e folga ficam aqui.
 import * as THREE from 'three';
 import { Geo, rgb } from './util.js';
 
 export const ROOF = {
-  LEAVES: 2,            // 2 = duas meias-luas que se afastam (uma para cada lado); 1 = folha única que corre para um lado só
-  SPLIT_DEG: 0,         // direção da linha de divisão no plano x–z (0 = eixo x, o eixo do palco) — as folhas correm na perpendicular (±z)
-  TRAVEL_K: 1.0,        // curso de cada folha, em múltiplos de ring.rOut
-  DURATION_MS: 7000,    // tempo do curso completo
-  OVERLAP: 0.35,        // quanto a folha passa do raio externo do aro (m)
-  LEAF_Y: 0.34,         // altura do painel da folha acima do teto fixo (m)
+  // Cliente: "em cima do palco mantém oval, e o oval que abre é a metade da pista"; a metade móvel "vem da esquerda
+  // para a direita" (de quem olha da pista para o palco). Divisão ao longo de z (eu = +z, a esquerda de quem olha o palco),
+  // v = −x (palco); s = −1 põe a metade móvel do lado +x (pista) e o giro leva a borda da esquerda para a direita.
+  SPLIT_DEG: 90,        // direção da linha que divide a cúpula no plano x–z (90 = eixo z, atravessado ao eixo do palco)
+  OPEN_SIDE: -1,        // lado (±1 ao longo de v) da metade que abre: é onde a metade móvel fica com o teto fechado (−1 = pista)
+  DURATION_MS: 7000,    // tempo do giro completo
+  OVERLAP: 0.35,        // quanto a cúpula passa do raio externo do aro (m)
+  LEAF_Y: 0.34,         // altura do apoio da cúpula acima do teto fixo (m)
+  RISE: 4.2,            // flecha da cúpula: do apoio até o topo (m)
+  NEST: 0.32,           // folga entre a casca fixa e a móvel, que passa por fora dela (m)
+  MERIDIANS: 7,         // nervuras do apoio até o topo, em cada metade
+  RINGS: [0.45, 0.78],  // anéis de nervura, em fração do raio do apoio
   COLLAR_DROP: 0.5,     // quanto o aro desce abaixo do teto (m)
-  RIB_STEP: 1.85,       // distância entre nervuras (m)
-  LED_K: 0.6,           // intensidade da fita quente na borda de ataque das folhas
-  COLLAR_LED_K: 1.0,   // intensidade da linha de LED indireto do aro
-  MOON_AZ_DEG: 160,     // azimute da lua (atan2(z, x)): para o lado do palco
-  MOON_EL_DEG: 23,      // elevação da lua
+  LED_K: 0.6,           // intensidade da fita quente na borda da metade móvel
+  COLLAR_LED_K: 1.0,    // intensidade da linha de LED indireto do aro
+  MOON_AZ_DEG: 128,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero
+  MOON_EL_DEG: 17,      // elevação da lua
 };
 const WARM = rgb(0xffa458);
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
-const _q = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0);
 
-// Eixos locais do anel: u ao longo da linha de divisão, v na direção em que as folhas correm.
+// Eixos locais do anel: u ao longo da linha de divisão, v na perpendicular; s = lado da metade que abre.
 export function roofFrame(ring) {
   const a = (ROOF.SPLIT_DEG * Math.PI) / 180, eu = [Math.cos(a), Math.sin(a)], ev = [-Math.sin(a), Math.cos(a)];
-  const RL = ring.rOut + ROOF.OVERLAP, single = ROOF.LEAVES === 1;
-  const travel = ROOF.TRAVEL_K * ring.rOut * (single ? 2 : 1) + (single ? ROOF.OVERLAP : 0);
-  return { eu, ev, RL, single, travel, W: (u, v) => [ring.x + eu[0] * u + ev[0] * v, ring.z + eu[1] * u + ev[1] * v] };
+  return { eu, ev, s: ROOF.OPEN_SIDE, RL: ring.rOut + ROOF.OVERLAP, W: (u, v) => [ring.x + eu[0] * u + ev[0] * v, ring.z + eu[1] * u + ev[1] * v] };
 }
-// Faixa livre (em v, metros a partir do centro) para uma abertura 0..1 — usada pela poça de luar no piso.
-export function roofGap(ring, open) {
-  const F = roofFrame(ring);
-  return F.single ? [-F.RL, -F.RL + F.travel * open] : [-F.travel * open, F.travel * open];
+// Abertura 0..1 → giro da metade móvel. th = ângulo do setor aberto (0..π, medido de eu para s·ev); al = o mesmo giro
+// no plano x–z do mundo (positivo leva x para z), que é o que o shader aplica.
+export function roofTurn(ring, open) {
+  const F = roofFrame(ring), th = Math.PI * Math.min(1, Math.max(0, open));
+  return { th, al: F.s * th, F };
 }
 
 // Teto fixo com furo + aro. Tudo vai para G.ceil (material fosco com cor por vértice) e a linha de LED para G.rigEmis.
@@ -65,36 +69,89 @@ export function buildFixedRoof(G, ring, bbox, CEIL) {
   }
 }
 
-// Folhas móveis: uma malha só. aExtra.x = lado (±1) → o vértice é deslocado por uRoofShift * lado; aExtra.y = 1 nas fitas de LED.
-export function buildLeaves(ring, CEIL) {
-  const F = roofFrame(ring), { RL, W } = F, G = new Geo(true), y = CEIL + ROOF.LEAF_Y;
-  const C_PANEL = rgb(0x1a212b), C_RIB = rgb(0x4a505a), C_BEAM = rgb(0x5a6068);
-  const bar = (p0, p1, yc, h, w, col) => {
-    const dx = p1[0] - p0[0], dz = p1[1] - p0[1], L = Math.hypot(dx, dz); if (L < 0.05) return;
-    _q.setFromAxisAngle(_y, Math.atan2(-dz, dx));
-    G.add(BOX, new THREE.Matrix4().compose(new THREE.Vector3((p0[0] + p1[0]) / 2, yc, (p0[1] + p1[1]) / 2), _q, new THREE.Vector3(L, h, w)), col);
+// Cúpula em duas metades: uma malha só. aExtra.x = 1 na metade móvel (o shader gira esses vértices em torno do eixo
+// vertical do círculo, ver uRoofRot); aExtra.y = 1 na fita de LED. As faces olham para dentro (para quem está embaixo).
+export function buildDome(ring, CEIL) {
+  const F = roofFrame(ring), { s } = F, G = new Geo(true);
+  const a = F.RL, yB = CEIL + ROOF.LEAF_Y, h = ROOF.RISE;
+  const Rs = (a * a + h * h) / (2 * h), cy = yB + h - Rs;               // esfera da casca fixa (centro abaixo do salão)
+  const R2 = Rs + ROOF.NEST, a2 = Math.sqrt(R2 * R2 - (yB - cy) ** 2);  // casca móvel: concêntrica, por fora
+  const C_PANEL = rgb(0x1a212b), C_RIB = rgb(0x4a505a), C_BEAM = rgb(0x5a6068), C_RAIL = rgb(0x3a3f47);
+  const yAt = (R, r) => cy + Math.sqrt(Math.max(0, R * R - r * r));
+  const P = (R, sd, phi, r) => { const w = F.W(Math.cos(phi) * r, Math.sin(phi) * r * sd); return [w[0], yAt(R, r), w[1]]; };
+  const inward = (p) => { const n = [ring.x - p[0], cy - p[1], ring.z - p[2]], l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
+  const avg = (n0, n1) => { const n = [n0[0] + n1[0], n0[1] + n1[1], n0[2] + n1[2]], l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
+  // triângulo com normais suaves; a ordem dos vértices segue a normal pedida (face da frente para esse lado)
+  const tri = (A, B, C, nA, nB, nC, col) => {
+    const ab = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], ac = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const cr = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+    const ok = cr[0] * (nA[0] + nB[0] + nC[0]) + cr[1] * (nA[1] + nB[1] + nC[1]) + cr[2] * (nA[2] + nB[2] + nC[2]) >= 0;
+    for (const [p, n] of ok ? [[A, nA], [B, nB], [C, nC]] : [[A, nA], [C, nC], [B, nB]]) G._v(p[0], p[1], p[2], n[0], n[1], n[2], 0, 0, col);
   };
-  const leaf = (side) => { // side = ±1 (meia-lua do lado v·side ≥ 0) ou 0 (disco inteiro)
-    const s = side || 1, full = side === 0, K = 40, arc = [];
-    for (let i = 0; i <= K * (full ? 2 : 1); i++) { const a = (i / K) * Math.PI; if (full && i === 2 * K) break; arc.push(W(Math.cos(a) * RL, Math.sin(a) * RL * s)); }
-    G.ex = [s, 0];
-    G.flat(arc, y, false, C_PANEL);
-    const v0 = full ? -1 : 0; // início das nervuras em múltiplos da corda
-    for (let u = -Math.floor((RL - 0.5) / ROOF.RIB_STEP) * ROOF.RIB_STEP; u < RL - 0.4; u += ROOF.RIB_STEP) {
-      const c = Math.sqrt(RL * RL - u * u);
-      bar(W(u, v0 * c * s), W(u, c * s), y - 0.12, 0.24, 0.13, C_RIB);
+  const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _n = new THREE.Vector3(), _z = new THREE.Vector3(), _s = new THREE.Vector3();
+  // viga reta de p0 a p1 pendurada para dentro (lado da normal n): espessura th ao longo de n, largura w
+  const bar3 = (p0, p1, n, th, w, col) => {
+    _x.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]); const L = _x.length(); if (L < 0.02) return; _x.divideScalar(L);
+    _n.set(n[0], n[1], n[2]); _n.addScaledVector(_x, -_n.dot(_x)).normalize(); _z.crossVectors(_x, _n);
+    _m.makeBasis(_x, _n, _z).scale(_s.set(L, th, w));
+    _m.setPosition((p0[0] + p1[0]) / 2 + _n.x * th / 2, (p0[1] + p1[1]) / 2 + _n.y * th / 2, (p0[2] + p1[2]) / 2 + _n.z * th / 2);
+    G.add(BOX, _m, col);
+  };
+  const NA = 28, NR = 9, NE = 36;
+  const half = (R, rMax, sd, moving) => {
+    G.ex = [moving ? 1 : 0, 0];
+    // casca
+    for (let i = 0; i < NA; i++) for (let k = 0; k < NR; k++) {
+      const p0 = (i / NA) * Math.PI, p1 = ((i + 1) / NA) * Math.PI, r0 = (k / NR) * rMax, r1 = ((k + 1) / NR) * rMax;
+      const A = P(R, sd, p0, r0), B = P(R, sd, p0, r1), C = P(R, sd, p1, r1), D = P(R, sd, p1, r0);
+      if (k > 0) tri(A, B, C, inward(A), inward(B), inward(C), C_PANEL);
+      else tri(A, B, C, [0, -1, 0], inward(B), inward(C), C_PANEL);
+      if (k > 0) tri(A, C, D, inward(A), inward(C), inward(D), C_PANEL);
     }
-    for (const k of full ? [-0.68, -0.35, 0.35, 0.68] : [0.36, 0.69]) { const v = k * RL, c = Math.sqrt(RL * RL - v * v); bar(W(-c, v * s), W(c, v * s), y - 0.06, 0.12, 0.09, C_RIB); }
-    for (let i = 0; i < arc.length - 1; i++) bar(arc[i], arc[i + 1], y - 0.1, 0.2, 0.12, C_RIB); // cinta da borda curva
-    // viga da borda de ataque + fita de LED quente por baixo
-    const lead = full ? [[-RL]] : [[0.11 * s]];
-    for (const [v] of lead) {
-      if (full) { for (let i = 0; i < K; i++) { /* borda de ataque curva: a própria cinta leva a fita */ G.ex = [s, 1]; const a0 = Math.PI + (i / K) * Math.PI, a1 = Math.PI + ((i + 1) / K) * Math.PI; bar(W(Math.cos(a0) * (RL - 0.1), Math.sin(a0) * (RL - 0.1)), W(Math.cos(a1) * (RL - 0.1), Math.sin(a1) * (RL - 0.1)), y - 0.215, 0.025, 0.07, mul(WARM, ROOF.LED_K)); } G.ex = [s, 0]; continue; }
-      bar(W(-RL, v), W(RL, v), y - 0.19, 0.38, 0.22, C_BEAM);
-      G.ex = [s, 1]; bar(W(-RL + 0.3, v), W(RL - 0.3, v), y - 0.392, 0.025, 0.07, mul(WARM, ROOF.LED_K)); G.ex = [s, 0];
+    // nervuras do apoio ao topo
+    for (let m = 1; m <= ROOF.MERIDIANS; m++) {
+      const phi = (m / (ROOF.MERIDIANS + 1)) * Math.PI;
+      for (let k = 0; k < NR; k++) {
+        const A = P(R, sd, phi, (k / NR) * rMax), B = P(R, sd, phi, ((k + 1) / NR) * rMax);
+        bar3(A, B, avg(inward(A), inward(B)), 0.2, 0.12, C_RIB);
+      }
+    }
+    // anéis de nervura e a cinta da borda
+    for (const f of [...ROOF.RINGS, 0.985]) {
+      const r = f * rMax, K = Math.max(8, Math.round(24 * f));
+      for (let i = 0; i < K; i++) {
+        const A = P(R, sd, (i / K) * Math.PI, r), B = P(R, sd, ((i + 1) / K) * Math.PI, r);
+        bar3(A, B, avg(inward(A), inward(B)), f > 0.9 ? 0.26 : 0.16, f > 0.9 ? 0.16 : 0.1, C_RIB);
+      }
+    }
+    // viga em arco na borda reta (o diâmetro)
+    for (let i = 0; i < NE; i++) {
+      const u0 = -rMax + (2 * rMax * i) / NE, u1 = -rMax + (2 * rMax * (i + 1)) / NE;
+      const w0 = F.W(u0, 0), w1 = F.W(u1, 0), A = [w0[0], yAt(R, Math.abs(u0)), w0[1]], B = [w1[0], yAt(R, Math.abs(u1)), w1[1]];
+      bar3(A, B, avg(inward(A), inward(B)), moving ? 0.22 : 0.34, 0.2, C_BEAM);
     }
   };
-  if (F.single) leaf(0); else { leaf(1); leaf(-1); }
+  half(Rs, a, -s, false);
+  half(R2, a2, s, true);
+  // metade móvel: aba na borda reta, da casca de fora até logo acima da casca fixa (fecha a fresta entre as duas),
+  // com a fita de LED quente embaixo. Vista dos dois lados.
+  G.ex = [1, 0];
+  const flangeBot = (r) => (r <= a ? yAt(Rs, r) + 0.06 : yB);
+  for (let i = 0; i < NE; i++) {
+    const u0 = -a2 + (2 * a2 * i) / NE, u1 = -a2 + (2 * a2 * (i + 1)) / NE;
+    const w0 = F.W(u0, 0), w1 = F.W(u1, 0), r0 = Math.abs(u0), r1 = Math.abs(u1);
+    const A0 = [w0[0], flangeBot(r0), w0[1]], B0 = [w1[0], flangeBot(r1), w1[1]], A1 = [w0[0], yAt(R2, r0), w0[1]], B1 = [w1[0], yAt(R2, r1), w1[1]];
+    for (const sg of [1, -1]) { const n = [F.ev[0] * sg, 0, F.ev[1] * sg]; tri(A0, B0, B1, n, n, n, C_BEAM); tri(A0, B1, A1, n, n, n, C_BEAM); }
+    if (r0 <= a && r1 <= a) { G.ex = [1, 1]; bar3([A0[0], A0[1] + 0.03, A0[2]], [B0[0], B0[1] + 0.03, B0[2]], [0, -1, 0], 0.03, 0.07, mul(WARM, ROOF.LED_K)); G.ex = [1, 0]; }
+  }
+  // trilho circular no apoio (fixo), onde as duas cascas assentam
+  G.ex = [0, 0];
+  const rR = (a + a2) / 2, KR = 72;
+  for (let i = 0; i < KR; i++) {
+    const t0 = (i / KR) * Math.PI * 2, t1 = ((i + 1) / KR) * Math.PI * 2;
+    const A = [ring.x + Math.cos(t0) * rR, yB, ring.z + Math.sin(t0) * rR], B = [ring.x + Math.cos(t1) * rR, yB, ring.z + Math.sin(t1) * rR];
+    bar3(A, B, [0, -1, 0], 0.14, a2 - a + 0.3, C_RAIL);
+  }
   return G.build();
 }
 
@@ -152,12 +209,14 @@ export function makeSky(U, CEIL) {
   return m;
 }
 
-// GLSL da poça de luar no piso (usado nos materiais de piso). Precisa de vWp, uRoofA = (cx, cz, rIn, abertura) e
-// uRoofB = (ev.x, ev.z, v0, v1) com [v0, v1] = faixa livre entre as folhas.
+// GLSL da poça de luar no piso (usado nos materiais de piso). uRoofA = (cx, cz, rIn, abertura) e
+// uRoofB = (eu.x, eu.z, s, th): a luz entra só pelo setor aberto, de 0 a th, medido de eu para s·ev.
 export const MOON_GLSL = `
   float moonPool(vec3 wp, vec4 A, vec4 B){
-    vec2 q = wp.xz - A.xy; float r = length(q), v = dot(q, B.xy);
+    vec2 q = wp.xz - A.xy; float r = length(q);
     float circ = smoothstep(A.z * 1.03, A.z * 0.45, r);
-    float slot = smoothstep(B.z - 1.6, B.z + 2.2, v) * (1.0 - smoothstep(B.w - 2.2, B.w + 1.6, v));
-    return circ * slot * smoothstep(0.0, 0.1, A.w);
+    vec2 eu = B.xy, ev = vec2(-B.y, B.x) * B.z;
+    float ph = atan(dot(q, ev), dot(q, eu) + 1e-5);
+    float sec = smoothstep(-0.14, 0.12, ph) * (1.0 - smoothstep(B.w - 0.12, B.w + 0.14, ph));
+    return circ * sec * smoothstep(0.0, 0.1, A.w);
   }`;

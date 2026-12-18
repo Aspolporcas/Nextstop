@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Geo, ccw, inset, pointInPoly, rectPoly, rgb, chamferBox, rng, dedupe } from './util.js';
 import { lmUV } from './textures.js';
-import { buildFixedRoof, buildLeaves, ROOF } from './roof.js';
+import { buildFixedRoof, buildDome, ROOF } from './roof.js';
 import { buildBares } from './bares.js';
 
 export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
@@ -489,8 +489,8 @@ export function buildArch(venue, M) {
     sign: mesh(G.sign, M.sign, group, true), marquee: mesh(G.marquee, M.marquee, group, true), glass: mesh(G.glass, M.glass, group, false, 5), cap: mesh(G.cap, M.cap, group, false, 6),
     ceil: mesh(G.ceil, M.ceil, ceilG, true), rigMetal: mesh(G.rigMetal, M.metal, rig), rigEmis: mesh(G.rigEmis, M.emis, rig, true),
   };
-  // folhas do teto retrátil: uma malha só, deslocada no shader (uRoofShift)
-  const leaves = new THREE.Mesh(buildLeaves(R, CEIL), M.roof); leaves.frustumCulled = false; leaves.matrixAutoUpdate = false; leaves.layers.enable(REFLECT_LAYER); rig.add(leaves);
+  // cúpula do teto retrátil: uma malha só; a metade móvel gira no shader (uRoofRot)
+  const leaves = new THREE.Mesh(buildDome(R, CEIL), M.roof); leaves.frustumCulled = false; leaves.matrixAutoUpdate = false; leaves.layers.enable(REFLECT_LAYER); rig.add(leaves);
   meshes.leaves = leaves;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), M.ground);
   { // uv do chão externo no mesmo espaço do mapa de luz (fora da faixa fica preto: borda preta + clamp)

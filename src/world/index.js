@@ -9,7 +9,7 @@ import { buildPlaces } from './places.js';
 import { buildTeto } from './teto.js';
 import { makeScreen, makeBeams, FloorReflection, Post } from './fx.js';
 import { Rig } from './camera.js';
-import { ROOF, roofFrame, roofGap, makeSky } from './roof.js';
+import { ROOF, roofTurn, makeSky } from './roof.js';
 import { buildPalco } from './palco.js';
 import { buildPublico } from './publico.js';
 
@@ -38,8 +38,8 @@ export async function createWorld({ canvas, venue } = {}) {
     noise: { value: null }, state: { value: null }, stateW: { value: 1 }, lampCol: { value: new THREE.Color(1.0, 0.6, 0.32).multiplyScalar(1.7) },
     beamK: { value: 1 }, corner: { value: 0 }, bloom: { value: 0.16 }, exposure: { value: 0.6 }, vignette: { value: 0.85 },
     palette: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
-    // teto retrátil: deslocamento das folhas, poça de luar (cx, cz, rIn, abertura) / (ev.x, ev.z, v0, v1) e ganho do céu
-    roofShift: { value: new THREE.Vector3() }, roofA: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, venue.ring.rIn, 0) }, roofB: { value: new THREE.Vector4(0, 1, 0, 0) }, skyK: { value: 1 },
+    // teto retrátil (cúpula): giro da metade móvel (cx, cz, cos, sin), poça de luar (cx, cz, rIn, abertura) / (eu.x, eu.z, lado, ângulo aberto) e ganho do céu
+    roofRot: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, 1, 0) }, roofA: { value: new THREE.Vector4(venue.ring.x, venue.ring.z, venue.ring.rIn, 0) }, roofB: { value: new THREE.Vector4(0, 1, 0, 0) }, skyK: { value: 1 },
     // modo dia/noite (0 = noite, 1 = dia), cor do "papel" do fundo no mapa de dia, gradação final e limiar do bloom
     day: { value: 0 }, paper: { value: new THREE.Color(1.5, 1.52, 1.56) }, tint: { value: new THREE.Color(0.86, 1.0, 1.1) }, bloomThr: { value: 0.85 },
     // cena de luz (fitas do teto, lasers, lentes das cabeças móveis e feixes): tom principal (A) e secundário (B).
@@ -133,12 +133,11 @@ export async function createWorld({ canvas, venue } = {}) {
   }
 
   // ------------------------------------------------------------ teto retrátil (estado + animação)
-  const RF = roofFrame(venue.ring);
   const roofSt = { open: 0, target: 0, moving: false, from: 0, s: 0, dur: 1, resolve: null };
   function applyRoof() {
-    const o = roofSt.open, g = roofGap(venue.ring, o);
-    U.roofShift.value.set(RF.ev[0], 0, RF.ev[1]).multiplyScalar(RF.travel * o);
-    U.roofA.value.w = o; U.roofB.value.set(RF.ev[0], RF.ev[1], g[0], g[1]);
+    const o = roofSt.open, t = roofTurn(venue.ring, o); // a metade móvel da cúpula gira por cima da fixa
+    U.roofRot.value.set(venue.ring.x, venue.ring.z, Math.cos(t.al), Math.sin(t.al));
+    U.roofA.value.w = o; U.roofB.value.set(t.F.eu[0], t.F.eu[1], t.F.s, t.th);
   }
   function settleRoof() { const r = roofSt.resolve; roofSt.resolve = null; if (r) r(); }
   function stepRoof(dt) {
@@ -176,7 +175,7 @@ export async function createWorld({ canvas, venue } = {}) {
     const cutT = smoothstep(0.1, 0.92, cut);
     clipPlane.constant = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT);
     const above = cam.position.y > CEIL - 0.1;
-    arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, folhas do teto e céu
+    arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, cúpula do teto e céu
     beams.visible = cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
     pub.apply(cam, mapMix, cut, pose);
     const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;

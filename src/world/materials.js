@@ -135,12 +135,14 @@ export function makeMaterials(T, U) {
   };
   M.gloss.customProgramCacheKey = () => 'gloss-xadrez';
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
-  // folhas do teto retrátil: deslocadas no vértice (uRoofShift · lado); fitas de LED pela cor do vértice (aExtra.y)
+  // cúpula do teto retrátil: a metade móvel (aExtra.x = 1) gira no vértice em torno do eixo do círculo
+  // (uRoofRot = centro x, z, cos, sen); fitas de LED pela cor do vértice (aExtra.y)
   M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35 });
   M.roof.onBeforeCompile = (s) => {
-    s.uniforms.uRoofShift = U.roofShift;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aExtra; uniform vec3 uRoofShift; varying float vGlow;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += uRoofShift * aExtra.x; vGlow = aExtra.y;');
+    s.uniforms.uRoofRot = U.roofRot;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; varying float vGlow;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);');
   };
