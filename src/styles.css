@@ -387,6 +387,12 @@ body[data-viewer] #stage { visibility: hidden; }
   .compass b { font-size: 20px; }
   .compass svg { width: 40px; height: 40px; }
 }
+/* celulares bem estreitos (320 px): o número não encolhe (flex: none), então ele e a miniatura diminuem para o texto caber */
+@media (max-width: 359px) {
+  .num { font-size: 36px; }
+  .panel-main { gap: 12px; }
+  #p-thumb { width: 72px; }
+}
 @media (max-height: 520px) and (orientation: landscape) {
   #hero p { display: none; }
   #panel { padding: 10px 18px 12px; }
