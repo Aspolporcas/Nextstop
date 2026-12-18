@@ -46,10 +46,13 @@ export class Rig {
     const P = this.portrait, st = this.venue.stage, fz = st.focus[1], A = this.arch.anchors;
     if (shot === 'hero') {
       // palco/telão embaixo e o círculo do teto retrátil no alto do quadro (dá para ver o céu quando abre). A metade que abre
-      // é a da pista, mais perto da câmera: no celular a câmera fica entre os dois pilares, perto o bastante do círculo para
-      // ver, por cima da metade fixa (palco), o céu que aparece da esquerda para a direita.
-      return P ? this.lookPose(V(2.0, 1.9, 0.5), V(-26, 6.5, 7.0), this.vfov(64, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
-        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
+      // é a da pista, mais perto da câmera. No celular em pé a câmera fica entre os dois pilares, longe o bastante do da direita
+      // para ele não cobrir o telão quando a câmera balança e perto o bastante do círculo para ver, por cima da metade fixa
+      // (palco), o céu que aparece da esquerda para a direita.
+      // Celular deitado (tela baixa): a mira sobe para o céu da metade aberta não ficar atrás das abas.
+      const short = !P && this.h < 520;
+      return P ? this.lookPose(V(2.0, 1.9, 1.7), V(-26, 6.5, 7.0), this.vfov(64, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
+        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, short ? 7.5 : 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
     }
     if (shot === 'stage') {
       return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
@@ -100,9 +103,13 @@ export class Rig {
       return { ...this.mapPose(home.cx, home.cz, home.zoom, plain), map: true, level, home, mapMix: 1, cut: 1 };
     }
     if (shot.startsWith('look:')) { // pose livre, para conferir o modelo: look:x,y,z:tx,ty,tz[:fov]
-      const [p, t, f] = shot.slice(5).split(':').map((s) => s.split(',').map(Number));
-      if (!p || !t || p.length < 3 || t.length < 3 || [...p, ...t].some((n) => !isFinite(n))) return null;
-      return this.lookPose(V(p[0], p[1], p[2]), V(t[0], t[1], t[2]), f && isFinite(f[0]) ? f[0] : 60, { drift: 0, mapMix: 0 });
+      const parts = shot.slice(5).split(':').map((s) => s.split(','));
+      if (parts.length < 2 || parts.length > 3 || parts.some((q) => q.some((s) => s.trim() === ''))) return null;
+      const [p, t, f] = parts.map((q) => q.map(Number));
+      if (p.length !== 3 || t.length !== 3 || [...p, ...t].some((n) => !isFinite(n))) return null;
+      const fov = f ? f[0] : 60, pos = V(p[0], p[1], p[2]), tgt = V(t[0], t[1], t[2]);
+      if (!(fov >= 5 && fov <= 150) || pos.distanceToSquared(tgt) < 1e-6) return null;
+      return this.lookPose(pos, tgt, fov, { drift: 0, mapMix: 0 });
     }
     return null;
   }
