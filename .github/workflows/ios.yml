@@ -17,6 +17,11 @@ jobs:
       - name: Gerar projeto
         working-directory: ios
         run: xcodegen generate
+      - name: Guardar projeto gerado
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodeproj
+          path: ios/NextstopNFC.xcodeproj
       - name: Compilar (sem assinatura)
         working-directory: ios
         run: |
