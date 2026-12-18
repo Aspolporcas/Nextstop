@@ -14,13 +14,14 @@ lounge ou suíte e confere a vista do palco daquele lugar antes de reservar.
 |---|---|
 | Abertura | Tomada do salão, com o botão **Escolher lugar**. |
 | Mapa | Vista de cima com os 86 lugares numerados. Filtros por nível (mezanino, camarote, pista) e por categoria (legenda). Arrastar move, rolar/pinçar dá zoom. |
-| Painel do lugar | Número, nome, capacidade e posição no salão, com **Ver daqui** e **Reservar**. |
+| Painel do lugar | Número, nome, capacidade e posição no salão, com **Ver daqui**. O botão **Reservar** está desligado por enquanto (veja Ajustes). |
 | Vista 360° | Primeira pessoa a partir do lugar escolhido; arrastar gira a cabeça. Setas passam para o lugar seguinte. |
 | Palco / Bares | Tomadas do palco e dos três bares. |
 
 ## Ajustes
 
-- **WhatsApp da reserva:** `src/app/config.js` (`whatsapp` com DDI e DDD; vazio = a pessoa escolhe o contato).
+- **Botão Reservar:** `src/app/config.js`. Está com `reservar: false` (o mapa serve só para ver os espaços). Com `true` ele volta
+  no painel e na vista 360° e abre o WhatsApp com a mensagem pronta (`whatsapp` com DDI e DDD; vazio = a pessoa escolhe o contato).
 - **Textos dos lugares:** `src/app/describe.js`.
 - **Dados do mapa:** `src/data/venue.json`, gerado a partir de `docs/mapa-original.png` por
   `python3 tools/digitize/build_venue.py` (precisa de `opencv-python-headless` e `numpy`).

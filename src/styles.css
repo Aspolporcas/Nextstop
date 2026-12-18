@@ -211,7 +211,7 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 }
 .panel-body { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .panel-main { margin-top: 4px; display: flex; align-items: center; gap: 22px; }
-.num { font-size: 56px; font-weight: 500; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 1.2ch; }
+.num { flex: none; font-size: 56px; font-weight: 500; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 1.2ch; }
 .num:empty { display: none; }
 #panel h2 { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
 #panel p { margin-top: 3px; font-size: 13px; color: var(--muted); }
@@ -222,6 +222,9 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 body[data-flat] #p-thumb { display: none !important; }
 .panel-actions { display: grid; gap: 8px; min-width: 148px; }
 #panel[data-empty] .panel-actions { display: none; }
+/* sem o botão Reservar (CONFIG.reservar = false): sobra só "Ver daqui", que ocupa a linha toda; no 2D não sobra nenhum */
+body[data-nobook] .panel-actions { grid-template-columns: 1fr; }
+body[data-nobook][data-flat] .panel-actions { display: none; }
 .legend { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 7px; }
 .legend button {
   display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px 0 9px; border-radius: 999px;

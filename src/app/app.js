@@ -1,6 +1,7 @@
 // Interface do mapa imersivo: estado, abas, pontos numerados, prévia, painel, lista e vista 360°.
 // O mundo 3D (ou o 2D de reserva) é recebido pronto e usado só pela API descrita em src/world/index.js.
 import { createDescriber, KIND_ORDER, KIND_PLURAL, BAR_COPY } from './describe.js';
+import { CONFIG } from './config.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, props = {}, ...kids) => {
@@ -18,6 +19,9 @@ export function createApp({ world, venue, flat = false }) {
   const body = document.body;
   const canvas = $('#gl');
   const stageEl = $('#stage');
+  // sem reserva no site (CONFIG.reservar = false): os botões "Reservar" saem da página
+  const booking = !!CONFIG.reservar;
+  if (!booking) { $('#p-book')?.remove(); $('#v-book')?.remove(); body.dataset.nobook = ''; }
 
   const state = {
     view: 'loading',      // loading | hero | map | scene
@@ -173,8 +177,10 @@ export function createApp({ world, venue, flat = false }) {
     $('#p-num').textContent = d.number.padStart(2, '0');
     $('#p-title').textContent = d.title;
     $('#p-desc').textContent = d.desc;
-    $('#p-book').href = bookingUrl(p);
-    $('#p-book').setAttribute('aria-label', `Reservar ${d.title} pelo WhatsApp`);
+    if (booking) {
+      $('#p-book').href = bookingUrl(p);
+      $('#p-book').setAttribute('aria-label', `Reservar ${d.title} pelo WhatsApp`);
+    }
     // Em telas de toque não há cartão de prévia: a miniatura da vista vai dentro do painel.
     const thumb = $('#p-thumb');
     const tctx = $('canvas', thumb).getContext('2d');
@@ -432,7 +438,7 @@ export function createApp({ world, venue, flat = false }) {
     $('#v-kicker').textContent = `${d.kicker} ${d.number}`;
     $('#v-title').textContent = d.title;
     $('#v-desc').textContent = d.desc;
-    $('#v-book').href = bookingUrl(p);
+    if (booking) $('#v-book').href = bookingUrl(p);
     fitCanvas();
     flight++;
     world.flyTo(`seat:${id}`, { immediate: true });
