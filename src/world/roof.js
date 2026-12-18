@@ -216,7 +216,9 @@ export const MOON_GLSL = `
     vec2 q = wp.xz - A.xy; float r = length(q);
     float circ = smoothstep(A.z * 1.03, A.z * 0.45, r);
     vec2 eu = B.xy, ev = vec2(-B.y, B.x) * B.z;
-    float ph = atan(dot(q, ev), dot(q, eu) + 1e-5);
-    float sec = smoothstep(-0.14, 0.12, ph) * (1.0 - smoothstep(B.w - 0.12, B.w + 0.14, ph));
+    // ângulo medido a partir da bissetriz do setor aberto (sem o salto de ±π do atan): as duas bordas têm a mesma rampa
+    float h = 0.5 * B.w; vec2 m = cos(h) * eu + sin(h) * ev;
+    float d = acos(clamp(dot(q, m) / max(r, 1e-4), -1.0, 1.0));
+    float sec = 1.0 - smoothstep(h - 0.13, h + 0.13, d);
     return circ * sec * smoothstep(0.0, 0.1, A.w);
   }`;
