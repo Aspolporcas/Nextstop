@@ -1,0 +1,26 @@
+name: iOS build
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+      - name: Gerar projeto
+        working-directory: ios
+        run: xcodegen generate
+      - name: Compilar (sem assinatura)
+        working-directory: ios
+        run: |
+          xcodebuild -project NextstopNFC.xcodeproj -scheme NextstopNFC \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test ${PIPESTATUS[0]} -eq 0

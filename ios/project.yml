@@ -1,0 +1,40 @@
+name: NextstopNFC
+options:
+  bundleIdPrefix: br.com.nextstop
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  NextstopNFC:
+    type: application
+    platform: iOS
+    sources:
+      - path: NextstopNFC
+        excludes:
+          - Info.plist
+          - NextstopNFC.entitlements
+    info:
+      path: NextstopNFC/Info.plist
+      properties:
+        CFBundleDisplayName: Leitor NFC
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NFCReaderUsageDescription: O app usa o NFC para ler o número de série e os dados de cartões e tags.
+        com.apple.developer.nfc.readersession.iso7816.select-identifiers:
+          - D2760000850101
+          - D2760000850100
+    entitlements:
+      path: NextstopNFC/NextstopNFC.entitlements
+      properties:
+        com.apple.developer.nfc.readersession.formats:
+          - TAG
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: br.com.nextstop.nfc
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
