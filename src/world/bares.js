@@ -3,7 +3,9 @@
 //    forte o piso logo à frente; por dentro, bancada de inox com pilhas de copos e, no meio da ilha, geladeiras de porta
 //    de vidro acesas (latas e garrafas em silhueta; cabeçote prata, só duas com a marca) costas com costas,
 //    intercaladas com bancadas de inox com garrafinhas de água azuis;
-//  - bar do mezanino: o mesmo balcão branco e, no fundo, parede de painéis verticais retroiluminados AZUIS (vidro canelado);
+//  - bar do mezanino: o mesmo balcão branco e, no fundo, parede de vidro retroiluminado AZUL em moldura branca fina —
+//    galhos escuros no trecho oeste, canelado fosco no leste (vídeos + maquete); na ponta oeste, o caixa (trecho baixo com
+//    a maquininha, gabinete e porta de serviço preta) e, na leste, uma coluna branca;
 //  - bar do fundo (#BRILHA JK): balcão branco-menta, estante de nichos âmbar e o letreiro de lâmpadas pendurado inclinado;
 //  - patrocínio liberado pelo cliente: neon vermelho "Red Bull" em 2 paredes e pares de telas "VODKA & RED BULL".
 // Custo: 3 draw calls com um atlas em canvas 1024² — balcões (sempre visíveis, inclusive no mapa), o resto dos bares e
@@ -45,6 +47,7 @@ const RG = {
   fridge: [0, 0, 256, 512],      // porta de vidro da geladeira com o cabeçote "Red Bull" (só 2 portas)
   fridgeN: [768, 384, 1024, 896], // a mesma porta com cabeçote prata liso (as outras)
   panel: [256, 0, 512, 512],     // painel de vidro canelado azul retroiluminado
+  branch: [0, 514, 344, 680],    // o mesmo vidro com galhos escuros (desenhado deitado: o topo do painel à esquerda)
   poster: [512, 0, 768, 448],    // tela vertical "VODKA & RED BULL"
   neon: [16, 694, 656, 994],     // neon "Red Bull" (fundo transparente, recortado por alphaTest)
   inox: [768, 0, 1024, 384],     // porta de armário de inox escovado (bancadas por dentro dos balcões)
@@ -53,6 +56,12 @@ const RG = {
 const uvR = ([x0, y0, x1, y1], pad = 2, flip = false) => {
   const u0 = (x0 + pad) / S, u1 = (x1 - pad) / S, v0 = 1 - (y1 - pad) / S, v1 = 1 - (y0 + pad) / S;
   return flip ? [[u1, v0], [u0, v0], [u0, v1], [u1, v1]] : [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+};
+// região desenhada deitada (topo do painel em x0, esquerda do painel em y1): cantos baixo-esq., baixo-dir., cima-dir., cima-esq.
+const uvRot = ([x0, y0, x1, y1], pad = 2, flip = false) => {
+  const u0 = (x0 + pad) / S, u1 = (x1 - pad) / S, v0 = 1 - (y1 - pad) / S, v1 = 1 - (y0 + pad) / S;
+  const BL = [u1, v0], BR = [u1, v1], TR = [u0, v1], TL = [u0, v0];
+  return flip ? [BR, BL, TL, TR] : [BL, BR, TR, TL];
 };
 const WUV = [960 / S, 1 - 960 / S];
 
@@ -110,21 +119,23 @@ function makeAtlas() {
   };
   fridgeArt(RG.fridge, true); fridgeArt(RG.fridgeN, false);
   // ---- painel azul: vidro canelado (caneluras verticais), mais claro no meio da altura, filetes de luz em diagonal
-  {
-    const [x, y, x1, y1] = RG.panel, w = x1 - x, h = y1 - y;
+  const fluted = (x, y, w, h, fw) => {
     const bg = g.createLinearGradient(x, y, x, y + h);
     bg.addColorStop(0, '#0c1a66'); bg.addColorStop(0.3, '#2b58f0'); bg.addColorStop(0.55, '#4a86ff'); bg.addColorStop(0.85, '#2346d8'); bg.addColorStop(1, '#0b1a70');
     g.fillStyle = bg; g.fillRect(x, y, w, h);
-    const fw = 12;
     for (let fx = x; fx < x + w; fx += fw) { // cada canelura: borda escura, miolo claro
       const fg = g.createLinearGradient(fx, 0, fx + fw, 0);
       fg.addColorStop(0, 'rgba(0,6,40,0.55)'); fg.addColorStop(0.45, 'rgba(170,215,255,0.22)'); fg.addColorStop(0.6, 'rgba(210,235,255,0.3)'); fg.addColorStop(1, 'rgba(0,6,40,0.5)');
       g.fillStyle = fg; g.fillRect(fx, y, fw, h);
     }
+  };
+  {
+    const [x, y, x1, y1] = RG.panel, w = x1 - x, h = y1 - y;
+    fluted(x, y, w, h, 12);
     g.save(); g.strokeStyle = 'rgba(190,225,255,0.42)'; g.lineWidth = 2; g.shadowColor = '#9fd0ff'; g.shadowBlur = 6;
     g.beginPath(); g.moveTo(x + w * 0.5, y + h * 0.95); g.lineTo(x + w * 0.5, y + h * 0.55); g.lineTo(x + w * 0.15, y + h * 0.25);
     g.moveTo(x + w * 0.5, y + h * 0.62); g.lineTo(x + w * 0.86, y + h * 0.3); g.lineTo(x + w * 0.86, y + h * 0.08); g.stroke(); g.restore();
-    g.fillStyle = '#050816'; g.fillRect(x, y, 5, h); g.fillRect(x + w - 5, y, 5, h); // juntas
+    g.fillStyle = '#050816'; g.fillRect(x, y, 2, h); g.fillRect(x + w - 2, y, 2, h); // juntas finas (a moldura é branca)
   }
   // ---- tela "VODKA & RED BULL" (como nas paredes do camarote/mezanino)
   {
@@ -181,6 +192,38 @@ function makeAtlas() {
     for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '20,24,28'},${0.05 + rnd() * 0.08})`; g.fillRect(x, y + rnd() * h, w, 1); }
     g.strokeStyle = '#30353b'; g.lineWidth = 8; g.strokeRect(x + 4, y + 4, w - 8, h - 8);
     g.fillStyle = '#5c636b'; g.fillRect(x + 40, y + 34, w - 80, 10); g.fillStyle = '#e3e8ee'; g.fillRect(x + 40, y + 34, w - 80, 3);
+  }
+  // ---- o mesmo vidro com galhos escuros (trecho oeste do bar do mezanino; casa real v3_44/v3_46 e maquete): hastes
+  // verticais interrompidas que se abrem em "V" para cima, com um fio de luz ao lado de cada traço. Depois do neon, que
+  // pode vazar brilho para cima da região dele
+  {
+    const [x, y, x1, y1] = RG.branch, H = x1 - x, W = y1 - y, r2 = rng(23);
+    g.save(); g.beginPath(); g.rect(x, y, H, W); g.clip();
+    g.translate(x, y1); g.rotate(-Math.PI / 2); // daqui em diante (u, v) do painel: u da esquerda para a direita, v de cima para baixo
+    fluted(0, 0, W, H, 9);
+    const segs = [], ns = 4, sp = W / ns;
+    for (let i = 0; i < ns; i++) {
+      let u = sp * (i + 0.5) + (r2() - 0.5) * 6, v = H - 2 - r2() * 30;
+      while (v > 16) {
+        const v2 = Math.max(4, v - 30 - r2() * 56), u2 = u + (r2() - 0.5) * 8; // haste em leve zigue-zague
+        segs.push([u, v, u2, v2]);
+        const side = r2(), rise = sp * (0.45 + r2() * 0.3);
+        for (const s of [-1, 1]) {
+          if (s < 0 ? side < 0.12 : side > 0.88) continue; // às vezes um lado só
+          const reach = sp * (0.34 + r2() * 0.18), ry2 = rise * (0.85 + r2() * 0.3), ex = u2 + s * reach, ey = v2 - ry2;
+          segs.push([u2, v2, ex, ey]);
+          if (r2() < 0.22) segs.push([(u2 + ex) / 2, (v2 + ey) / 2, (u2 + ex) / 2 + s * reach * 0.15, (v2 + ey) / 2 - ry2 * 0.55]); // raminho
+        }
+        u = Math.min(Math.max(u2, sp * i + 8), sp * (i + 1) - 8);
+        v = v2 - 5 - r2() * 16;
+      }
+    }
+    const draw = (dx, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); for (const [a, b, c, d] of segs) { g.moveTo(a + dx, b); g.lineTo(c + dx, d); } g.stroke(); };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    draw(1.8, 'rgba(175,220,255,0.38)', 5); // fio de luz (relevo do vidro)
+    draw(0, '#040a22', 3.4);                // galho escuro
+    g.fillStyle = '#050816'; g.fillRect(0, 0, 2, H); g.fillRect(W - 2, 0, 2, H); // juntas
+    g.restore();
   }
   g.fillStyle = '#fff'; g.fillRect(RG.white[0], RG.white[1], RG.white[2] - RG.white[0], RG.white[3] - RG.white[1]);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -299,7 +342,7 @@ export function buildBares(venue, ctx) {
   const B = new Geo(true), C = new Geo(true), W = new Geo(true); // B: some no mapa; C: balcões; W: banho de luz (aditivo)
   B.ex = [1, 0]; C.ex = [1, 0]; W.ex = [1, 0];
   const rnd = rng(91);
-  const UVF = uvR(RG.fridge), UVFN = uvR(RG.fridgeN), UVP = uvR(RG.panel), UVP2 = uvR(RG.panel, 2, true), UVS = uvR(RG.poster), UVN = uvR(RG.neon, 0), UVI = uvR(RG.inox, 3);
+  const UVF = uvR(RG.fridge), UVFN = uvR(RG.fridgeN), UVP = uvR(RG.panel), UVP2 = uvR(RG.panel, 2, true), UVB = uvRot(RG.branch), UVB2 = uvRot(RG.branch, 2, true), UVS = uvR(RG.poster), UVN = uvR(RG.neon, 0), UVI = uvR(RG.inox, 3);
   const CUPC = [0.46, 0.54, 0.6];
 
   // pilhas de copos ao longo de um trecho (referencial do balcão), na altura y
@@ -320,11 +363,11 @@ export function buildBares(venue, ctx) {
     }
   };
   // maquininha / monitor do caixa no tampo (tela voltada para dentro)
-  const pos = (F, t) => {
-    const p = F.P(t, -0.12, 1.11 + 0.17), ry = Math.atan2(-F.fx, -F.fz);
+  const pos = (F, t, y = 1.11) => {
+    const p = F.P(t, -0.12, y + 0.17), ry = Math.atan2(-F.fx, -F.fz);
     B.ex = [6, 0]; solid(B, mat4(p[0], p[1], p[2], 0.34, 0.25, 0.05, ry), [0.02, 0.02, 0.025]);
-    const b = F.P(t, -0.1, 1.11 + 0.04); solid(B, mat4(b[0], b[1], b[2], 0.06, 0.08, 0.06), [0.02, 0.02, 0.025]);
-    const s = F.P(t, -0.15, 1.11 + 0.17); B.ex = [1, 0]; face(B, s, [-F.fx, 0, -F.fz], 0.29, 0.2, [0.12, 0.3, 0.75]);
+    const b = F.P(t, -0.1, y + 0.04); solid(B, mat4(b[0], b[1], b[2], 0.06, 0.08, 0.06), [0.02, 0.02, 0.025]);
+    const s = F.P(t, -0.15, y + 0.17); B.ex = [1, 0]; face(B, s, [-F.fx, 0, -F.fz], 0.29, 0.2, [0.12, 0.3, 0.75]);
   };
   // geladeira de porta de vidro (piso local h0), frente para n; ry gira a caixa
   // porta abaixo do limiar do bloom (0,82), levemente fria: geladeira acesa, não caixa de luz branca
@@ -408,31 +451,72 @@ export function buildBares(venue, ctx) {
       // forro escuro do nicho com embutidos quentes
       for (let t = -len / 2 + 0.9; t <= len / 2 - 0.8; t += 1.5) G.emis.add(DISC, mat4(b.x + tx * t, niche.h - 0.012, b.z + tz * t, 0.07, 1, 0.07), mul(WARM, 2.6));
     } else {
-      // ---------------- bar do mezanino: painéis verticais azuis retroiluminados no fundo, bancada de inox, balcão branco
-      const y0 = h0 + 0.96, y1 = h0 + 3.35, span = len - 0.4, n = Math.max(1, Math.round(span / 1.2)), pw = span / n;
+      // ---------------- bar do mezanino (casa real + maquete do arquiteto). Na frente, de oeste para leste: gabinete branco
+      // baixo, trecho de balcão baixo com a maquininha (o caixa) e o balcão branco alto até a ponta leste. No fundo: porta
+      // de serviço preta atrás do trecho baixo e, dali até a coluna branca da ponta leste, a parede de vidro azul
+      // retroiluminado em moldura branca fina — galhos escuros nos ~40% a oeste, canelado fosco nos ~60% a leste — com a
+      // bancada de inox na base
+      const L = (len - 0.5) / 2, tCab = -L + 0.6, tLow = tCab + 1.1;   // gabinete -L..tCab, trecho baixo tCab..tLow
+      const tDoor = (tCab + tLow) / 2 - 0.05, DW = 0.9, DH = 2.1;      // porta de serviço (folha), atrás do trecho baixo
+      const tP0 = tDoor + DW / 2 + 0.2, tP1 = L;                       // painel e bancada: da porta à ponta leste
+      const Y0 = 0.96, Y1 = 3.35, n = Math.max(2, Math.round((tP1 - tP0) / 1.2)), pw = (tP1 - tP0) / n, nB = Math.round(n * 0.4);
       const nf = [fx, 0, fz], ry = Math.atan2(fx, fz);
+      const Fp = frameOf(bcx, bcz, tx, tz, fx, fz, h0);                // f = 0 no plano do painel (a parede fica ~0,11 m atrás)
+      const tbox = (Fr, t0, t1, f0, f1, ya, yb, col) => { const p = Fr.P((t0 + t1) / 2, (f0 + f1) / 2, (ya + yb) / 2); solid(B, mat4(p[0], p[1], p[2], t1 - t0, yb - ya, f1 - f0, ry), col); };
       B.ex = [0.85, 0];
       for (let i = 0; i < n; i++) {
-        const t = -span / 2 + pw * (i + 0.5);
-        face(B, [bcx + tx * t + fx * 0.012, (y0 + y1) / 2, bcz + tz * t + fz * 0.012], nf, pw - 0.02, y1 - y0, [1.15, 1.2, 1.35], i % 2 ? UVP2 : UVP);
+        const t = tP0 + pw * (i + 0.5), br = i < nB;
+        face(B, Fp.P(t, 0.012, (Y0 + Y1) / 2), nf, pw - 0.02, Y1 - Y0, [1.15, 1.2, 1.35], br ? (i % 2 ? UVB2 : UVB) : (i % 2 ? UVP2 : UVP));
       }
-      B.ex = [10, 0];
-      for (let i = 0; i <= n; i++) { // montantes pretos entre os painéis
-        const t = -span / 2 + pw * i;
-        solid(B, mat4(bcx + tx * t + fx * 0.03, (y0 + y1) / 2, bcz + tz * t + fz * 0.03, 0.05, y1 - y0 + 0.04, 0.06, ry), [0.012, 0.012, 0.015]);
-      }
-      solid(B, mat4(bcx + fx * 0.06, y1 + 0.08, bcz + fz * 0.06, alongX ? span + 0.1 : 0.14, 0.16, alongX ? 0.14 : span + 0.1), [0.012, 0.012, 0.015]); // arremate de cima
-      // bancada de inox no fundo (em vez da estante de garrafas) com copos e uma máquina branca
+      // moldura branca fina (5 cm): em cima, embaixo (sobre a bancada), na ponta oeste e entre os dois vidros; a ponta
+      // leste é a coluna branca, do piso até um pouco acima do painel
+      const FR = [0.2, 0.215, 0.24];
+      B.ex = [3.1, 0.25];
+      tbox(Fp, tP0 - 0.05, tP1 + 0.05, 0, 0.045, Y1, Y1 + 0.05, FR);
+      tbox(Fp, tP0, tP1, 0, 0.04, Y0, Y0 + 0.035, FR);
+      tbox(Fp, tP0 - 0.05, tP0, 0, 0.045, Y0, Y1, FR);
+      tbox(Fp, tP0 + pw * nB - 0.025, tP0 + pw * nB + 0.025, 0, 0.045, Y0, Y1, FR);
+      tbox(Fp, tP1, tP1 + 0.05, 0, 0.05, 0, Y1 + 0.22, FR);
+      // porta de serviço preta (batente, folha e puxador prateado), rente à parede atrás do trecho baixo
+      const da = tDoor - DW / 2, db = tDoor + DW / 2;
+      B.ex = [5, 0];
+      tbox(Fp, da - 0.05, da, -0.13, -0.08, 0, DH + 0.05, [0.006, 0.006, 0.007]);
+      tbox(Fp, db, db + 0.05, -0.13, -0.08, 0, DH + 0.05, [0.006, 0.006, 0.007]);
+      tbox(Fp, da, db, -0.13, -0.08, DH, DH + 0.05, [0.006, 0.006, 0.007]);
+      tbox(Fp, da + 0.004, db - 0.004, -0.13, -0.092, 0.005, DH - 0.004, [0.016, 0.016, 0.018]);
+      B.ex = [1.7, 0];
+      tbox(Fp, da + 0.07, da + 0.1, -0.092, -0.082, 0.92, 1.1, [0.3, 0.31, 0.33]);     // espelho
+      tbox(Fp, da + 0.075, da + 0.2, -0.078, -0.058, 1.0, 1.022, [0.42, 0.44, 0.47]);  // alavanca
+      // bancada de inox no fundo (em vez da estante de garrafas) com copos e duas máquinas
       const Fb = frameOf(b.x + bn[0] * (dep / 2 - 0.32), b.z + bn[1] * (dep / 2 - 0.32), tx, tz, fx, fz, h0);
-      inoxBox(B, Fb, -(len - 0.3) / 2, (len - 0.3) / 2, -0.25, 0.25, 0.96, [1], UVI);
-      for (let t = -(len - 0.3) / 2 + 0.6; t < (len - 0.3) / 2 - 1; t += 2.6) cups(Fb, t, t + 0.8, 0, 0.96, 6);
+      inoxBox(B, Fb, tP0, tP1, -0.25, 0.25, 0.96, [1], UVI);
+      const mach = [-0.28 * len, 0.22 * len];
       B.ex = [2.2, 0.1];
-      for (const t of [-0.28, 0.22]) { const p = Fb.P(t * len, 0, 0.96 + 0.3); solid(B, mat4(p[0], p[1], p[2], 0.55, 0.6, 0.45, ry), [0.3, 0.31, 0.33]); }
-      // balcão branco (sem bancada interna: o corredor do bartender é estreito) com copos e caixas no tampo
-      const F = frameOf(fcx, fcz, tx, tz, fx, fz, h0);
-      whiteCounter(C, W, F, len - 0.5);
-      for (const t of [-0.42, -0.1, 0.2]) cups(F, t * len, t * len + 0.7, -0.22, 1.11, 6, 0.65);
+      for (const t of mach) tbox(Fb, t - 0.275, t + 0.275, -0.19, 0.23, 0.96, 1.56, [0.3, 0.31, 0.33]);
+      for (let t = tP0 + 0.25; t < tP1 - 1.0; t += 1.9) { // copos em grupos, fora das máquinas
+        for (const c of mach) if (t < c + 0.33 && t + 0.8 > c - 0.33) t = c + 0.33;
+        if (t < tP1 - 1.0) cups(Fb, t, t + 0.8, 0, 0.96, 6);
+      }
+      // balcão branco alto (sem bancada interna: o corredor do bartender é estreito) com copos e caixas no tampo
+      const F = frameOf(fcx, fcz, tx, tz, fx, fz, h0), tc = (tLow + L) / 2;
+      whiteCounter(C, W, frameOf(fcx + tx * tc, fcz + tz * tc, tx, tz, fx, fz, h0), L - tLow);
+      for (const t of [tLow + 0.45, -0.1 * len, 0.2 * len]) cups(F, t, t + 0.7, -0.22, 1.11, 6, 0.65);
       for (const t of [-0.25, 0.32]) pos(F, t * len);
+      // ponto de serviço na ponta oeste: trecho baixo (tampo a 0,76 m sobre um pé, junto ao gabinete) e gabinete de 0,68 m
+      const k = (s) => mul(WHITE, s);
+      C.ex = [3.45, 0.55];
+      lbox(C, F, tCab, tLow, -0.32, 0.36, 0.72, 0.76, { top: k(1.3), front: k(1.12) });
+      lbox(C, F, tCab, tCab + 0.04, -0.26, 0.3, 0, 0.72, { front: [k(0.3), k(1.0)] });
+      lbox(C, F, -L, tCab - 0.01, -0.28, 0.28, 0, 0.68, { top: k(1.25), front: [k(0.3), k(1.05)] });
+      C.ex = [3.45, 0.3];
+      lbox(C, F, tCab, tLow, -0.32, 0.36, 0.72, 0.76, { back: k(0.75), end: k(1.0), bottom: k(0.4) });
+      lbox(C, F, tCab, tCab + 0.04, -0.26, 0.3, 0, 0.72, { back: k(0.48), end: k(0.7) });
+      lbox(C, F, -L, tCab - 0.01, -0.28, 0.28, 0, 0.68, { back: k(0.48), end: k(0.75) });
+      const tm = (-L + tCab - 0.01) / 2; // junta das duas portas do gabinete
+      quad4(C, F.P(tm - 0.004, 0.282, 0.03), F.P(tm + 0.004, 0.282, 0.03), F.P(tm + 0.004, 0.282, 0.65), F.P(tm - 0.004, 0.282, 0.65), k(0.15), F.N);
+      // a maquininha: monitor do caixa virado para dentro e a máquina de cartão do lado do cliente
+      pos(F, tCab + 0.6, 0.76);
+      B.ex = [6, 0]; tbox(F, tCab + 0.2, tCab + 0.28, 0.06, 0.22, 0.76, 0.8, [0.02, 0.02, 0.025]);
     }
     anchors[b.id] = new V3(b.x + fx * 0.3, h0 + 2.75, b.z + fz * 0.3);
     anchors[b.id + ':info'] = { island: false, x: b.x, z: b.z, w: b.w, d: b.d, h: h0, f: [fx, fz], t: [tx, tz], len, sign: !!niche };
