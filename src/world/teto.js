@@ -1,6 +1,6 @@
 // Teto e salão (como nos vídeos da casa): forro escuro e liso de placas acústicas com degraus de forro rebaixado
 // contornados por fitas de LED em zigue-zague, linhas diagonais longas, caixas de som de delay penduradas, plaquinhas
-// vermelhas iluminadas nas paredes, a placa SPATEN na parede do Lounge 10 (triângulo invertido com contorno dourado), luz âmbar
+// vermelhas iluminadas nas paredes, a placa SPATEN na parede do Lounge 10 (painel em V com contorno dourado), luz âmbar
 // sob o lábio das bordas do camarote/mezanino, a faixa vermelho-alaranjada do aro do teto retrátil e as mangueiras de LED
 // que saem do forro e descem pelos dois pilares.
 // As fitas de LED seguem a cor da cena de luz (U.sceneA/B, magenta → verde → azul; ver index.js).
@@ -23,35 +23,58 @@ export const TETO = {
   KEEP: 0.8,         // folga além do aro do teto retrátil (nada de LED por dentro do círculo)
   EDGE_WASH: 0.15,   // luz âmbar que a fita sob o lábio da borda joga na testeira (aditivo, some de dia)
   EDGE_FLOOR: 0.12,  // e no piso logo abaixo
-  SPATEN_K: 2.3,     // brilho do contorno dourado e das barras de luz das placas SPATEN
+  SPATEN_K: 2.3,     // brilho do contorno dourado e dos tubos de luz da placa SPATEN
   ARO_K: 0.09,       // faixa vermelho-alaranjada na face de fora do aro do teto retrátil (abaixo do limiar do bloom)
   PILAR_K: 1.6,      // brilho das mangueiras que descem pelos pilares (vistas de perto: um pouco abaixo das fitas do forro)
   PILAR_HALO: 0.22,  // halo que elas jogam nas faces do pilar (aditivo, some de dia)
   PILAR_Y0: 0.4,     // onde as mangueiras dos pilares terminam (m acima do piso)
 };
 // Atlas desenhado em coordenadas 512×512 (canvas de 1024 px, escala 2: a placa SPATEN é grande). Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
-// para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (triângulo invertido).
+// para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (painel de topo reto com V embaixo).
 // Fitas de LED: u = 0,86 → cor fixa (a do vértice); u = 0,97 → cor da cena, tom A→B codificado em v (0,765..0,985).
 const V_TOP = 0.75, SIGN_U1 = 0.75;
 const UV_FIX = [0.86, 0.875], UV_RED = [0.012, 0.875];
 const uvScene = (tone) => [0.97, 0.765 + 0.22 * tone];
-// triângulo da arte SPATEN no atlas: topo (u 0,008..0,992, v 0,742) e ponta (u 0,5, v 0,008)
-const SP_TL = [4 / 512, 1 - 132 / 512], SP_TR = [508 / 512, 1 - 132 / 512], SP_TIP = [0.5, 4 / 512];
+// Placa SPATEN (casa real, vídeos v1_5/v3_17/v2_40): topo reto, laterais verticais curtas e um V bem marcado embaixo
+// (braços a 38°; a maquete tem um V raso de 20°, mas as fotos da casa mostram o V fundo). Medidas em frações da largura W:
+// geometria e arte usam as mesmas. Arte no atlas: caixa x 4..508, y 132..132 + 504·SP_H (vértice embaixo, no centro).
+const SP_SIDE = 0.1, SP_V = 0.5 * Math.tan((38 * Math.PI) / 180), SP_H = SP_SIDE + SP_V; // laterais, flecha do V, altura (× W)
+const SP_AW = 504, SP_Y0 = 132;
+// fs: lateral (× W, −0,5..0,5); fy: altura acima do vértice (× W)
+const spUV = (fs, fy) => [(4 + SP_AW * (fs + 0.5)) / 512, 1 - (SP_Y0 + SP_AW * (SP_H - fy)) / 512];
+// letreiro (× W, acima do vértice): selo, SPATEN, MUNICH e 1397 compactos e centrados sobre o vértice (casa real)
+const SP_SEAL = { y: 0.295, r: 0.034 };
 
-// Placa de patrocínio (cliente liberou as marcas que aparecem nos vídeos): painel preto em triângulo invertido com
-// "SPATEN" em branco e "1397" embaixo. Só letras — nada de brasão. O contorno dourado é geometria (fita de LED).
-function drawSpaten(g, y0) {
-  const W = 512, H = 384, cx = W / 2;
-  g.fillStyle = '#050505'; g.fillRect(0, y0, W, H);
+// Placa de patrocínio (cliente liberou as marcas que aparecem nos vídeos): painel preto com selo redondo claro,
+// "SPATEN" branco e pesado (~0,3 W), "MUNICH" pequeno embaixo e "1397" logo acima do vértice. O contorno dourado e os
+// tubos de luz são geometria.
+function drawSpaten(g) {
+  const k = SP_AW, cx = 4 + k / 2, Y = (f) => SP_Y0 + k * (SP_H - f); // f (× W, acima do vértice) → y do canvas
+  g.fillStyle = '#070504'; g.fillRect(0, 128, 512, 384); // fundo preto quente do painel
   const font = (w, px) => `${w} ${px}px "Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif`;
-  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  // SPATEN: letras pesadas e condensadas (escala horizontal), cabendo na largura do triângulo nessa altura
-  g.save(); g.translate(cx, y0 + H * 0.4); g.scale(0.8, 1);
-  g.font = font(800, 92); g.fillText('SPATEN', 0, 0, 300 / 0.8); g.restore();
-  // fio dourado fino entre o nome e o ano
-  g.fillStyle = '#c99a3c'; g.fillRect(cx - 54, y0 + H * 0.47, 108, 3);
-  g.fillStyle = '#fff'; g.save(); g.translate(cx, y0 + H * 0.66); g.scale(0.86, 1);
-  g.font = font(700, 50); g.fillText('1397', 0, 0, 150); g.restore();
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  // texto com altura de maiúscula e largura dadas (× W): mede e espreme na horizontal (independe da fonte que carregar)
+  const text = (s, weight, cap, base, width, color, track = 0) => {
+    const px = (k * cap) / 0.72, sp = 'letterSpacing' in g ? px * track : 0; // (sem letterSpacing: sai sem espaçamento)
+    g.font = font(weight, px); if (sp) g.letterSpacing = `${sp}px`;
+    const sx = (k * width) / (g.measureText(s).width - sp);
+    g.fillStyle = color; g.save(); g.translate(cx + (sp * sx) / 2, Y(base)); g.scale(sx, 1); g.fillText(s, 0, 0); g.restore();
+    if (sp) g.letterSpacing = '0px';
+  };
+  const LT = '#fff', SEAL = '#d9d3c9', BG = '#070504';
+  text('SPATEN', 900, 0.095, 0.148, 0.3, LT);
+  text('MUNICH', 700, 0.014, 0.118, 0.085, LT, 0.35);
+  text('1397', 800, 0.045, 0.056, 0.105, LT);
+  // selo redondo claro (casa real): disco claro com filete escuro por dentro, uma pá estilizada escura no meio e
+  // filetes claros dos dois lados
+  const ey = Y(SP_SEAL.y), r = k * SP_SEAL.r, disc = (rr) => { g.beginPath(); g.arc(cx, ey, rr, 0, Math.PI * 2); g.fill(); };
+  g.fillStyle = SEAL; disc(r);
+  g.strokeStyle = BG; g.lineWidth = r * 0.08; g.beginPath(); g.arc(cx, ey, r * 0.8, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = BG; g.fillRect(cx - r * 0.08, ey - r * 0.56, r * 0.16, r * 0.6);
+  g.beginPath(); g.moveTo(cx - r * 0.27, ey + 0.02 * r); g.lineTo(cx + r * 0.27, ey + 0.02 * r); g.lineTo(cx + r * 0.27, ey + r * 0.3);
+  g.lineTo(cx, ey + r * 0.56); g.lineTo(cx - r * 0.27, ey + r * 0.3); g.closePath(); g.fill();
+  g.fillStyle = SEAL;
+  for (const s of [-1, 1]) g.fillRect(cx + s * r * 1.25 - (s < 0 ? r * 1.3 : 0), ey - r * 0.32, r * 1.3, Math.max(1, r * 0.06));
 }
 
 function makeAtlas() {
@@ -59,7 +82,7 @@ function makeAtlas() {
   const g = c.getContext('2d'); g.scale(2, 2);
   g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
   g.fillStyle = '#fff'; g.fillRect(416, 0, 96, 128);
-  drawSpaten(g, 128);
+  drawSpaten(g);
   // placa: caixa vermelha, filete branco, "SAÍDA" e uma seta
   g.fillStyle = '#d8101e'; g.fillRect(0, 0, 384, 128);
   g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4; g.strokeRect(12, 12, 360, 104);
@@ -270,40 +293,52 @@ export function buildTeto(venue, arch, M, U) {
     for (const [s0, s1] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) L.quad(P(A, ...s0), P(A, ...s1), P(B, ...s1), P(B, ...s0), col, UV);
   };
 
-  // ---- placa SPATEN (vídeos v1_5/v3_17/v2_40): triângulo invertido com painel preto, contorno de LED dourado no V e uma
-  // fileira de barras de luz douradas acima, de comprimentos variados. Cliente: a propaganda da Spaten fica SÓ na parede
-  // do fundo do Lounge 10 — uma placa, presa na parede (haste com suportes na parede, sem cabos até o forro).
-  // (x, z) = ponto 8 cm à frente da parede; yaw = para onde a face olha (0 = +z).
-  const SP_RATIO = 376 / 504, rs = rng(1397);
+  // ---- placa SPATEN (casa real, vídeos v1_5/v3_17/v2_40): painel preto de topo reto, laterais verticais curtas e V
+  // embaixo, com contorno de LED dourado nas laterais e no V; tubos de luz curtos pendurados DENTRO do painel, logo abaixo
+  // da aresta de cima (sem haste acima). Cliente: a propaganda da Spaten fica SÓ na parede do fundo do Lounge 10 — uma
+  // placa, presa na parede (sem cabos até o forro). (x, z) = ponto 8 cm à frente da parede; yaw = para onde a face olha (0 = +z).
+  // Tubos [lateral × W, cor]: espaçamento irregular, alguns em par; cores quentes misturadas (dourado, laranja, branco-quente).
+  const WARM_W = rgb(0xffe2b4);
+  const SP_TUBES = [[-0.474, GOLD], [-0.452, WARM_W], [-0.36, GOLD_R], [-0.29, GOLD], [-0.178, WARM_W], [-0.156, GOLD], [-0.068, GOLD_R],
+    [0.03, GOLD], [0.112, WARM_W], [0.134, GOLD_R], [0.232, GOLD], [0.316, WARM_W], [0.398, GOLD_R], [0.42, GOLD], [0.474, WARM_W]];
+  const rs = rng(1397);
   const spaten = (x, z, yTip, yaw, SW, gap) => {
-    const tk = Math.max(0.05, SW * 0.012), bt = Math.max(0.032, SW * 0.0055); // espessura do contorno e das barras
-    const SH = SW * SP_RATIO, r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SH;
+    const tk = Math.max(0.045, SW * 0.008), bt = Math.max(0.04, SW * 0.0105); // espessura do contorno e dos tubos
+    const r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SW * SP_H, yC = yTip + SW * SP_V;
     const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
     const q = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
-    const panelK = [0.7, 0.7, 0.7]; // letras brancas abaixo do limiar do bloom (só o contorno dourado brilha)
-    L.tri(W(-SW / 2, yTop, 0.016), W(0, yTip, 0.016), W(SW / 2, yTop, 0.016), panelK, SP_TL, SP_TIP, SP_TR);
-    const gold = mul(GOLD, TETO.SPATEN_K);
-    tube(W(-SW / 2 - tk / 2, yTop + tk / 2), W(0, yTip - tk / 2), tk, gold); // contorno dourado do V
-    tube(W(0, yTip - tk / 2), W(SW / 2 + tk / 2, yTop + tk / 2), tk, gold);
-    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + tk / 2)), q, new THREE.Vector3(SW + tk, tk, 0.05)), C_HW); // aresta de cima
-    // barras de luz penduradas numa haste preta acima da placa, presa na parede por dois suportes
-    const N = Math.round(SW * 3), yRod = Math.min(yTop + 0.85, underside(x, z) - 0.25), barK = Math.min(1, (yRod - yTop - 0.15) / 0.95);
-    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yRod)), q, new THREE.Vector3(SW + 0.2, 0.04, 0.04)), C_HW);
-    for (let i = 0; i < N; i++) {
-      const sx = -SW / 2 + 0.18 + (i * (SW - 0.36)) / (N - 1), len = (0.32 + 0.6 * rs()) * barK, warm = rs() < 0.3;
-      tube(W(sx, yRod - 0.03), W(sx, yRod - 0.03 - len), bt, mul(warm ? GOLD_R : GOLD, TETO.SPATEN_K * (0.85 + 0.3 * rs())));
+    // painel (pentágono): letras brancas abaixo do limiar do bloom (só o contorno e os tubos brilham)
+    const panelK = [0.78, 0.78, 0.78], P = (s, y) => W(s, y, 0.016), T = (s, y) => spUV(s / SW, (y - yTip) / SW), h = SW / 2;
+    const pent = [[-h, yTop], [-h, yC], [0, yTip], [h, yC], [h, yTop]];
+    for (const [a, b, c] of [[0, 1, 2], [0, 2, 4], [4, 2, 3]]) L.tri(P(...pent[a]), P(...pent[b]), P(...pent[c]), panelK, T(...pent[a]), T(...pent[b]), T(...pent[c]));
+    // contorno dourado por fora da borda: laterais + V (pontas estendidas para fechar as quinas)
+    const gold = mul(GOLD, TETO.SPATEN_K), o = tk / 2, tanA = SP_V * 2, cosA = 1 / Math.hypot(1, tanA);
+    const yT = yTip - o / cosA, yB = yT + (h + o) * tanA, ex = o * cosA, ey = o * tanA * cosA; // vértice e quinas do contorno
+    for (const s of [-1, 1]) {
+      tube(W(s * (h + o), yTop), W(s * (h + o), yB - o), tk, gold);
+      tube(W(s * (h + o + ex), yB + ey), W(-s * ex, yT - ey), tk, gold);
     }
-    for (const sx of [-SW / 2 + 0.1, 0, SW / 2 - 0.1]) { // suportes haste → parede e placa → parede
-      Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(sx, yRod, -gap / 2)), q, new THREE.Vector3(0.03, 0.03, gap)), C_HW);
-      Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(sx * 0.6, yTop - 0.15, -gap / 2)), q, new THREE.Vector3(0.03, 0.03, gap)), C_HW);
+    // aresta de cima: caixa preta da parede até a frente dos tubos (os tubos saem dela)
+    Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.05, (0.1 - gap) / 2)), q, new THREE.Vector3(SW + 2 * tk, 0.12, gap + 0.1)), C_HW);
+    // tubos de luz: comprimentos sorteados, sem descer até o V nem cobrir o selo do letreiro
+    const sealTop = yTip + SW * (SP_SEAL.y + SP_SEAL.r) + 0.08, sealX = SW * SP_SEAL.r + 0.12;
+    for (const [fs, c] of SP_TUBES) {
+      const s = fs * SW, yEdge = yTip + Math.abs(s) * tanA + 0.16, yMin = Math.max(yEdge, Math.abs(s) < sealX ? sealTop : -Infinity);
+      const len = Math.min((0.22 + 0.18 * rs()) * SW * 0.5, yTop - 0.04 - yMin), k = TETO.SPATEN_K * (c === WARM_W ? 0.75 : 0.9 + 0.2 * rs());
+      if (len > 0.2) tube(W(s, yTop + 0.02, 0.06), W(s, yTop + 0.02 - len, 0.06), bt, mul(c, k));
+    }
+    for (const sx of [-h * 0.6, 0, h * 0.6]) { // suportes placa → parede (atrás do painel)
+      Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(sx, yTop - 0.3, -gap / 2)), q, new THREE.Vector3(0.03, 0.03, gap)), C_HW);
     }
   };
   { // Lounge 10 (camarote, x 12,65..21): a placa fica bem no centro da parede do fundo (z = -12,05, face para a pista)
-    // e ocupa praticamente a parede inteira do lounge (cliente). Ponta acima do encosto do sofá; forro liso (9,2 m).
-    // A placa SAÍDA desta parede fica à direita dela (x 22,6) e as telas VODKA & RED BULL não ficam nesta parede.
+    // e ocupa praticamente a parede inteira do lounge (cliente). Vértice a 1,7 m do piso do lounge (bem acima do encosto
+    // do sofá; da pista, perto do camarote, o 1397 ainda aparece acima do murinho, como no vídeo v3_17); topo a ~6,5 m,
+    // bem abaixo do forro liso (9,2 m). A placa SAÍDA desta parede fica à direita dela (x 22,6) e as telas VODKA & RED BULL
+    // não ficam nesta parede.
     const L10 = venue.places.find((p) => p.id === 'L10'), hC = (venue.levels.find((l) => l.id === 'camarote') || { h: 1.2 }).h;
     const cx = L10 ? (Math.min(...L10.poly.map((v) => v[0])) + Math.max(...L10.poly.map((v) => v[0]))) / 2 : 16.82;
-    spaten(cx, -12.05 + 0.08, hC + 1.5, 0, 7.2, 0.08);
+    spaten(cx, -12.05 + 0.08, hC + 1.7, 0, 7.2, 0.08);
   }
 
   // ---- mangueiras de LED nos pilares (cliente: os cubos de LED dos pilares saem; as mangueiras do teto descem por eles).
