@@ -37,9 +37,10 @@ const UV_FIX = [0.86, 0.875], UV_RED = [0.012, 0.875];
 const uvScene = (tone) => [0.97, 0.765 + 0.22 * tone];
 // Placa SPATEN (casa real, vídeos v1_5/v3_17/v2_40): topo reto, laterais verticais curtas e um V bem marcado embaixo
 // (braços a 38°; a maquete tem um V raso de 20°, mas as fotos da casa mostram o V fundo). Medidas em frações da largura W:
-// geometria e arte usam as mesmas. Arte no atlas: caixa x 4..508, y 132..132 + 504·SP_H (vértice embaixo, no centro).
+// geometria e arte usam as mesmas. Arte no atlas: caixa x 4..508, y 136..136 + 504·SP_H (vértice embaixo, no centro).
+// O topo fica em v 0,734: de v 0,74 para cima (u ≥ 0,8) o shader trata como fita de LED e pinta a cor da cena.
 const SP_SIDE = 0.1, SP_V = 0.5 * Math.tan((38 * Math.PI) / 180), SP_H = SP_SIDE + SP_V; // laterais, flecha do V, altura (× W)
-const SP_AW = 504, SP_Y0 = 132;
+const SP_AW = 504, SP_Y0 = 136;
 // fs: lateral (× W, −0,5..0,5); fy: altura acima do vértice (× W)
 const spUV = (fs, fy) => [(4 + SP_AW * (fs + 0.5)) / 512, 1 - (SP_Y0 + SP_AW * (SP_H - fy)) / 512];
 // letreiro (× W, acima do vértice): selo, SPATEN, MUNICH e 1397 compactos e centrados sobre o vértice (casa real)
@@ -311,12 +312,13 @@ export function buildTeto(venue, arch, M, U) {
     const panelK = [0.78, 0.78, 0.78], P = (s, y) => W(s, y, 0.016), T = (s, y) => spUV(s / SW, (y - yTip) / SW), h = SW / 2;
     const pent = [[-h, yTop], [-h, yC], [0, yTip], [h, yC], [h, yTop]];
     for (const [a, b, c] of [[0, 1, 2], [0, 2, 4], [4, 2, 3]]) L.tri(P(...pent[a]), P(...pent[b]), P(...pent[c]), panelK, T(...pent[a]), T(...pent[b]), T(...pent[c]));
-    // contorno dourado por fora da borda: laterais + V (pontas estendidas para fechar as quinas)
-    const gold = mul(GOLD, TETO.SPATEN_K), o = tk / 2, tanA = SP_V * 2, cosA = 1 / Math.hypot(1, tanA);
-    const yT = yTip - o / cosA, yB = yT + (h + o) * tanA, ex = o * cosA, ey = o * tanA * cosA; // vértice e quinas do contorno
+    // contorno dourado por fora da borda: laterais + V. Pontas em esquadria: as faces de fora se encontram nas quinas e no
+    // vértice, sem dentes para fora (eS: quina lateral/V; eV: vértice)
+    const gold = mul(GOLD, TETO.SPATEN_K), o = tk / 2, tanA = SP_V * 2, cosA = 1 / Math.hypot(1, tanA), sinA = tanA * cosA;
+    const yT = yTip - o / cosA, yB = yT + (h + o) * tanA, eS = (o * (1 - sinA)) / cosA, eV = o * tanA; // vértice e quinas do contorno
     for (const s of [-1, 1]) {
-      tube(W(s * (h + o), yTop), W(s * (h + o), yB - o), tk, gold);
-      tube(W(s * (h + o + ex), yB + ey), W(-s * ex, yT - ey), tk, gold);
+      tube(W(s * (h + o), yTop), W(s * (h + o), yB - eS), tk, gold);
+      tube(W(s * (h + o + eS * cosA), yB + eS * sinA), W(-s * eV * cosA, yT - eV * sinA), tk, gold);
     }
     // aresta de cima: caixa preta da parede até a frente dos tubos (os tubos saem dela)
     Gm.add(cube, new THREE.Matrix4().compose(new THREE.Vector3(...W(0, yTop + 0.05, (0.1 - gap) / 2)), q, new THREE.Vector3(SW + 2 * tk, 0.12, gap + 0.1)), C_HW);
