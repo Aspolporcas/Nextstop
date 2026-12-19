@@ -93,7 +93,9 @@ STAGE = [(344, 526), (335, 528), (330, 531), (301, 540), (293, 544), (181, 544),
 STAGE_FOCUS = (372, 657)          # centro da boca de cena
 RING = dict(c=(434.4, 664.2), r_in=265.5, r_out=281.5)  # anel circular desenhado na pista
 BARS = [
-    dict(id='bar-topo', label='Bar', level='mezanino', rect=(599, 118, 299, 47)),
+    # bar do mezanino no tamanho da maquete do arquiteto (cliente): ~9 m, com a ponta leste colada na saída norte, como
+    # no mapa; o mapa impresso desenha o balcão até x 599 (15 m)
+    dict(id='bar-topo', label='Bar', level='mezanino', rect=(718, 118, 180, 47)),
     dict(id='bar-central', label='Bar central', level='pista', rect=(1044, 507, 146, 301), island=(1062, 525, 110, 265)),
     dict(id='bar-fundo', label='Bar', level='pista', rect=(241, 994, 158, 33), note='nicho para fora da parede sul'),
 ]
