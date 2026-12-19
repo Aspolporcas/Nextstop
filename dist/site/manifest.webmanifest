@@ -2,7 +2,7 @@
   "name": "Vila JK · Mapa imersivo",
   "short_name": "Vila JK",
   "lang": "pt-BR",
-  "description": "Escolha sua mesa ou lounge e veja a vista do palco de cada lugar, em 3D.",
+  "description": "Escolha sua mesa ou lounge e veja, em 3D, a vista de cada local.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
