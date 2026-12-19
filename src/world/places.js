@@ -1,8 +1,8 @@
 // Os 86 lugares: base luminosa na cor da categoria (pegada real), móveis instanciados, estado (hover/seleção/filtro),
 // âncoras de rótulo, ponto de vista do assento e volume de clique.
 import * as THREE from 'three';
-import { Geo, ccw, inset, pointInPoly, circlePoly, dedupe, centroid, chamferBox, ledColor, clamp, rgb } from './util.js';
-import { LEATHER } from './materials.js';
+import { Geo, ccw, inset, pointInPoly, circlePoly, dedupe, centroid, ledColor, clamp, rgb } from './util.js';
+import { LEATHER, LEATHER_GREEN } from './materials.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BASE_H = 0.06;
@@ -16,24 +16,33 @@ const DEG = Math.PI / 180;
 const HIDE_NEAR = { r: 4.0, half: 35 * DEG, pad: 2 * DEG };
 
 // InstancedMesh com atributos por instância: aPlace (índice do lugar) e aLamp (luminária virtual xyz + intensidade).
+// `max` é só a reserva inicial: se um mapa pedir mais, a reserva dobra (antes o excedente sumia calado — no Show 3
+// faltavam 2 garrafas). A malha só é montada no finish(), já com o total certo.
 class Inst {
   constructor(geo, mat, max, { color = false, reflect = false } = {}) {
-    this.mesh = new THREE.InstancedMesh(geo, mat, max); this.max = max; this.n = 0; this.useColor = color;
-    this.place = new Float32Array(max); this.lamp = new Float32Array(max * 4);
-    this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false;
-    if (reflect) this.mesh.layers.enable(1);
+    this.geo = geo; this.mat = mat; this.reflect = reflect; this.useColor = color; this.n = 0; this.max = 0;
+    this.reserve(max);
+  }
+  reserve(max) {
+    const grow = (A, k) => { const B = new Float32Array(max * k); if (A) B.set(A.subarray(0, this.n * k)); return B; };
+    this.mtx = grow(this.mtx, 16); this.col = this.useColor ? grow(this.col, 3) : null;
+    this.place = grow(this.place, 1); this.lamp = grow(this.lamp, 4); this.max = max;
   }
   add(m, placeIdx, lamp, col) {
-    if (this.n >= this.max) return;
-    this.mesh.setMatrixAt(this.n, m); if (this.useColor) this.mesh.setColorAt(this.n, col);
-    this.place[this.n] = placeIdx; if (lamp) this.lamp.set(lamp, this.n * 4);
-    this.n++;
+    if (this.n >= this.max) this.reserve(Math.max(16, this.max * 2));
+    const i = this.n++;
+    m.toArray(this.mtx, i * 16); if (this.col) col.toArray(this.col, i * 3);
+    this.place[i] = placeIdx; if (lamp) this.lamp.set(lamp, i * 4);
   }
   finish() {
-    this.mesh.count = this.n; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
-    this.mesh.geometry.setAttribute('aPlace', new THREE.InstancedBufferAttribute(this.place, 1));
-    this.mesh.geometry.setAttribute('aLamp', new THREE.InstancedBufferAttribute(this.lamp, 4));
-    return this.mesh;
+    const n = Math.max(1, this.n), mesh = new THREE.InstancedMesh(this.geo, this.mat, n);
+    mesh.instanceMatrix.array.set(this.mtx.subarray(0, n * 16)); mesh.count = this.n;
+    if (this.col) mesh.instanceColor = new THREE.InstancedBufferAttribute(this.col.slice(0, n * 3), 3);
+    mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+    if (this.reflect) mesh.layers.enable(1);
+    this.geo.setAttribute('aPlace', new THREE.InstancedBufferAttribute(this.place.slice(0, n), 1));
+    this.geo.setAttribute('aLamp', new THREE.InstancedBufferAttribute(this.lamp.slice(0, n * 4), 4));
+    return mesh;
   }
 }
 const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -85,11 +94,56 @@ class Tables {
   }
 }
 
+// Sofá dos vídeos da casa: banco reto sem braços, todo canelado, suspenso em pés finos de tubo quadrado preto. Alturas a
+// partir do tampo da base luminosa (o piso do lounge fica BASE_H abaixo): assento a 0,49 e encosto a 0,90 do piso.
+const GOMO = 0.22, SOFA_D = 0.74, SOFA_T = 0.18; // largura do gomo, fundo do módulo (escala com o D do conjunto), espessura do encosto
+const LEG_H = 0.19, LEG_W = 0.03, LEG_STEP = 2.4; // vão livre sob o assento, tubo do pé, trecho máximo sem um par de pés no meio
+const SEAT_Y = 0.38, SEAT_CROWN = 0.05; // topo do bloco do assento e saliência dos meios-cilindros
+const BACK_Y = 0.84, BACK_CROWN = 0.1, BACK_BULGE = 0.06; // topo do encosto, arredondado do topo do gomo e abaulado da frente
+
+// Módulo canelado: um gomo do encosto + o gomo do assento à frente dele. x = largura (GOMO), y = 0 no tampo da base,
+// +z = frente, fundo SOFA_D. Encosto: frente abaulada e topo arredondado (de costas, liso, com o topo recortado);
+// assento: meio cilindro deitado no sentido frente-trás, o que deixa a borda da frente ondulada. Só as faces que
+// aparecem (o fim do assento fica dentro do encosto). S = segmentos de cada arco: 54 triângulos com S = 5.
+function gomoGeo(S = 5) {
+  const P = [], Nr = [], hw = GOMO / 2, zR = -SOFA_D / 2, zF = SOFA_D / 2;
+  const zB = zR + SOFA_T - BACK_BULGE, zS = zR + SOFA_T / 2, yB = LEG_H + 0.005; // frente lisa do encosto, fim do assento
+  const th = Array.from({ length: S + 1 }, (_, i) => (Math.PI * i) / S), X = th.map((t) => hw * Math.cos(t)), sn = th.map(Math.sin), cs = th.map(Math.cos);
+  const nrm = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+  const tri = (a, b, c, na, nb, nc) => { // vira o triângulo para a face olhar para o lado das normais
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    if (f[0] * (na[0] + nb[0] + nc[0]) + f[1] * (na[1] + nb[1] + nc[1]) + f[2] * (na[2] + nb[2] + nc[2]) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; }
+    P.push(...a, ...b, ...c); Nr.push(...na, ...nb, ...nc);
+  };
+  const quad = (a, b, c, d, na, nb = na, nc = nb, nd = na) => { tri(a, b, c, na, nb, nc); tri(a, c, d, na, nc, nd); };
+  const fan = (pts, n) => { for (let k = 1; k + 1 < pts.length; k++) tri(pts[0], pts[k], pts[k + 1], n, n, n); };
+  const yt = (i) => BACK_Y - BACK_CROWN + BACK_CROWN * sn[i], zf = (i) => zB + BACK_BULGE * sn[i], ys = (i) => SEAT_Y + SEAT_CROWN * sn[i];
+  for (let i = 0; i < S; i++) {
+    const j = i + 1;
+    const nF = (k) => nrm(cs[k] / hw, 0, sn[k] / BACK_BULGE), nT = (k) => nrm(cs[k] / hw, sn[k] / BACK_CROWN, 0), nS = (k) => nrm(cs[k] / hw, sn[k] / SEAT_CROWN, 0);
+    quad([X[i], SEAT_Y - 0.04, zf(i)], [X[j], SEAT_Y - 0.04, zf(j)], [X[j], yt(j), zf(j)], [X[i], yt(i), zf(i)], nF(i), nF(j), nF(j), nF(i)); // frente do encosto
+    quad([X[i], yt(i), zR], [X[i], yt(i), zf(i)], [X[j], yt(j), zf(j)], [X[j], yt(j), zR], nT(i), nT(i), nT(j), nT(j)); // topo do encosto
+    quad([X[i], ys(i), zS], [X[i], ys(i), zF], [X[j], ys(j), zF], [X[j], ys(j), zS], nS(i), nS(i), nS(j), nS(j)); // assento
+  }
+  fan([[hw, yB, zR], ...X.map((x, i) => [x, yt(i), zR]), [-hw, yB, zR]], [0, 0, -1]); // costas
+  fan([[hw, LEG_H, zF], ...X.map((x, i) => [x, ys(i), zF]), [-hw, LEG_H, zF]], [0, 0, 1]); // frente do assento (ondulada)
+  for (const [s, i] of [[1, 0], [-1, S]]) { // laterais (só aparecem na ponta do sofá)
+    quad([s * hw, yB, zR], [s * hw, yB, zB], [s * hw, yt(i), zB], [s * hw, yt(i), zR], [s, 0, 0]);
+    quad([s * hw, LEG_H, zS], [s * hw, LEG_H, zF], [s * hw, SEAT_Y, zF], [s * hw, SEAT_Y, zS], [s, 0, 0]);
+  }
+  quad([hw, yB, zR], [-hw, yB, zR], [-hw, yB, zS], [hw, yB, zS], [0, -1, 0]); // fundo (aparece pelo vão)
+  quad([hw, LEG_H, zS], [-hw, LEG_H, zS], [-hw, LEG_H, zF], [hw, LEG_H, zF], [0, -1, 0]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nr, 3));
+  return g;
+}
+
 function geoms() {
   const g = {};
-  g.cushion = chamferBox(0.11);
-  { // gomo vertical do encosto capitonê: meio cilindro (largura 1 em x, altura 1, saliência 0,5 em +z)
-    g.rib = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, false, -Math.PI / 2, Math.PI);
+  g.gomo = gomoGeo();
+  { // pé do sofá: tubo quadrado preto (unidade, base em y = 0)
+    const G = new Geo(); G.add(BOX, new THREE.Matrix4().makeTranslation(0, 0.5, 0), STEEL); g.leg = G.build();
   }
   { // pedestal preto de separador (base redonda + haste + ponteira) e a barra que liga dois pedestais (unidade em x)
     const G = new Geo(), blk = rgb(0x17181b);
@@ -153,42 +207,41 @@ export function buildPlaces(venue, arch, M, U) {
   const N = venue.places.length, W = N + 1;
   const cats = venue.categories;
   const led = Object.fromEntries(Object.entries(cats).map(([k, c]) => [k, ledColor(c.color, k === 'lounge10' ? 0.62 : 0.56, 1.15)]));
-  // couro caramelo dos sofás (o shader leva ao tom escuro da categoria na vista de cima)
-  const SEAT_C = LEATHER.clone(), RIB_C = LEATHER.clone().multiplyScalar(1.1), BACK_C = LEATHER.clone().multiplyScalar(0.86);
+  // couro dos sofás: verde-garrafa nos lounges do arco do camarote (L2–L9), caramelo no resto (L10 incluído). Na vista
+  // de cima o shader troca o tom pela cor da categoria (materials.js), igual para os dois.
+  const SOFA_C = LEATHER.clone().multiplyScalar(1.1), SOFA_GREEN = LEATHER_GREEN.clone();
+  const sofaTone = (idx) => { const p = venue.places[idx]; return p.level === 'camarote' && p.id !== 'L10' ? SOFA_GREEN : SOFA_C; };
   const geo = geoms();
   const tables = new Tables();
+  // reservas folgadas para o maior dos 4 mapas (o Standard 1 tem 930 gomos e 480 pés); se faltar, Inst amplia sozinho
   const I = {
-    cushion: new Inst(geo.cushion, M.cushion, 1400, { color: true, reflect: true }),
-    rib: new Inst(geo.rib, M.cushion, 2600, { color: true }), // gomos do encosto (fora do reflexo: o encosto liso já reflete)
+    gomo: new Inst(geo.gomo, M.cushion, 1400, { color: true, reflect: true }),
+    leg: new Inst(geo.leg, M.stool, 700),
     post: new Inst(geo.post, M.stool, 420), rail: new Inst(geo.rail, M.stool, 420),
     barStool: new Inst(geo.barStool, M.stool, 80), // só nos balcões dos bares (hoje nenhum: pedido do cliente)
-    bucket: new Inst(geo.bucket, M.bucket, 60),
-    bottle: new Inst(geo.bottle, M.bucket, 60),
-    lamp: new Inst(geo.lamp, M.lamp, 120, { color: true, reflect: true }),
+    bucket: new Inst(geo.bucket, M.bucket, 80),
+    bottle: new Inst(geo.bottle, M.bucket, 100),
+    lamp: new Inst(geo.lamp, M.lamp, 160, { color: true, reflect: true }),
   };
   const baseG = new Geo(true), skirtG = new Geo(true);
   const glows = []; // brilhos de vela em billboard: [x, y, z, tamanho, lugar]
   const places = [], byId = new Map();
   const LAMP_C = new THREE.Color(1.0, 0.56, 0.24).multiplyScalar(5.5), CANDLE_C = new THREE.Color(1.0, 0.6, 0.28).multiplyScalar(4.2);
-  const dark = new THREE.Color(0.02, 0.02, 0.024);
 
-  // Trecho de sofá: módulos de assento + encosto sobre uma base. along = direção do comprimento, back = lado do encosto.
-  const RIB_W = 0.2; // largura de cada gomo do capitonê
+  // Trecho de sofá: gomos de ~GOMO lado a lado (encosto + assento) sobre pés. along = direção do comprimento, back =
+  // lado do encosto; D = fundo (o módulo estica no fundo, o encosto junto).
   const sofaSeg = (cx, cz, ax, az, bx, bz, len, D, y0, idx, lamp) => {
-    const ry = yawOf(ax, az), n = Math.max(1, Math.round(len / 0.82)), mod = len / n;
-    I.cushion.add(TRS(cx, y0 + 0.12, cz, len, 0.24, D, ry), idx, lamp, dark);
+    const ry = yawOf(ax, az), C = sofaTone(idx), n = Math.max(2, Math.round(len / GOMO)), w = len / n, sd = (D - 0.02) / SOFA_D;
+    const flip = (-az) * (-bx) + ax * (-bz) < 0 ? Math.PI : 0; // a frente do módulo (+z local) tem de olhar para a frente do sofá (−b)
     for (let i = 0; i < n; i++) {
-      const t = -len / 2 + mod * (i + 0.5), px = cx + ax * t, pz = cz + az * t;
-      I.cushion.add(TRS(px - bx * 0.09, y0 + 0.335, pz - bz * 0.09, mod - 0.025, 0.2, D - 0.2, ry), idx, lamp, SEAT_C);
+      const t = -len / 2 + w * (i + 0.5);
+      I.gomo.add(TRS(cx + ax * t, y0, cz + az * t, w / GOMO, 1, sd, ry + flip), idx, lamp, C);
     }
-    // encosto capitonê (modelo do cliente): costas lisas + gomos verticais salientes na frente
-    I.cushion.add(TRS(cx + bx * (D / 2 - 0.075), y0 + 0.55, cz + bz * (D / 2 - 0.075), len - 0.02, 0.58, 0.13, ry), idx, lamp, BACK_C);
-    const nr = Math.max(2, Math.round(len / RIB_W)), rw = len / nr;
-    // o lado redondo do gomo (+z local) tem de olhar para a frente do sofá (−b)
-    const flip = (-az) * (-bx) + ax * (-bz) < 0 ? Math.PI : 0;
-    for (let i = 0; i < nr; i++) {
-      const t = -len / 2 + rw * (i + 0.5);
-      I.rib.add(TRS(cx + ax * t + bx * (D / 2 - 0.145), y0 + 0.585, cz + az * t + bz * (D / 2 - 0.145), rw * 0.97, 0.56, 0.17, ry + flip), idx, lamp, RIB_C);
+    // pés quase nos cantos e, nos trechos compridos, um par a cada LEG_STEP (um par no meio até 4,8 m)
+    const k = Math.max(1, Math.ceil(len / LEG_STEP)), lt = len / 2 - 0.05, lf = (D - 0.02) / 2 - 0.05;
+    for (let j = 0; j <= k; j++) {
+      const t = -lt + (2 * lt * j) / k;
+      for (const s of [-1, 1]) I.leg.add(TRS(cx + ax * t + bx * lf * s, y0, cz + az * t + bz * lf * s, LEG_W, LEG_H + 0.01, LEG_W, ry), idx, lamp);
     }
   };
   // Separador de fila em volta do lounge (modelo do cliente): pedestais pretos ligados por barra. `path` = pontos da

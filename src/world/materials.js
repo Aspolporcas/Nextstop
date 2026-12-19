@@ -33,10 +33,14 @@ function dayPatch(mat, U, mul, add) {
   mat.customProgramCacheKey = () => `${key}|day-${mul}-${add}`;
 }
 
-// couro caramelo/conhaque dos sofás (linear, vídeo v4_13); places.js tinge as instâncias com múltiplos dele, o shader usa
-// a luminância relativa para levar o tom à cor da categoria na vista de cima (o mapa não depende deste tom)
+// couro caramelo/conhaque dos sofás (linear, vídeo v4_13). Na vista de cima o shader troca o tom pela cor da categoria
+// (o mapa não depende do tom: o verde e o caramelo saem iguais)
 export const LEATHER = new THREE.Color(0.30, 0.145, 0.045);
-const LEATHER_LUM = LEATHER.r * 0.3 + LEATHER.g * 0.6 + LEATHER.b * 0.1;
+// couro verde-garrafa dos lounges do arco do camarote (L2–L9). Calibrado nas capturas da noite: a luz do camarote tem
+// pouco verde (luminária quente, LED roxo por baixo, céu e telão ciano), então o albedo é bem mais claro que o tom visto
+// e quase sem azul; de dia o shader o escurece (LEATHER_DAY_GREEN) para não virar verde-menta.
+export const LEATHER_GREEN = new THREE.Color(0.075, 0.44, 0.08);
+const LEATHER_DAY_GREEN = 0.5;
 
 export function makeMaterials(T, U) {
   const M = {};
@@ -191,7 +195,7 @@ export function makeMaterials(T, U) {
   };
 
   // ---------- móveis ----------
-  // sofás capitonê de couro caramelo/conhaque (vídeos da casa); a cor da categoria fica na base e no mapa
+  // sofás canelados de couro caramelo ou verde (vídeos da casa); a cor da categoria fica na base e no mapa
   M.cushion = std({ color: 0xffffff, roughness: 0.6, metalness: 0 });
   M.cushion.envMapIntensity = 0.25; // couro semifosco: com o ambiente cheio o brilho rasante lavava o caramelo para cinza
   // mesas altas: tampo de madeira (veio na textura, metade de baixo) + tubo de aço preto (metade branca da textura × cor do vértice)
@@ -245,8 +249,11 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
     }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', pars)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${leather ? `// couro caramelo no 3D; na vista de cima, o estofado escuro puxado para a cor da categoria (como antes)
-        diffuseColor.rgb = mix(diffuseColor.rgb, (vPC * 0.2 + vec3(0.136, 0.144, 0.176)) * 0.34 * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * ${(1 / LEATHER_LUM).toFixed(3)}, uMapMix);` : ''}
+        ${leather ? `// couro verde (G > R): de dia, com a luz de serviço neutra, desce ao tom de garrafa (ver LEATHER_GREEN)
+        diffuseColor.rgb *= 1.0 - ${LEATHER_DAY_GREEN.toFixed(2)} * uDay * step(diffuseColor.r, diffuseColor.g);
+        // na vista de cima, o estofado escuro puxado para a cor da categoria; cada gomo leva o tom puro, então o brilho é
+        // o mesmo para o verde e o caramelo (antes dividia pela luminância do caramelo e o verde sairia ~2× mais escuro)
+        diffuseColor.rgb = mix(diffuseColor.rgb, (vPC * 0.2 + vec3(0.136, 0.144, 0.176)) * 0.34, uMapMix);` : ''}
         ${rug ? `// piso dos lounges (vKind 3): tapete no 3D; na vista de cima volta ao tampo tingido da categoria
         float isRug = step(2.5, vKind) * (1.0 - uMapMix);
         diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uRug, vRugUV).rgb, isRug);` : ''}
