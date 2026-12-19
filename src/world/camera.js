@@ -119,10 +119,11 @@ export class Rig {
     const w = this.w, h = this.h;
     if (plain) return { x0: w * 0.04, x1: w * 0.96, y0: h * 0.05, y1: h * 0.95 };
     // desktop: o quadro desce até 29 px, sem encolher (encolher faria os números virarem pontinhos em 1024×768), para as
-    // bolhas do alto do mezanino (42, 43, 12) saírem de trás da barra de abas (LUGARES / PALCO / BARES, até ~120 px).
+    // bolhas do alto do mezanino (42, 43, 12) saírem de trás da barra de abas (LUGARES / PALCO / BARES, até ~130 px
+    // desde que o seletor de mapa entrou sob o logo; no celular as abas vão até ~120 px).
     // Em telas mais baixas o painel de baixo não deixa folga e o quadro desce menos (com 720 px os números já são pontos).
     const side = this.portrait ? 10 : Math.max(24, w * 0.03), drop = this.portrait ? 0 : clamp((h - 700) * 0.4, 0, 29);
-    return { x0: side, x1: w - side, y0: (this.portrait ? 96 : 92) + drop, y1: h * 0.7 - 8 + drop };
+    return { x0: side, x1: w - side, y0: (this.portrait ? 110 : 104) + drop, y1: h * 0.7 - 8 + drop };
   }
   mapDir() { return V(0, Math.cos(MAP_TILT), Math.sin(MAP_TILT)); } // do alvo para a câmera
   mapPose(cx, cz, zoom, plain) {

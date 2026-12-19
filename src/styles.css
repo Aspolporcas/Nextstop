@@ -70,7 +70,7 @@ body[data-view="map"] #shade { opacity: .75; }
 .map-pick:disabled { cursor: default; pointer-events: none; }
 .map-pick:disabled svg { display: none; }
 .map-menu {
-  position: absolute; z-index: 30; top: calc(100% + 6px); left: -10px; min-width: 226px; padding: 6px; display: grid; gap: 2px;
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: -10px; min-width: 240px; padding: 6px; display: grid; gap: 2px;
   border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
@@ -80,6 +80,7 @@ body[data-mapmenu] #top { z-index: 35; }
 .map-menu button {
   display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 10px;
   border-radius: 11px; text-align: left; font-size: 12.5px; font-weight: 500; letter-spacing: .01em; color: rgba(255, 255, 255, .86);
+  white-space: nowrap; /* 320 px: 'Mapa Standard 2' não quebra em duas linhas */
 }
 .map-menu button::before { content: ""; width: 7px; height: 7px; border-radius: 50%; justify-self: center; border: 1.5px solid rgba(255, 255, 255, .4); }
 .map-menu button[aria-checked="true"] { color: #fff; background: rgba(255, 255, 255, .08); }
@@ -111,7 +112,9 @@ body[data-mapmenu] #top { z-index: 35; }
 .pills {
   position: fixed; z-index: 10; right: var(--pad); top: var(--btn-top);
   display: grid; gap: 7px; justify-items: end;
+  pointer-events: none; /* a área vazia ao lado dos botões (mais curtos que 'Mezanino') não engole o toque nos números */
 }
+.pills > * { pointer-events: auto; }
 .pills button {
   background: var(--glass); border: 1px solid var(--line);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
@@ -403,6 +406,8 @@ body[data-viewer] #stage { visibility: hidden; }
   .pills button { height: 28px; padding: 0 11px; font-size: 9.5px; }
   .stats { gap: 18px; }
   .stats dd { font-size: 21px; }
+  /* com 4 números (Sofás, no Standard 2 / Show 3) a fileira chega à coluna do Modo dia: folga de 14 px sobre o botão */
+  #hero { bottom: calc(max(clamp(28px, 8vh, 72px), 62px) + var(--safe-b)); }
   #panel { padding: 14px 16px 16px; }
   .panel-body { flex-direction: column; align-items: stretch; gap: 14px; margin-top: 8px; }
   .panel-actions { grid-template-columns: 1fr 1fr; }
@@ -433,7 +438,9 @@ body[data-viewer] #stage { visibility: hidden; }
   #panel { padding: 10px 18px 12px; }
   .panel-body { margin-top: 4px; }
   .num { font-size: 40px; }
-  .legend { margin-top: 8px; }
+  /* legenda numa linha só (6 categorias no Standard 2 / Show 3), rolando se faltar largura: o painel não cobre o mapa */
+  .legend { margin-top: 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .legend button { flex: none; height: 27px; padding: 0 10px 0 8px; font-size: 9.5px; }
   .viewer-card { width: min(100%, calc((100vh - 120px) * 16 / 9)); }
   .viewer-foot { padding: 8px 10px 2px; }
   .viewer-foot h2 { font-size: 18px; }
