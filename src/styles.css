@@ -74,6 +74,8 @@ body[data-view="map"] #shade { opacity: .75; }
   border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
+/* menu aberto: o #top (z 10) sobe acima dos botões soltos com o mesmo z (recentralizar, modo dia, teto, pessoas, níveis) */
+body[data-mapmenu] #top { z-index: 35; }
 .map-menu[hidden] { display: none; }
 .map-menu button {
   display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 10px;

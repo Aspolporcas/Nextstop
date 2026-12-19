@@ -75,12 +75,14 @@ function distEdge(x, z, poly) {
   }
   return best;
 }
-// pouca gente nas plataformas (camarote / mezanino), só onde não há lugar
+// pouca gente nas plataformas (camarote / mezanino), só onde não há lugar. Patamares da pista (o do Lounge 17) ficam
+// de fora: lá só cabe o lounge e a faixa de chegada da escada.
 function placeUpstairs(venue, arch, n, seed = 5) {
   const rnd = rng(seed), out = [];
   const ups = venue.places.filter((p) => p.level !== 'pista');
+  const plats = arch.plats.filter((pl) => pl.level !== 'pista');
   for (let tries = 0; tries < 8000 && out.length < n; tries++) {
-    const pl = arch.plats[Math.floor(rnd() * arch.plats.length)];
+    const pl = plats[Math.floor(rnd() * plats.length)];
     const xs = pl.poly.map((p) => p[0]), zs = pl.poly.map((p) => p[1]);
     const x = Math.min(...xs) + rnd() * (Math.max(...xs) - Math.min(...xs)), z = Math.min(...zs) + rnd() * (Math.max(...zs) - Math.min(...zs));
     if (!pointInPoly(x, z, pl.poly) || distEdge(x, z, pl.poly) < 0.6) continue;

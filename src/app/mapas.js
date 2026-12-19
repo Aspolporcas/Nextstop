@@ -35,7 +35,7 @@ export function createMaps(house, data) {
     let pending = null;
     try { pending = sessionStorage.getItem(SWITCH_KEY); sessionStorage.removeItem(SWITCH_KEY); } catch { /* sem armazenamento */ }
     const tokens = hashTokens();
-    const fromHash = tokens.find((t) => t.startsWith('mapa='))?.slice(5);
+    const fromHash = tokens.find((t) => t.startsWith('mapa='))?.slice(5).toLowerCase();
     if (pending && byId.has(pending) && (!fromHash || fromHash === pending)) return { id: pending, enter: true };
     return { id: fromHash && byId.has(fromHash) ? fromHash : def.id, enter: tokens.includes('entrar') };
   }

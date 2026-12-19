@@ -579,6 +579,7 @@ export function createApp({ world, venue, flat = false, maps = null }) {
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => goTab(b.dataset.tab)));
   document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => showMap()));
   $('.brand strong').addEventListener('click', showHero);
+  let closeMapMenu = () => false;
   setupMapPicker();
   $('#cta').addEventListener('click', () => showMap());
   $('#p-view').addEventListener('click', () => { if (state.selected) openViewer(state.selected); });
@@ -587,6 +588,7 @@ export function createApp({ world, venue, flat = false, maps = null }) {
 
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') closeList(); return; }
+    if (e.key === 'Escape' && closeMapMenu()) return; // o menu de mapas aberto fecha antes de qualquer outra coisa
     if (state.viewer) {
       if (e.key === 'Escape') closeViewer();
       else if (e.key === 'ArrowLeft') { state.look.yaw -= 15; applyLook(); }
@@ -606,6 +608,9 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     } else if (e.key === 'Enter' && state.view === 'map' && state.selected && document.activeElement === body) openViewer(state.selected);
   });
   addEventListener('resize', fitCanvas);
+  // link colado na mesma aba (só o # muda, por exemplo de outro mapa): recarrega para montar o mapa e o lugar pedidos.
+  // writeHash() e a troca de mapa usam history.replaceState, que não dispara hashchange.
+  addEventListener('hashchange', () => location.reload());
 
   // ── link direto: #lugar=L24 (e #lugar=L24&vista para abrir a vista) ────
   // (#mapa=show-3 na frente quando o mapa aberto não é o padrão: o link copiado abre o mesmo mapa)
@@ -631,10 +636,12 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     const btn = $('#map-pick'), menu = $('#map-menu');
     $('#map-name').textContent = venue.meta.map;
     if (!maps || maps.summary.length < 2) { btn.disabled = true; return; }
-    const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-    const open = () => { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); menu.querySelector('[aria-checked="true"]')?.focus(); };
+    // aberto, o #top sobe acima dos botões soltos (recentralizar, modo dia, teto, níveis): senão eles ficam com o clique
+    const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); delete document.body.dataset.mapmenu; };
+    const open = () => { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.body.dataset.mapmenu = ''; menu.querySelector('[aria-checked="true"]')?.focus(); };
+    closeMapMenu = () => { if (!menu.hidden) { close(); return true; } return false; };
     for (const m of maps.summary) {
-      const item = el('button', { type: 'button', role: 'menuitemradio' }, el('span', { textContent: m.name }), el('em', { textContent: `${m.count} lugares` }));
+      const item = el('button', { type: 'button', role: 'menuitemradio', tabIndex: -1 }, el('span', { textContent: m.name }), el('em', { textContent: `${m.count} lugares` })); // fora do Tab: setas dentro, Tab sai
       item.setAttribute('aria-checked', String(m.id === maps.current));
       item.addEventListener('click', () => {
         close();
@@ -648,10 +655,21 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     }
     btn.addEventListener('click', (e) => { e.stopPropagation(); if (menu.hidden) open(); else close(); });
     addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) close(); }, true);
+    // teclado: setas (com volta), Home/End, Esc fecha e devolve o foco; nenhuma tecla do menu chega aos atalhos globais
+    // (setas da vista 360°, 't' do teto, Esc que desmarca o lugar). Tab sai do menu e o fecha.
     menu.addEventListener('keydown', (e) => {
-      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
-      if (e.key === 'Escape') { close(); btn.focus(); e.preventDefault(); e.stopPropagation(); }
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); }
+      e.stopPropagation();
+      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement), go = (k) => { items[(k + items.length) % items.length].focus(); e.preventDefault(); };
+      if (e.key === 'Escape') { close(); btn.focus(); e.preventDefault(); }
+      else if (e.key === 'ArrowDown') go(i + 1);
+      else if (e.key === 'ArrowUp') go(i - 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(items.length - 1);
+    });
+    menu.addEventListener('focusout', (e) => { const to = e.relatedTarget; if (to && !menu.contains(to) && to !== btn) close(); });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menu.hidden) { close(); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === 'ArrowDown' && menu.hidden) { open(); e.preventDefault(); e.stopPropagation(); }
     });
   }
 

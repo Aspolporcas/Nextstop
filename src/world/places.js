@@ -212,6 +212,7 @@ export function buildPlaces(venue, arch, M, U) {
   // single: um sofá só, reto, no fundo (sem os braços do U), com a mesa alta na frente dele — e duas mesas se for comprido.
   const sofaSet = (cx, cz, f, S, F, y0, idx, single = false) => {
     const s = [-f[1], f[0]], m = 0.13, D = clamp(0.36 * Math.min(S, F), 0.62, 0.84);
+    if (S - 2 * m - 2 * D < 1.0) single = true; // estreito demais para o U: os braços se encostariam (sem vão nem mesa)
     const backF = -F / 2 + m + D / 2, armLen = single ? 0 : F - 2 * m - D - 0.18, armF = -F / 2 + m + D + armLen / 2, armS = S / 2 - m - D / 2;
     const innerW = S - 2 * m - 2 * D, innerF0 = -F / 2 + m + D, innerF1 = F / 2 - m;
     // mesa alta de madeira na boca do U, de frente para o sofá do fundo (como nos vídeos); sofá único: logo à frente dele
@@ -301,7 +302,7 @@ export function buildPlaces(venue, arch, M, U) {
       const aspect = Math.max(p.w, p.d) / Math.min(p.w, p.d);
       let best = null;
       for (const sd of sides) {
-        if (aspect > 1.6 && sd.S < sd.F) continue;
+        if ((aspect > 1.6 || p.kind === 'sofa') && sd.S < sd.F) continue; // sofá (Standard 2 / Show 3): reto no lado comprido
         const qx = p.x + sd.n[0] * (sd.F / 2 + 0.7), qz = p.z + sd.n[1] * (sd.F / 2 + 0.7);
         let score = sd.n[0] * f[0] + sd.n[1] * f[1];
         if (inside(qx, qz) && platAt(qx, qz) < h - 0.1) score += 0.6;
@@ -309,7 +310,7 @@ export function buildPlaces(venue, arch, M, U) {
         if (!best || score > best.score) best = { ...sd, score };
       }
       // conjuntos grandes: limita o tamanho e encosta no fundo do lugar (sofá único: pode ser mais comprido)
-      const one = ONE_SOFA.has(p.id), S = Math.min(best.S, one ? 6.4 : 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
+      const one = ONE_SOFA.has(p.id) || p.kind === 'sofa', S = Math.min(best.S, one ? 6.4 : 5.4), F = Math.min(best.F, 3.3), shift = (best.F - F) / 2;
       const r = sofaSet(p.x - best.n[0] * shift, p.z - best.n[1] * shift, best.n, S, F, y0, idx, one);
       eye = farthest(r.seats, f);
       { // separador nos fundos e nas laterais; a frente (lado aberto do U) fica livre
