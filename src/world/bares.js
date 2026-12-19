@@ -486,7 +486,7 @@ export function buildBares(venue, ctx) {
       tbox(Fp, da + 0.004, db - 0.004, -0.13, -0.092, 0.005, DH - 0.004, [0.016, 0.016, 0.018]);
       B.ex = [1.7, 0];
       tbox(Fp, da + 0.07, da + 0.1, -0.092, -0.082, 0.92, 1.1, [0.3, 0.31, 0.33]);     // espelho
-      tbox(Fp, da + 0.075, da + 0.2, -0.078, -0.058, 1.0, 1.022, [0.42, 0.44, 0.47]);  // alavanca
+      tbox(Fp, da + 0.075, da + 0.2, -0.082, -0.062, 1.0, 1.022, [0.42, 0.44, 0.47]);  // alavanca (encostada no espelho)
       // bancada de inox no fundo (em vez da estante de garrafas) com copos e duas máquinas
       const Fb = frameOf(b.x + bn[0] * (dep / 2 - 0.32), b.z + bn[1] * (dep / 2 - 0.32), tx, tz, fx, fz, h0);
       inoxBox(B, Fb, tP0, tP1, -0.25, 0.25, 0.96, [1], UVI);
