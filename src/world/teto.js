@@ -71,9 +71,11 @@ function drawSpaten(g) {
   const ey = Y(SP_SEAL.y), r = k * SP_SEAL.r, disc = (rr) => { g.beginPath(); g.arc(cx, ey, rr, 0, Math.PI * 2); g.fill(); };
   g.fillStyle = SEAL; disc(r);
   g.strokeStyle = BG; g.lineWidth = r * 0.08; g.beginPath(); g.arc(cx, ey, r * 0.8, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = BG; g.fillRect(cx - r * 0.08, ey - r * 0.56, r * 0.16, r * 0.6);
-  g.beginPath(); g.moveTo(cx - r * 0.27, ey + 0.02 * r); g.lineTo(cx + r * 0.27, ey + 0.02 * r); g.lineTo(cx + r * 0.27, ey + r * 0.3);
-  g.lineTo(cx, ey + r * 0.56); g.lineTo(cx - r * 0.27, ey + r * 0.3); g.closePath(); g.fill();
+  g.fillStyle = BG; // pá: punho em T, cabo e lâmina de fundo arredondado
+  g.fillRect(cx - r * 0.2, ey - r * 0.62, r * 0.4, r * 0.11); g.fillRect(cx - r * 0.06, ey - r * 0.56, r * 0.12, r * 0.6);
+  g.beginPath(); g.moveTo(cx - r * 0.25, ey); g.lineTo(cx + r * 0.25, ey); g.lineTo(cx + r * 0.25, ey + r * 0.3);
+  g.quadraticCurveTo(cx + r * 0.25, ey + r * 0.6, cx, ey + r * 0.62); g.quadraticCurveTo(cx - r * 0.25, ey + r * 0.6, cx - r * 0.25, ey + r * 0.3);
+  g.closePath(); g.fill();
   g.fillStyle = SEAL;
   for (const s of [-1, 1]) g.fillRect(cx + s * r * 1.25 - (s < 0 ? r * 1.3 : 0), ey - r * 0.32, r * 1.3, Math.max(1, r * 0.06));
 }
@@ -304,7 +306,7 @@ export function buildTeto(venue, arch, M, U) {
     [0.03, GOLD], [0.112, WARM_W], [0.134, GOLD_R], [0.232, GOLD], [0.316, WARM_W], [0.398, GOLD_R], [0.42, GOLD], [0.474, WARM_W]];
   const rs = rng(1397);
   const spaten = (x, z, yTip, yaw, SW, gap) => {
-    const tk = Math.max(0.045, SW * 0.008), bt = Math.max(0.04, SW * 0.0105); // espessura do contorno e dos tubos
+    const tk = Math.max(0.045, SW * 0.008), bt = Math.max(0.05, SW * 0.0135); // espessura do contorno e dos tubos (os da casa são grossos, ~10 cm)
     const r = [Math.cos(yaw), -Math.sin(yaw)], n = [Math.sin(yaw), Math.cos(yaw)], yTop = yTip + SW * SP_H, yC = yTip + SW * SP_V;
     const W = (s, y, d = 0) => [x + r[0] * s + n[0] * d, y, z + r[1] * s + n[1] * d]; // s: lateral (m), d: para a frente
     const q = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw);
@@ -326,7 +328,7 @@ export function buildTeto(venue, arch, M, U) {
     const sealTop = yTip + SW * (SP_SEAL.y + SP_SEAL.r) + 0.08, sealX = SW * SP_SEAL.r + 0.12;
     for (const [fs, c] of SP_TUBES) {
       const s = fs * SW, yEdge = yTip + Math.abs(s) * tanA + 0.16, yMin = Math.max(yEdge, Math.abs(s) < sealX ? sealTop : -Infinity);
-      const len = Math.min((0.22 + 0.18 * rs()) * SW * 0.5, yTop - 0.04 - yMin), k = TETO.SPATEN_K * (c === WARM_W ? 0.75 : 0.9 + 0.2 * rs());
+      const len = Math.min((0.26 + 0.2 * rs()) * SW * 0.5, yTop - 0.04 - yMin), k = TETO.SPATEN_K * (c === WARM_W ? 0.75 : 0.9 + 0.2 * rs());
       if (len > 0.2) tube(W(s, yTop + 0.02, 0.06), W(s, yTop + 0.02 - len, 0.06), bt, mul(c, k));
     }
     for (const sx of [-h * 0.6, 0, h * 0.6]) { // suportes placa → parede (atrás do painel)

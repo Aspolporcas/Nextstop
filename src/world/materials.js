@@ -250,14 +250,17 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
     s.fragmentShader = s.fragmentShader.replace('#include <common>', pars)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${leather ? `// couro verde (G > R): de dia, com a luz de serviço neutra, desce ao tom de garrafa (ver LEATHER_GREEN)
-        diffuseColor.rgb *= 1.0 - ${LEATHER_DAY_GREEN.toFixed(2)} * uDay * step(diffuseColor.r, diffuseColor.g);
+        float gq = step(diffuseColor.r, diffuseColor.g); // 1 = couro verde
+        diffuseColor.rgb *= 1.0 - ${LEATHER_DAY_GREEN.toFixed(2)} * uDay * gq;
         // na vista de cima, o estofado escuro puxado para a cor da categoria; cada gomo leva o tom puro, então o brilho é
         // o mesmo para o verde e o caramelo (antes dividia pela luminância do caramelo e o verde sairia ~2× mais escuro)
         diffuseColor.rgb = mix(diffuseColor.rgb, (vPC * 0.2 + vec3(0.136, 0.144, 0.176)) * 0.34, uMapMix);` : ''}
         ${rug ? `// piso dos lounges (vKind 3): tapete no 3D; na vista de cima volta ao tampo tingido da categoria
         float isRug = step(2.5, vKind) * (1.0 - uMapMix);
         diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uRug, vRugUV).rgb, isRug);` : ''}
-        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55, vPS.g * 0.85); }`)
+        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); ${leather ? `
+          lum *= mix(1.0, mix(0.68, 1.5, uDay), gq * (1.0 - uMapMix)); // apagado: o verde no mesmo cinza do caramelo` : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55, vPS.g * 0.85); }`)
       .replace('#include <emissivemap_fragment>', base ? `#include <emissivemap_fragment>
         {
           // 0 = tampo da base, 1 = filete de LED, 2 = lateral, 3 = tapete (tampo dos lounges)
@@ -275,7 +278,9 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         }` + DAY_GLSL(0, 0.05) : `#include <emissivemap_fragment>
         // realce do selecionado: tinge a peça com a cor da categoria — menos o lugar de onde se olha (vista 360°: o
         // próprio sofá virava vermelho-coral em primeiro plano)
-        totalEmissiveRadiance += (vPC * diffuseColor.rgb * (0.9 * vPS.r * (1.0 - vPS.b)) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, leather ? `mix(${dayAdd.toFixed(3)}, 0.1, uMapMix)` : dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
+        ${leather ? `// couro verde: o roxo/rosa da categoria vezes o verde dava quase zero; tinge pelo cinza de mesmo brilho
+        vec3 selC = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), gq);` : 'vec3 selC = diffuseColor.rgb;'}
+        totalEmissiveRadiance += (vPC * selC * (0.9 * vPS.r * (1.0 - vPS.b)) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, leather ? `mix(${dayAdd.toFixed(3)}, 0.1, uMapMix)` : dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
     // tampo da base: contra a luz do palco, o brilho especular rasante lavava a cor (virava uma placa esbranquiçada)
     if (base) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.15;');

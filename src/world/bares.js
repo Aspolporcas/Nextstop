@@ -4,7 +4,7 @@
 //    de vidro acesas (latas e garrafas em silhueta; cabeçote prata, só duas com a marca) costas com costas,
 //    intercaladas com bancadas de inox com garrafinhas de água azuis;
 //  - bar do mezanino: o mesmo balcão branco e, no fundo, parede de vidro retroiluminado AZUL em moldura branca fina —
-//    galhos escuros no trecho oeste, canelado fosco no leste (vídeos + maquete); na ponta oeste, o caixa (trecho baixo com
+//    galhos de luz no trecho oeste, canelado fosco liso no leste (vídeos + maquete); na ponta oeste, o caixa (trecho baixo com
 //    a maquininha, gabinete e porta de serviço preta) e, na leste, uma coluna branca;
 //  - bar do fundo (#BRILHA JK): balcão branco-menta, estante de nichos âmbar e o letreiro de lâmpadas pendurado inclinado;
 //  - patrocínio liberado pelo cliente: neon vermelho "Red Bull" em 2 paredes e pares de telas "VODKA & RED BULL".
@@ -47,7 +47,7 @@ const RG = {
   fridge: [0, 0, 256, 512],      // porta de vidro da geladeira com o cabeçote "Red Bull" (só 2 portas)
   fridgeN: [768, 384, 1024, 896], // a mesma porta com cabeçote prata liso (as outras)
   panel: [256, 0, 512, 512],     // painel de vidro canelado azul retroiluminado
-  branch: [0, 514, 344, 680],    // o mesmo vidro com galhos escuros (desenhado deitado: o topo do painel à esquerda)
+  branch: [0, 514, 344, 680],    // o mesmo vidro com galhos de luz (desenhado deitado: o topo do painel à esquerda)
   poster: [512, 0, 768, 448],    // tela vertical "VODKA & RED BULL"
   neon: [16, 694, 656, 994],     // neon "Red Bull" (fundo transparente, recortado por alphaTest)
   inox: [768, 0, 1024, 384],     // porta de armário de inox escovado (bancadas por dentro dos balcões)
@@ -131,10 +131,9 @@ function makeAtlas() {
   };
   {
     const [x, y, x1, y1] = RG.panel, w = x1 - x, h = y1 - y;
+    // trecho leste (casa real v3_44/v3_46): canelado fosco limpo, sem os desenhos, um pouco mais claro que o oeste
     fluted(x, y, w, h, 12);
-    g.save(); g.strokeStyle = 'rgba(190,225,255,0.42)'; g.lineWidth = 2; g.shadowColor = '#9fd0ff'; g.shadowBlur = 6;
-    g.beginPath(); g.moveTo(x + w * 0.5, y + h * 0.95); g.lineTo(x + w * 0.5, y + h * 0.55); g.lineTo(x + w * 0.15, y + h * 0.25);
-    g.moveTo(x + w * 0.5, y + h * 0.62); g.lineTo(x + w * 0.86, y + h * 0.3); g.lineTo(x + w * 0.86, y + h * 0.08); g.stroke(); g.restore();
+    g.fillStyle = 'rgba(205,228,255,0.07)'; g.fillRect(x, y, w, h);
     g.fillStyle = '#050816'; g.fillRect(x, y, 2, h); g.fillRect(x + w - 2, y, 2, h); // juntas finas (a moldura é branca)
   }
   // ---- tela "VODKA & RED BULL" (como nas paredes do camarote/mezanino)
@@ -193,35 +192,25 @@ function makeAtlas() {
     g.strokeStyle = '#30353b'; g.lineWidth = 8; g.strokeRect(x + 4, y + 4, w - 8, h - 8);
     g.fillStyle = '#5c636b'; g.fillRect(x + 40, y + 34, w - 80, 10); g.fillStyle = '#e3e8ee'; g.fillRect(x + 40, y + 34, w - 80, 3);
   }
-  // ---- o mesmo vidro com galhos escuros (trecho oeste do bar do mezanino; casa real v3_44/v3_46 e maquete): hastes
-  // verticais interrompidas que se abrem em "V" para cima, com um fio de luz ao lado de cada traço. Depois do neon, que
-  // pode vazar brilho para cima da região dele
+  // ---- trecho oeste do vidro do bar do mezanino (casa real v3_44/v3_46; a maquete tem o mesmo desenho): fundo azul mais
+  // fechado e, em cada painel, um galho grande de luz azul-clara (tronco que se abre em "V" para cima) e um ou dois
+  // filetes soltos em diagonal. Desenhado deitado; vem depois do neon, que pode vazar brilho para cima da região dele
   {
     const [x, y, x1, y1] = RG.branch, H = x1 - x, W = y1 - y, r2 = rng(23);
     g.save(); g.beginPath(); g.rect(x, y, H, W); g.clip();
     g.translate(x, y1); g.rotate(-Math.PI / 2); // daqui em diante (u, v) do painel: u da esquerda para a direita, v de cima para baixo
     fluted(0, 0, W, H, 9);
-    const segs = [], ns = 4, sp = W / ns;
-    for (let i = 0; i < ns; i++) {
-      let u = sp * (i + 0.5) + (r2() - 0.5) * 6, v = H - 2 - r2() * 30;
-      while (v > 16) {
-        const v2 = Math.max(4, v - 30 - r2() * 56), u2 = u + (r2() - 0.5) * 8; // haste em leve zigue-zague
-        segs.push([u, v, u2, v2]);
-        const side = r2(), rise = sp * (0.45 + r2() * 0.3);
-        for (const s of [-1, 1]) {
-          if (s < 0 ? side < 0.12 : side > 0.88) continue; // às vezes um lado só
-          const reach = sp * (0.34 + r2() * 0.18), ry2 = rise * (0.85 + r2() * 0.3), ex = u2 + s * reach, ey = v2 - ry2;
-          segs.push([u2, v2, ex, ey]);
-          if (r2() < 0.22) segs.push([(u2 + ex) / 2, (v2 + ey) / 2, (u2 + ex) / 2 + s * reach * 0.15, (v2 + ey) / 2 - ry2 * 0.55]); // raminho
-        }
-        u = Math.min(Math.max(u2, sp * i + 8), sp * (i + 1) - 8);
-        v = v2 - 5 - r2() * 16;
-      }
-    }
-    const draw = (dx, col, lw) => { g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); for (const [a, b, c, d] of segs) { g.moveTo(a + dx, b); g.lineTo(c + dx, d); } g.stroke(); };
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    draw(1.8, 'rgba(175,220,255,0.38)', 5); // fio de luz (relevo do vidro)
-    draw(0, '#040a22', 3.4);                // galho escuro
+    g.fillStyle = 'rgba(2,14,46,0.5)'; g.fillRect(0, 0, W, H);
+    const stroke = (pts, lw, a) => {
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.shadowColor = '#7cc4ff'; g.shadowBlur = 12;
+      g.strokeStyle = `rgba(150,205,255,${a})`; g.lineWidth = lw; g.beginPath();
+      for (const seg of pts) { g.moveTo(seg[0][0], seg[0][1]); for (const q of seg.slice(1)) g.lineTo(q[0], q[1]); }
+      g.stroke(); g.shadowBlur = 0; g.strokeStyle = `rgba(225,243,255,${a})`; g.lineWidth = lw * 0.4; g.stroke(); g.restore();
+    };
+    const u0 = W * (0.42 + r2() * 0.16), vS = H * (0.5 + r2() * 0.1); // pé do tronco e ponto onde ele se abre
+    stroke([[[u0, H - 3], [u0 + W * 0.03, H * 0.75], [u0, vS]], [[u0, vS], [W * 0.1, H * 0.12], [W * 0.06, 4]], [[u0, vS], [W * 0.86, H * 0.16], [W * 0.92, 4]],
+      [[u0 + (W * 0.86 - u0) * 0.45, vS - (vS - H * 0.16) * 0.45], [W * 0.66, H * 0.06]]], 6.5, 0.9);
+    stroke([[[W * 0.2, H * 0.66], [W * 0.34, H * 0.56]], [[W * 0.62, H * 0.86], [W * 0.8, H * 0.74]]], 2.2, 0.55); // filetes soltos
     g.fillStyle = '#050816'; g.fillRect(0, 0, 2, H); g.fillRect(W - 2, 0, 2, H); // juntas
     g.restore();
   }
@@ -454,7 +443,7 @@ export function buildBares(venue, ctx) {
       // ---------------- bar do mezanino (casa real + maquete do arquiteto). Na frente, de oeste para leste: gabinete branco
       // baixo, trecho de balcão baixo com a maquininha (o caixa) e o balcão branco alto até a ponta leste. No fundo: porta
       // de serviço preta atrás do trecho baixo e, dali até a coluna branca da ponta leste, a parede de vidro azul
-      // retroiluminado em moldura branca fina — galhos escuros nos ~40% a oeste, canelado fosco nos ~60% a leste — com a
+      // retroiluminado em moldura branca fina — galhos de luz nos ~40% a oeste, canelado fosco liso nos ~60% a leste — com a
       // bancada de inox na base
       const L = (len - 0.5) / 2, tCab = -L + 0.6, tLow = tCab + 1.1;   // gabinete -L..tCab, trecho baixo tCab..tLow
       const tDoor = (tCab + tLow) / 2 - 0.05, DW = 0.9, DH = 2.1;      // porta de serviço (folha), atrás do trecho baixo
