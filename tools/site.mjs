@@ -80,7 +80,7 @@ await browser.close();
 
 await writeFile(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
   name: NAME, short_name: SHORT, lang: 'pt-BR',
-  description: 'Escolha sua mesa ou lounge e veja a vista do palco de cada lugar, em 3D.',
+  description: 'Escolha sua mesa ou lounge e veja, em 3D, a vista de cada local.',
   start_url: './', scope: './', display: 'standalone', orientation: 'any',
   background_color: BG, theme_color: BG,
   icons: [
