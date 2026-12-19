@@ -164,6 +164,16 @@ export function buildArch(venue, M) {
   for (const p of plats) {
     G.plat.flat(p.poly, p.h, true, platTint[p.h] || [1, 1, 1], uvLM);
     const n = p.poly.length;
+    // aresta i e se o trecho k dela leva murinho (mesma regra do laço abaixo): a tampa olha o vizinho para fechar a quina
+    const E = (i) => { i = (i + n) % n; const a = p.poly[i], b = p.poly[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, L, ux: (b[0] - a[0]) / L, uz: (b[1] - a[1]) / L, steps: Math.max(1, Math.ceil(L / 0.6)) }; };
+    const hasRail = (e, k) => {
+      const tm = ((k + 0.5) / e.steps) * e.L, ox = e.uz, oz = -e.ux, qx = e.a[0] + e.ux * tm + ox * 0.35, qz = e.a[1] + e.uz * tm + oz * 0.35;
+      if (e.L < 0.02 || !inside(qx, qz)) return false;
+      const low = platAt(qx, qz); if (low >= p.h - 0.01 || stairMouth(qx, qz, e.ux, e.uz)) return false;
+      return !(p.tier && p.h - low < CAM_TIERS.railMin);
+    };
+    // ponto da esquadria na quina entre e1 e e2, deslocado d para dentro (d < 0: para fora); null se a quina é aguda demais
+    const miter = (e1, e2, d) => { const n1 = [-e1.uz, e1.ux], n2 = [-e2.uz, e2.ux], c = 1 + n1[0] * n2[0] + n1[1] * n2[1]; return c < 0.35 ? null : [e2.a[0] + d * (n1[0] + n2[0]) / c, e2.a[1] + d * (n1[1] + n2[1]) / c]; };
     for (let i = 0; i < n; i++) {
       const a = p.poly[i], b = p.poly[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.02) continue;
       const ux = dx / L, uz = dz / L, ox = uz, oz = -ux; // normal para fora (direita de a→b num polígono ccw)
@@ -187,15 +197,18 @@ export function buildArch(venue, M) {
         if (p.tier && p.h - low < CAM_TIERS.railMin) continue; // degrau entre patamares da arquibancada: sem guarda-corpo
         // guarda-corpo dos camarotes (cliente): murinho preto MACIÇO até a cintura, não vazado — face de fora alinhada com
         // a testeira, 14 cm de espessura e cabeceiras nas pontas de cada trecho; em cima, a tampa de alumínio fosco da
-        // maquete (2,5 cm, com 1,5 cm de aba para cada lado), que desenha a linha do murinho no escuro
-        const yT = p.h + RAIL_H, i0 = [p0[0] - ox * RAIL_T, p0[1] - oz * RAIL_T], i1 = [p1[0] - ox * RAIL_T, p1[1] - oz * RAIL_T];
+        // maquete (2,5 cm, com 1,5 cm de aba para cada lado, dentro dos 1,05 m), que desenha a linha do murinho no escuro
+        const yT = p.h + RAIL_H - CAP_T, i0 = [p0[0] - ox * RAIL_T, p0[1] - oz * RAIL_T], i1 = [p1[0] - ox * RAIL_T, p1[1] - oz * RAIL_T];
         G.dark.wall(p0, p1, p.h, yT, false, C_DARK2);  // face de fora (continua a testeira)
         G.dark.wall(i1, i0, p.h, yT, false, C_RAIL);   // face de dentro (lado do camarote)
         G.dark.wall(i0, p0, p.h, yT, false, C_RAIL);   // cabeceiras (ficam escondidas entre trechos vizinhos)
         G.dark.wall(p1, i1, p.h, yT, false, C_RAIL);
         const yC = yT + CAP_T, kI = RAIL_T + CAP_O, Y = (q, y) => [q[0], y, q[1]];
-        const c0 = [p0[0] + ox * CAP_O, p0[1] + oz * CAP_O], c1 = [p1[0] + ox * CAP_O, p1[1] + oz * CAP_O];
-        const d0 = [p0[0] - ox * kI, p0[1] - oz * kI], d1 = [p1[0] - ox * kI, p1[1] - oz * kI];
+        let c0 = [p0[0] + ox * CAP_O, p0[1] + oz * CAP_O], c1 = [p1[0] + ox * CAP_O, p1[1] + oz * CAP_O];
+        let d0 = [p0[0] - ox * kI, p0[1] - oz * kI], d1 = [p1[0] - ox * kI, p1[1] - oz * kI];
+        // quina com murinho dos dois lados: tampa em esquadria (sem fresta em V nas quinas para fora nem dente nas para dentro)
+        if (k === 0) { const ep = E(i - 1), ec = E(i); if (ep.L >= 0.02 && hasRail(ep, ep.steps - 1)) { const m = miter(ep, ec, kI), o = miter(ep, ec, -CAP_O); if (m && o) { d0 = m; c0 = o; } } }
+        if (k === steps - 1) { const ec = E(i), en = E(i + 1); if (en.L >= 0.02 && hasRail(en, 0)) { const m = miter(ec, en, kI), o = miter(ec, en, -CAP_O); if (m && o) { d1 = m; c1 = o; } } }
         G.dark.quad(Y(c0, yC), Y(d0, yC), Y(d1, yC), Y(c1, yC), C_CAP); // tampo
         G.dark.wall(c0, c1, yT, yC, false, C_CAP); G.dark.wall(d1, d0, yT, yC, false, C_CAP); // bordas de fora e de dentro
         G.dark.wall(d0, c0, yT, yC, false, C_CAP); G.dark.wall(c1, d1, yT, yC, false, C_CAP); // pontas

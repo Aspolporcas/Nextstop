@@ -40,7 +40,7 @@ export const LEATHER = new THREE.Color(0.30, 0.145, 0.045);
 // pouco verde (luminária quente, LED roxo por baixo, céu e telão ciano), então o albedo é bem mais claro que o tom visto
 // e quase sem azul; de dia o shader o escurece (LEATHER_DAY_GREEN) para não virar verde-menta.
 export const LEATHER_GREEN = new THREE.Color(0.075, 0.44, 0.08);
-const LEATHER_DAY_GREEN = 0.5;
+const LEATHER_DAY_GREEN = 0.68;
 
 export function makeMaterials(T, U) {
   const M = {};
@@ -259,7 +259,7 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         float isRug = step(2.5, vKind) * (1.0 - uMapMix);
         diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uRug, vRugUV).rgb, isRug);` : ''}
         { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); ${leather ? `
-          lum *= mix(1.0, mix(0.68, 1.5, uDay), gq * (1.0 - uMapMix)); // apagado: o verde no mesmo cinza do caramelo` : ''}
+          lum *= mix(1.0, mix(0.68, ${(0.75 / (1 - LEATHER_DAY_GREEN)).toFixed(2)}, uDay), gq * (1.0 - uMapMix)); // apagado: o verde no mesmo cinza do caramelo` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * 0.55, vPS.g * 0.85); }`)
       .replace('#include <emissivemap_fragment>', base ? `#include <emissivemap_fragment>
         {
@@ -279,7 +279,7 @@ function patchPlace(mat, U, { lamp = false, base = false, basic = false, hideOwn
         // realce do selecionado: tinge a peça com a cor da categoria — menos o lugar de onde se olha (vista 360°: o
         // próprio sofá virava vermelho-coral em primeiro plano)
         ${leather ? `// couro verde: o roxo/rosa da categoria vezes o verde dava quase zero; tinge pelo cinza de mesmo brilho
-        vec3 selC = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), gq);` : 'vec3 selC = diffuseColor.rgb;'}
+        vec3 selC = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), gq * (1.0 - uMapMix));` : 'vec3 selC = diffuseColor.rgb;'}
         totalEmissiveRadiance += (vPC * selC * (0.9 * vPS.r * (1.0 - vPS.b)) + (vPC * ${mapGlow.toFixed(3)} + vec3(0.9, 0.95, 1.1) * ${mapLift.toFixed(3)}) * uMapMix) * (1.0 - vPS.g);` + DAY_GLSL(leather ? `mix(${dayMul.toFixed(2)}, 6.0, uMapMix)` : dayMul, leather ? `mix(${dayAdd.toFixed(3)}, 0.1, uMapMix)` : dayAdd)); // couro: no mapa de dia, o mesmo clareamento de antes
     s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', SAFE_OUT());
     // tampo da base: contra a luz do palco, o brilho especular rasante lavava a cor (virava uma placa esbranquiçada)

@@ -118,7 +118,8 @@ function makeAtlas() {
     g.fillStyle = '#23262b'; for (let k = 0; k < 6; k++) g.fillRect(x + 14, y + h - 32 + k * 4, w - 28, 1.5);
   };
   fridgeArt(RG.fridge, true); fridgeArt(RG.fridgeN, false);
-  // ---- painel azul: vidro canelado (caneluras verticais), mais claro no meio da altura, filetes de luz em diagonal
+  // ---- vidro canelado azul (caneluras verticais), mais claro no meio da altura; o trecho leste é liso (RG.panel) e os
+  // galhos e filetes de luz do trecho oeste ficam em RG.branch
   const fluted = (x, y, w, h, fw) => {
     const bg = g.createLinearGradient(x, y, x, y + h);
     bg.addColorStop(0, '#0c1a66'); bg.addColorStop(0.3, '#2b58f0'); bg.addColorStop(0.55, '#4a86ff'); bg.addColorStop(0.85, '#2346d8'); bg.addColorStop(1, '#0b1a70');

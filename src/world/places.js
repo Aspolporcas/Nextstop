@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Geo, ccw, inset, pointInPoly, circlePoly, dedupe, centroid, ledColor, clamp, rgb } from './util.js';
 import { LEATHER, LEATHER_GREEN } from './materials.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const BASE_H = 0.06;
@@ -136,7 +137,7 @@ function gomoGeo(S = 5) {
   const geo = () => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nr, 3));
-    return g;
+    return mergeVertices(g); // indexada: o gomo cai de 138 para 58 vértices (vai inteiro também para o reflexo do piso)
   };
   const gomo = geo(); P = []; Nr = [];
   // tampas: as duas laterais em ±GOMO/2; esticadas em x pelo comprimento do trecho, caem nas pontas do sofá (8 triângulos)
@@ -280,7 +281,7 @@ export function buildPlaces(venue, arch, M, U) {
     const innerW = S - 2 * m - 2 * D, innerF0 = -F / 2 + m + D, innerF1 = F / 2 - m;
     // mesa alta de madeira na boca do U, de frente para o sofá do fundo (como nos vídeos); sofá único: logo à frente dele
     const td = 0.7, tw = single ? 1.2 : Math.min(clamp(innerW - 0.6, 0.8, 1.4), armLen > 0.5 ? innerW - 0.15 : 9);
-    const tf = single ? Math.min(innerF0 + 0.75 + td / 2, innerF1 - td / 2) : Math.max((innerF0 + innerF1) / 2, innerF1 - td / 2 - 0.12);
+    const tf = single ? Math.max(innerF0 + td / 2, Math.min(innerF0 + 0.75 + td / 2, innerF1 - td / 2)) : Math.max((innerF0 + innerF1) / 2, innerF1 - td / 2 - 0.12);
     const offs = single && S > 4.5 ? [-S / 4, S / 4] : [0];
     const tx = cx + f[0] * tf, tz = cz + f[1] * tf;
     const lamp = [tx, y0 + 1.25, tz, 1.0];
