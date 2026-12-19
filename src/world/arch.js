@@ -19,6 +19,7 @@ const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const SV0 = 0.625; // atlas das placas: SAÍDA na faixa de cima (v ≥ SV0), pictogramas dos banheiros embaixo
 const C_RAIL = rgb(0x24262b); // guarda-corpo preto (modelo do cliente)
 const RAIL_H = 1.05, RAIL_T = 0.14; // murinho do guarda-corpo dos camarotes: altura (cintura) e espessura
+const C_CAP = rgb(0x74746f), CAP_T = 0.025, CAP_O = 0.015; // tampa de alumínio fosco do murinho (maquete): espessura e aba para cada lado
 // Camarote em arquibancada (modelo do cliente): a plataforma indicada é fatiada em patamares, um por lounge, que
 // descem em direção ao palco. O patamar onde chega a escada fica na altura nominal do nível; cada patamar mais longe
 // do palco sobe `up`, cada um mais perto desce `down`. Só alturas mudam: x,z dos lugares ficam como em venue.json.
@@ -185,13 +186,20 @@ export function buildArch(venue, M) {
         if (stairMouth(qx, qz, ux, uz)) continue; // boca de escada: sem guarda-corpo
         if (p.tier && p.h - low < CAM_TIERS.railMin) continue; // degrau entre patamares da arquibancada: sem guarda-corpo
         // guarda-corpo dos camarotes (cliente): murinho preto MACIÇO até a cintura, não vazado — face de fora alinhada com
-        // a testeira, 14 cm de espessura, tampa em cima e cabeceiras nas pontas de cada trecho
+        // a testeira, 14 cm de espessura e cabeceiras nas pontas de cada trecho; em cima, a tampa de alumínio fosco da
+        // maquete (2,5 cm, com 1,5 cm de aba para cada lado), que desenha a linha do murinho no escuro
         const yT = p.h + RAIL_H, i0 = [p0[0] - ox * RAIL_T, p0[1] - oz * RAIL_T], i1 = [p1[0] - ox * RAIL_T, p1[1] - oz * RAIL_T];
         G.dark.wall(p0, p1, p.h, yT, false, C_DARK2);  // face de fora (continua a testeira)
         G.dark.wall(i1, i0, p.h, yT, false, C_RAIL);   // face de dentro (lado do camarote)
-        G.dark.quad([p0[0], yT, p0[1]], [i0[0], yT, i0[1]], [i1[0], yT, i1[1]], [p1[0], yT, p1[1]], C_RAIL); // tampa
         G.dark.wall(i0, p0, p.h, yT, false, C_RAIL);   // cabeceiras (ficam escondidas entre trechos vizinhos)
         G.dark.wall(p1, i1, p.h, yT, false, C_RAIL);
+        const yC = yT + CAP_T, kI = RAIL_T + CAP_O, Y = (q, y) => [q[0], y, q[1]];
+        const c0 = [p0[0] + ox * CAP_O, p0[1] + oz * CAP_O], c1 = [p1[0] + ox * CAP_O, p1[1] + oz * CAP_O];
+        const d0 = [p0[0] - ox * kI, p0[1] - oz * kI], d1 = [p1[0] - ox * kI, p1[1] - oz * kI];
+        G.dark.quad(Y(c0, yC), Y(d0, yC), Y(d1, yC), Y(c1, yC), C_CAP); // tampo
+        G.dark.wall(c0, c1, yT, yC, false, C_CAP); G.dark.wall(d1, d0, yT, yC, false, C_CAP); // bordas de fora e de dentro
+        G.dark.wall(d0, c0, yT, yC, false, C_CAP); G.dark.wall(c1, d1, yT, yC, false, C_CAP); // pontas
+        G.dark.quad(Y(c1, yT), Y(d1, yT), Y(d0, yT), Y(c0, yT), C_CAP); // embaixo (aparece só nas abas)
         const g0 = [p0[0] - ox * 0.06, p0[1] - oz * 0.06], g1 = [p1[0] - ox * 0.06, p1[1] - oz * 0.06];
         railRuns.push([g0, g1, p.h]);
       }
