@@ -75,7 +75,7 @@ export function buildArch(venue, M) {
   const outline = dedupe(ccw(venue.outline));
   const plats = [];
   for (const p of venue.platforms) {
-    const base = { ...p, h: LH[p.level], poly: dedupe(ccw(p.poly)) };
+    const base = { ...p, h: p.h ?? LH[p.level], poly: dedupe(ccw(p.poly)) }; // p.h: patamar com altura própria (Lounge 17)
     const ls = p.id !== CAM_TIERS.platform ? [] : venue.places.filter((q) => q.level === p.level && q.poly && pointInPoly(q.x, q.z, base.poly))
       .map((q) => ({ x0: Math.min(...q.poly.map((v) => v[0])), x1: Math.max(...q.poly.map((v) => v[0])) })).sort((a, b) => a.x0 - b.x0);
     if (ls.length < 2) { plats.push(base); continue; }
@@ -227,7 +227,7 @@ export function buildArch(venue, M) {
       }
       continue;
     }
-    const h0 = LH[s.from], h1 = LH[s.to], dh = h1 - h0, nSteps = Math.round(dh / 0.171);
+    const h0 = LH[s.from], h1 = s.h1 ?? LH[s.to], dh = h1 - h0, nSteps = Math.round(dh / 0.171);
     const alongX = Math.abs(s.up[0]) > 0.5, run = alongX ? s.w : s.d, width = alongX ? s.d : s.w, tread = run / nSteps;
     for (let i = 0; i < nSteps; i++) {
       const top = h0 + ((i + 1) * dh) / nSteps;

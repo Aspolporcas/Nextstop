@@ -1,7 +1,7 @@
 // Textos derivados dos dados do mapa (nada aqui é inventado: tudo sai de venue.json).
 import { CONFIG } from './config.js';
 
-const ARTICLE = { suite: 'a', lounge15: 'o', lounge10: 'o', mesa6: 'a', mesa4: 'a' };
+const ARTICLE = { suite: 'a', lounge15: 'o', lounge10: 'o', sofa: 'o', mesa6: 'a', mesa4: 'a' };
 
 export function createDescriber(venue) {
   const levelLabel = Object.fromEntries(venue.levels.map((l) => [l.id, l.label]));
@@ -58,8 +58,9 @@ export function createDescriber(venue) {
 }
 
 // Grupos da lista e da legenda, na ordem da legenda do mapa impresso.
-export const KIND_ORDER = ['suite', 'lounge15', 'lounge10', 'mesa6', 'mesa4'];
-export const KIND_PLURAL = { suite: 'Suíte', lounge15: 'Lounges', lounge10: 'Lounges', mesa6: 'Mesas', mesa4: 'Mesas' };
+// (o sofá só existe em alguns mapas: Standard 2 e Show 3)
+export const KIND_ORDER = ['suite', 'lounge15', 'lounge10', 'sofa', 'mesa6', 'mesa4'];
+export const KIND_PLURAL = { suite: 'Suíte', lounge15: 'Lounges', lounge10: 'Lounges', sofa: 'Sofás', mesa6: 'Mesas', mesa4: 'Mesas' };
 
 export const BAR_COPY = {
   'bar-central': { title: 'Bar central', desc: 'Ilha no meio do salão' },

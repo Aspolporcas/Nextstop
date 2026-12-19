@@ -2,6 +2,7 @@
 // O mundo 3D (ou o 2D de reserva) é recebido pronto e usado só pela API descrita em src/world/index.js.
 import { createDescriber, KIND_ORDER, KIND_PLURAL, BAR_COPY } from './describe.js';
 import { CONFIG } from './config.js';
+import { hashTokens } from './mapas.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, props = {}, ...kids) => {
@@ -12,7 +13,7 @@ const el = (tag, props = {}, ...kids) => {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function createApp({ world, venue, flat = false }) {
+export function createApp({ world, venue, flat = false, maps = null }) {
   const { describe, bookingUrl } = createDescriber(venue);
   const places = venue.places;
   const byId = new Map(places.map((p) => [p.id, p]));
@@ -559,6 +560,7 @@ export function createApp({ world, venue, flat = false }) {
   for (const kind of KIND_ORDER) {
     const cat = venue.categories[kind];
     const count = places.filter((p) => p.kind === kind).length;
+    if (!cat || !count) continue; // categoria que este mapa não usa (ex.: sofá só no Standard 2 e no Show 3)
     const b = el('button', { type: 'button' }, el('i'), `${cat.label} ${cat.capacity}`, el('b', { textContent: `×${count}` }));
     b.style.setProperty('--c', cat.color);
     b.dataset.kind = kind;
@@ -568,13 +570,16 @@ export function createApp({ world, venue, flat = false }) {
   }
   const count = (pred) => places.filter(pred).length;
   const statsEl = $('#stats');
-  [[count((p) => p.kind === 'suite'), 'Suíte'], [count((p) => p.kind.startsWith('lounge')), 'Lounges'], [count((p) => p.kind.startsWith('mesa')), 'Mesas']]
+  [[count((p) => p.kind === 'suite'), 'Suíte'], [count((p) => p.kind.startsWith('lounge')), 'Lounges'], [count((p) => p.kind === 'sofa'), 'Sofás'],
+    [count((p) => p.kind.startsWith('mesa')), 'Mesas']]
+    .filter(([n, label]) => n || label !== 'Sofás')
     .forEach(([n, label]) => statsEl.append(el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: String(n) }))));
   $('#credit').textContent = `${places.length} lugares`;
 
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => goTab(b.dataset.tab)));
   document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => showMap()));
-  $('.brand').addEventListener('click', showHero);
+  $('.brand strong').addEventListener('click', showHero);
+  setupMapPicker();
   $('#cta').addEventListener('click', () => showMap());
   $('#p-view').addEventListener('click', () => { if (state.selected) openViewer(state.selected); });
   $('#p-thumb').addEventListener('click', () => { if (state.selected) openViewer(state.selected); });
@@ -603,18 +608,51 @@ export function createApp({ world, venue, flat = false }) {
   addEventListener('resize', fitCanvas);
 
   // ── link direto: #lugar=L24 (e #lugar=L24&vista para abrir a vista) ────
+  // (#mapa=show-3 na frente quando o mapa aberto não é o padrão: o link copiado abre o mesmo mapa)
   function writeHash() {
-    let hash = '';
-    if (state.view === 'map' && state.selected) hash = `#lugar=${state.selected}${state.viewer ? '&vista' : ''}`;
-    else if (state.view === 'scene') hash = `#${state.tab}`;
+    const parts = [];
+    if (maps && maps.current !== maps.defaultId) parts.push(`mapa=${maps.current}`);
+    if (state.view === 'map' && state.selected) parts.push(`lugar=${state.selected}`, ...(state.viewer ? ['vista'] : []));
+    else if (state.view === 'scene') parts.push(state.tab);
+    const hash = parts.length ? `#${parts.join('&')}` : '';
     if (hash !== location.hash) { try { history.replaceState(null, '', hash || location.pathname + location.search); } catch { /* ambiente sem history */ } }
   }
   function readHash() {
-    const h = decodeURIComponent(location.hash.slice(1));
-    const m = /^lugar=([A-Za-z]\d+)(&vista)?$/.exec(h);
-    if (m && byId.has(m[1].toUpperCase())) return { place: m[1].toUpperCase(), viewer: !!m[2] };
-    if (h === 'palco' || h === 'bares') return { tab: h };
-    return {};
+    const t = hashTokens();
+    const lugar = t.find((x) => /^lugar=[A-Za-z]\d+$/.test(x))?.slice(6).toUpperCase();
+    if (lugar && byId.has(lugar)) return { place: lugar, viewer: t.includes('vista') };
+    const tab = t.find((x) => x === 'palco' || x === 'bares');
+    if (tab) return { tab };
+    return { enter: !!(maps && maps.enter) };
+  }
+
+  // ── seletor de mapa (Standard 1, 2, 3, Show 3) ─────────────────────────
+  function setupMapPicker() {
+    const btn = $('#map-pick'), menu = $('#map-menu');
+    $('#map-name').textContent = venue.meta.map;
+    if (!maps || maps.summary.length < 2) { btn.disabled = true; return; }
+    const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    const open = () => { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); menu.querySelector('[aria-checked="true"]')?.focus(); };
+    for (const m of maps.summary) {
+      const item = el('button', { type: 'button', role: 'menuitemradio' }, el('span', { textContent: m.name }), el('em', { textContent: `${m.count} lugares` }));
+      item.setAttribute('aria-checked', String(m.id === maps.current));
+      item.addEventListener('click', () => {
+        close();
+        if (m.id === maps.current) return;
+        // a casa é montada de novo com a outra distribuição: mostra a tela de carregamento já com o nome do mapa
+        $('#loader-text').textContent = `Montando o ${m.name}…`;
+        setView('loading');
+        setTimeout(() => maps.switchTo(m.id), 60);
+      });
+      menu.append(item);
+    }
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (menu.hidden) open(); else close(); });
+    addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) close(); }, true);
+    menu.addEventListener('keydown', (e) => {
+      const items = [...menu.querySelectorAll('button')], i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { close(); btn.focus(); e.preventDefault(); e.stopPropagation(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); e.preventDefault(); }
+    });
   }
 
   // ── laço por frame ────────────────────────────────────────────────────
@@ -647,6 +685,10 @@ export function createApp({ world, venue, flat = false }) {
       setRoof(true, { immediate: true });
       state.entered = true;
       showScene(link.tab);
+    } else if (link.enter) {
+      // veio da troca de mapa: abre direto na vista de cima do salão, com a nova distribuição
+      setRoof(true, { immediate: true });
+      showMap({ instant: true });
     } else {
       setView('hero');
       world.flyTo('hero', { immediate: true });

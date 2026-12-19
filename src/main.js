@@ -1,8 +1,10 @@
 // Ponto de entrada: monta o mundo 3D (ou o mapa 2D de reserva) e liga a interface.
-import venue from './data/venue.json';
+import house from './data/venue.json';
+import mapasData from './data/mapas.json';
 import { createWorld } from './world/index.js';
 import { createFlatWorld } from './world-flat.js';
 import { createApp } from './app/app.js';
+import { createMaps } from './app/mapas.js';
 
 function toast(text, ms = 6000) {
   const node = document.getElementById('toast');
@@ -12,6 +14,11 @@ function toast(text, ms = 6000) {
 }
 
 async function boot() {
+  // mapa pedido no link (#mapa=show-3) ou na troca pelo seletor; a casa é a mesma, muda a distribuição dos lugares
+  const maps = createMaps(house, mapasData);
+  const pick = maps.requested();
+  const venue = maps.compose(pick.id);
+  if (pick.enter) document.getElementById('loader-text').textContent = `Montando o ${venue.meta.map}…`;
   const canvas = document.getElementById('gl');
   const force2d = new URLSearchParams(location.search).has('2d');
   let world, flat = false;
@@ -26,7 +33,7 @@ async function boot() {
     world = createFlatWorld({ canvas: fresh, venue });
     flat = true;
   }
-  const app = createApp({ world, venue, flat });
+  const app = createApp({ world, venue, flat, maps: { ...maps, current: pick.id, enter: pick.enter } });
   app.start();
   window.__world = world;
   window.__app = app;

@@ -33,7 +33,11 @@
 <header id="top">
   <div class="brand">
     <strong aria-label="Vila JK"><!--LOGO:wordmark--></strong>
-    <span>MAPA STANDARD 1</span>
+    <button type="button" id="map-pick" class="map-pick" aria-haspopup="menu" aria-expanded="false" aria-controls="map-menu" title="Trocar o mapa (distribuição dos lugares)">
+      <span id="map-name">Mapa Standard 1</span>
+      <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <div id="map-menu" class="map-menu" role="menu" aria-label="Mapas da casa" hidden></div>
   </div>
   <nav class="tabs" aria-label="Seções">
     <button type="button" data-tab="lugares" aria-pressed="true">Lugares</button>

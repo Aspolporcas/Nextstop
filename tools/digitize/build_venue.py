@@ -83,6 +83,10 @@ PLATFORMS = [
     dict(id='camarote-lounge10', level='camarote', poly=[(1076, 316), (1304, 316), (1304, 388), (1076, 388)]),
     dict(id='mezanino', level='mezanino',
          poly=OUTER_ARC + [(1075, 117), (1075, 269)] + MID_ARC[::-1] + [(181, 505)]),
+    # Lounge 17 fica num patamar elevado com escada ao lado (vídeo do cliente, IMG_4178): o retângulo do lounge no
+    # mapa + 10 cm, com uma faixa de chegada de 1,1 m no lado leste (o braço do sofá em U fica colado na borda).
+    # Altura estimada pelo vídeo (0,85 m = 5 degraus); continua no filtro "Pista".
+    dict(id='deck-l17', level='pista', h=0.85, poly=[(347, 796), (444, 796), (444, 840), (347, 840)]),
 ]
 STAGE = [(344, 526), (335, 528), (330, 531), (301, 540), (293, 544), (181, 544), (181, 788), (364, 787),
          (369, 756), (372, 715), (371, 644), (369, 622), (362, 581), (356, 558)]
@@ -101,6 +105,10 @@ STAIRS = [
     dict(id='escada-a', rect=(977, 269, 95, 118), **{'from': 'pista', 'to': 'mezanino'}, up=(0, -1)),
     # escada-b DESCE: leva ao banheiro do subsolo (informado pelo cliente). 'up' aponta para o lado em que ela desce.
     dict(id='escada-b', rect=(609, 390, 101, 44), **{'from': 'pista', 'to': 'subsolo'}, up=(-1, 0), down=2.6, ref='camarote'),
+    # escada do patamar do Lounge 17: no canto sudeste, desce para o lado do bar da pista (no vídeo o corrimão aparece
+    # à esquerda de quem olha o bar); sobe para o norte até a faixa de chegada. h1 = altura do patamar.
+    # (a leste não cabe: no Show 3 a mesa 52 fica ali)
+    dict(id='escada-l17', rect=(422, 840, 22, 30), **{'from': 'pista', 'to': 'deck-l17'}, h1=0.85, up=(0, -1)),
 ]
 BLOCKS = [
     dict(id='apoio', label='Apoio', level='camarote', rect=(1248, 319, 53, 68)),
@@ -114,39 +122,50 @@ def rect(r):
     x, y, w, h = r
     return dict(x=m(x + w / 2 - ORIGIN[0]), z=m(y + h / 2 - ORIGIN[1]), w=m(w), d=m(h))
 
-def main():
-    bgr = cv2.imread(SRC)
-    if bgr is None: sys.exit('não achei ' + SRC)
+ORDER = {'suite': 0, 'lounge15': 1, 'lounge10': 1, 'sofa': 1, 'mesa6': 2, 'mesa4': 2}
+PREFIX = {'suite': 'S', 'lounge15': 'L', 'lounge10': 'L', 'sofa': 'F', 'mesa6': 'M', 'mesa4': 'M'}  # F = soFá
+
+def digitize(bgr, labels, cats=CATEGORIES, xf=None, legend_x=1085, level_of=LEVEL_OF):
+    """Segmenta um mapa impresso e devolve os lugares em metros.
+
+    labels: {tipo: {(x, y) em pixels da imagem: número}}. xf(tipo, número, x, y) -> (x, y, escala) leva o centro do
+    lugar para os pixels do Mapa Standard 1 (a casa em 3D) e diz quanto encolher a forma; None = identidade."""
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.int32)
     focus = pt(STAGE_FOCUS)
     places = []
-    for kind, cat in CATEGORIES.items():
+    for kind, lab in labels.items():
+        cat = cats[kind]
         mask = ((np.abs(rgb - np.array(cat['rgb'])).max(axis=2) <= cat['tol']).astype(np.uint8)) * 255
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        todo = dict(LABELS[kind])
+        todo = dict(lab)
         for c in cnts:
             area = cv2.contourArea(c)
             if area < 250: continue
             M = cv2.moments(c); cx, cy = M['m10'] / M['m00'], M['m01'] / M['m00']
-            if cx > 1085 and cy < 300 and area < 700: continue           # bolinhas da legenda
+            if cx > legend_x and cy < 300 and area < 700: continue           # bolinhas da legenda
             key = min(todo, key=lambda k: math.hypot(k[0] - cx, k[1] - cy), default=None)
             if key is None or math.hypot(key[0] - cx, key[1] - cy) > 8:
                 sys.exit(f'forma {kind} sem rótulo em ({cx:.0f},{cy:.0f}) area={area:.0f}')
             number = todo.pop(key)
+            # leva a forma para os pixels do Standard 1: centro transformado, forma encolhida em volta dele
+            tx, ty, sc = xf(kind, number, cx, cy) if xf else (cx, cy, 1.0)
+            T = lambda q: ((q[0] - cx) * sc + tx, (q[1] - cy) * sc + ty)
             (rcx, rcy), (rw, rh), _ = cv2.minAreaRect(c)
             fill = area / max(rw * rh, 1)
-            p = dict(id=('S' if kind == 'suite' else 'L' if kind.startswith('lounge') else 'M') + str(number),
+            p = dict(id=PREFIX[kind] + str(number),
                      kind=kind, number=number, name=f"{cat['label']} {number}", capacity=cat['capacity'],
-                     level=LEVEL_OF.get((kind, number), 'pista'))
+                     level=level_of.get((kind, number), 'pista'))
             if kind == 'mesa4':
                 (ex, ey), er = cv2.minEnclosingCircle(c)
-                p.update(shape='circle', x=m(ex - ORIGIN[0]), z=m(ey - ORIGIN[1]), r=m(er))
+                ex, ey = T((ex, ey))
+                p.update(shape='circle', x=m(ex - ORIGIN[0]), z=m(ey - ORIGIN[1]), r=m(er * sc))
             elif fill > 0.9 or number == 66:
                 # retângulo (o 66 é parcialmente coberto pela mesa 64 no desenho: usa a caixa envolvente)
                 box = cv2.boxPoints(cv2.minAreaRect(c)) if number != 66 else None
                 if box is None:
                     x, y, w, h = cv2.boundingRect(c); box = np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], float)
+                box = np.array([T(q) for q in box], float)
                 e1, e2 = box[1] - box[0], box[2] - box[1]
                 if np.hypot(*e1) < np.hypot(*e2): e1, e2 = e2, e1
                 rot = math.atan2(e1[1], e1[0])
@@ -159,7 +178,8 @@ def main():
                          w=m(np.hypot(*e1)), d=m(np.hypot(*e2)), rot=round(rot, 4), poly=poly(box))
             else:
                 ap = cv2.approxPolyDP(c, 1.2, True).reshape(-1, 2)
-                p.update(shape='poly', x=m(cx - ORIGIN[0]), z=m(cy - ORIGIN[1]), poly=poly(ap))
+                gx, gy = T((cx, cy))
+                p.update(shape='poly', x=m(gx - ORIGIN[0]), z=m(gy - ORIGIN[1]), poly=poly([T(q) for q in ap]))
             # cliente: as mesas 44–47 ficam encostadas na parede do fumódromo (não no meio do mezanino)
             _mv = {'M44': 5.75, 'M45': 6.6, 'M46': 7.45, 'M47': 8.3}
             if p.get('id') in _mv: p['x'], p['z'], p['r'] = _mv[p['id']], -20.75, 0.5
@@ -170,8 +190,14 @@ def main():
             p['face'] = round(math.atan2(dz, dx), 4)      # direção (rad, plano x-z) olhando para o palco
             places.append(p)
         if todo: sys.exit(f'{kind}: rótulos sem forma: {todo}')
-    order = {'suite': 0, 'lounge15': 1, 'lounge10': 1, 'mesa6': 2, 'mesa4': 2}
-    places.sort(key=lambda p: (order[p['kind']], p['number']))
+    places.sort(key=lambda p: (ORDER[p['kind']], p['number']))
+    return places
+
+def main():
+    bgr = cv2.imread(SRC)
+    if bgr is None: sys.exit('não achei ' + SRC)
+    places = digitize(bgr, LABELS)
+    focus = pt(STAGE_FOCUS)
 
     def with_rect(items):
         out = []
@@ -189,7 +215,7 @@ def main():
         categories={k: dict(label=v['label'], capacity=v['capacity'], color=v['color']) for k, v in CATEGORIES.items()},
         levels=LEVELS,
         outline=poly(OUTLINE),
-        platforms=[dict(id=p['id'], level=p['level'], poly=poly(p['poly'])) for p in PLATFORMS],
+        platforms=[dict(id=p['id'], level=p['level'], **({'h': p['h']} if 'h' in p else {}), poly=poly(p['poly'])) for p in PLATFORMS],
         stage=dict(poly=poly(STAGE), focus=focus, h=1.5),
         ring=dict(x=pt(RING['c'])[0], z=pt(RING['c'])[1], rIn=m(RING['r_in']), rOut=m(RING['r_out'])),
         bars=with_rect(BARS), exits=with_rect(EXITS), stairs=with_rect(STAIRS), blocks=with_rect(BLOCKS),
