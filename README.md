@@ -34,6 +34,11 @@ lugar.
   (rode depois do `build_venue.py`). A casa é a mesma em todos; cada mapa guarda os lugares iguais ao Standard 1
   (`keep`), os novos ou mudados (`add`) e a legenda (no Show 3 as mesas são de 8 e de 5 pessoas). Para um mapa novo:
   ponha a imagem em `docs/mapas/`, escreva a tabela de números (centro de cada forma em pixels) e acrescente em `MAPS`.
+- **Público:** ~350 pessoas em pé na pista e nos camarotes (`src/world/publico.js`), com o corpo de `src/world/pessoa.js`:
+  camiseta de manga curta da casa, calça, tênis e cabelo (curto, raspado, comprido ou coque); umas levantam o braço ou o
+  celular, outras seguram um copo. As quatro camisetas vêm da foto `docs/camisetas/camisetas.jpg`: as costas são o recorte
+  da foto (`src/world/camisetas.jpg`, gerado por `python3 tools/digitize/camisetas.py`) e a frente leva o logo no meio do
+  peito. Para trocar uma estampa, substitua a foto (ou ajuste `BOXES` no script) e rode o script de novo.
 - **Marca:** os logos oficiais ficam em `docs/brand/` (PNGs enviados pela Vila JK). O site usa a versão
   vetorial `src/brand/logo.json`, gerada por `python3 tools/brand/trace_logo.py`; o build a embute no HTML
   (cabeçalho, abertura, carregamento e ícone da aba) e o telão do palco em 3D desenha o mesmo traçado.

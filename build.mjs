@@ -26,7 +26,7 @@ const options = {
   minify: !serve,
   write: false,
   legalComments: 'none',
-  loader: { '.json': 'json', '.glsl': 'text' },
+  loader: { '.json': 'json', '.glsl': 'text', '.jpg': 'dataurl' },
   logLevel: 'warning',
 };
 

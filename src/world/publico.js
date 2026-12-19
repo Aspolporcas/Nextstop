@@ -1,10 +1,12 @@
 // A casa funcionando: público em pé na pista, bartenders de jaleco branco (bar central e bar do mezanino) e a parede de
 // TVs ao lado do bar central (vídeo de referência do cliente). Geladeiras, copos e água dos bares: bares.js.
-// Custo: 2 draw calls — público + bartenders (um InstancedMesh) e a parede de TVs (uma malha com atlas em canvas).
+// Custo: 2 draw calls — público + bartenders (um InstancedMesh com o corpo de pessoa.js, vestindo as camisetas da
+// casa) e a parede de TVs (uma malha com atlas em canvas).
 // Sem luzes reais: tudo é emissivo + bloom. O público some no modo mapa e abre um corredor até o palco na vista do lugar.
 import * as THREE from 'three';
 import { Geo, pointInPoly, rng, rgb } from './util.js';
 import { PILARES } from './arch.js';
+import { personGeometry, shirtAtlas, SHIRT } from './pessoa.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
 const mat4 = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(new V3(x, y, z), new Q().setFromAxisAngle(UP, ry), new V3(sx, sy, sz));
@@ -22,35 +24,6 @@ function distPoly(x, z, poly) {
   return best;
 }
 const rectP = (x, z, w, d) => [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]];
-
-// Pessoa low-poly (~124 triângulos), pés em y = 0, frente para +z. Atributo aPart por vértice:
-// 0 tronco/braços (roupa), 1 cabeça (pele/cabelo), 2 braço levantado, 3 celular aceso, 5 pernas, 6 braço direito abaixado
-function personGeometry() {
-  const parts = [];
-  const put = (g, part, m) => { g = g.toNonIndexed(); if (m) g.applyMatrix4(m); g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(part), 1)); g.deleteAttribute('uv'); parts.push(g); };
-  // pernas: dois prismas abertos de 4 lados, afinando para o tornozelo
-  const leg = new THREE.CylinderGeometry(0.078, 0.05, 0.9, 4, 1, true).rotateY(Math.PI / 4);
-  put(leg, 5, mat4(-0.08, 0.45, 0, 1, 1, 0.9)); put(leg.clone(), 5, mat4(0.08, 0.45, 0, 1, 1, 0.9));
-  // tronco: prisma de 6 lados, ombros mais largos que a cintura
-  const torso = new THREE.CylinderGeometry(0.19, 0.14, 0.6, 6, 1); put(torso, 0, mat4(0, 1.17, 0, 1, 1, 0.56));
-  const head = new THREE.SphereGeometry(0.1, 8, 6); put(head, 1, mat4(0, 1.6, 0.01, 0.95, 1.15, 1.05));
-  // braços: prismas abertos de 4 lados, levemente abertos para fora
-  const arm = new THREE.CylinderGeometry(0.042, 0.034, 0.6, 4, 1, true).rotateY(Math.PI / 4);
-  const side = (sx) => new THREE.Matrix4().compose(new V3(sx * 0.215, 1.15, 0), new Q().setFromAxisAngle(new V3(0, 0, 1), sx * 0.09), new V3(1, 1, 1));
-  put(arm, 0, side(-1));
-  put(arm.clone(), 6, side(1));
-  // braço levantado (do ombro direito para cima) e o celular na mão
-  const up = new THREE.Matrix4().compose(new V3(0.25, 1.72, 0.04), new Q().setFromAxisAngle(new V3(0, 0, 1), -0.14), new V3(1, 1, 1));
-  put(arm.clone(), 2, up);
-  put(new THREE.BoxGeometry(0.07, 0.13, 0.012), 3, new THREE.Matrix4().compose(new V3(0.3, 2.04, 0.07), new Q().setFromAxisAngle(new V3(1, 0, 0), -0.35), new V3(1, 1, 1)));
-  const n = parts.reduce((s, g) => s + g.attributes.position.count, 0);
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), part = new Float32Array(n);
-  let o = 0;
-  for (const g of parts) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); part.set(g.attributes.aPart.array, o); o += g.attributes.position.count; }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('aPart', new THREE.BufferAttribute(part, 1));
-  return geo;
-}
 
 // ------------------------------------------------------------------ onde as pessoas ficam
 // Amostragem por disco de Poisson na pista livre: ~1 m de folga de lugares, bares, escadas, palco e plataformas.
@@ -184,26 +157,38 @@ export function buildPublico(venue, arch, U) {
   }
   const N = crowdPts.length + staff.length;
   const geo = personGeometry();
-  const info = new Float32Array(N * 4);
+  // por instância: aInfo = (braço direito: 0 abaixado / 1 levantado / 2 copo, celular, tom de pele (+2 = equipe), fase)
+  //                aLook = (camiseta 0..3 (4 = jaleco), cabelo: 0 curto / 1 comprido / 2 raspado / 3 coque, mulher, sorteio de cores)
+  const info = new Float32Array(N * 4), look = new Float32Array(N * 4);
   geo.setAttribute('aInfo', new THREE.InstancedBufferAttribute(info, 4));
+  geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(look, 4));
+  const shirts = shirtAtlas();
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.0, color: 0xffffff });
-  const RU = { uHide: { value: new THREE.Vector4() }, uHideOn: { value: 0 }, uCam: { value: new V3() }, uHideNear: { value: 3 } };
+  const RU = { uHide: { value: new THREE.Vector4() }, uHideOn: { value: 0 }, uCam: { value: new V3() }, uHideNear: { value: 3 }, uShirt: { value: shirts } };
+  const { n: SN, tw: STW, gut: SG } = SHIRT;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, RU, { uTime: U.time, uDay: U.day, uPal: U.palette });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float aPart; attribute vec4 aInfo; uniform float uTime; uniform vec4 uHide; uniform float uHideOn; uniform vec3 uCam; uniform float uHideNear;
-        varying float vPart; varying vec4 vInfo; varying float vLy;`)
+        attribute float aPart; attribute float aGrp; attribute vec2 aUv; attribute vec4 aInfo; attribute vec4 aLook;
+        uniform float uTime; uniform vec4 uHide; uniform float uHideOn; uniform vec3 uCam; uniform float uHideNear;
+        varying float vPart; varying vec4 vInfo; varying vec4 vLook; varying vec2 vSUv; varying vec3 vLp;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPart = aPart; vInfo = aInfo; vLy = position.y;
-        float hide = 0.0;
-        if (aPart > 1.5 && aPart < 2.5 && aInfo.x < 0.5) hide = 1.0;   // braço levantado só em quem levanta
-        if (aPart > 5.5 && aInfo.x > 0.5) hide = 1.0;                  // ... e aí some o braço abaixado
-        if (aPart > 2.5 && aPart < 3.5 && aInfo.y < 0.5) hide = 1.0;   // celular aceso
+        vPart = aPart; vInfo = aInfo; vLook = aLook; vSUv = aUv; vLp = position;
+        float hide = 0.0, pose = aInfo.x;
+        if (aGrp > 0.5 && aGrp < 1.5 && pose > 0.5) hide = 1.0;                                   // braço direito abaixado
+        if (aGrp > 1.5 && aGrp < 2.5 && abs(pose - 1.0) > 0.5) hide = 1.0;                       // braço levantado
+        if (aGrp > 2.5 && aGrp < 3.5 && (abs(pose - 1.0) > 0.5 || aInfo.y < 0.5)) hide = 1.0;    // celular aceso
+        if (aGrp > 3.5 && aGrp < 5.5 && pose < 1.5) hide = 1.0;                                   // braço com copo + copo
+        if (aGrp > 5.5 && aGrp < 6.5 && abs(aLook.y - 1.0) > 0.5) hide = 1.0;                     // cabelo comprido
+        if (aGrp > 6.5 && aGrp < 7.5 && abs(aLook.y - 3.0) > 0.5) hide = 1.0;                     // coque
+        // corpo feminino: ombros e cintura mais estreitos, quadril um pouco mais largo
+        float yy = position.y;
+        transformed.x *= 1.0 + aLook.z * (0.07 * exp(-pow((yy - 0.9) / 0.09, 2.0)) - 0.085 * smoothstep(1.02, 1.2, yy) * (1.0 - smoothstep(1.5, 1.58, yy)));
         // balanço de pista: sobe e desce de leve, braço no ar acompanha
         float ph = uTime * (2.0 + 0.6 * fract(aInfo.w * 7.1)) + aInfo.w;
-        transformed.y += 0.022 * sin(ph) * smoothstep(0.2, 1.0, position.y) * step(aInfo.z, 1.5);
-        if (aPart > 1.5 && aPart < 3.5) transformed.x += 0.07 * sin(ph * 0.5) * max(0.0, position.y - 1.4);
+        transformed.y += 0.022 * sin(ph) * smoothstep(0.2, 1.0, yy) * step(aInfo.z, 1.5);
+        if (aGrp > 1.5 && aGrp < 3.5) transformed.x -= 0.07 * sin(ph * 0.5) * max(0.0, yy - 1.4);
         #ifdef USE_INSTANCING
           // vista do lugar: abre um corredor até o palco e tira quem está colado na câmera
           if (uHideOn > 0.5) {
@@ -223,37 +208,61 @@ export function buildPublico(venue, arch, U) {
         if (hide > 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uDay; uniform vec3 uPal[3]; varying float vPart; varying vec4 vInfo; varying float vLy;`)
+        uniform float uDay; uniform vec3 uPal[3]; uniform sampler2D uShirt;
+        varying float vPart; varying vec4 vInfo; varying vec4 vLook; varying vec2 vSUv; varying vec3 vLp;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
-          float tone = fract(vInfo.z);
+          float tone = fract(vInfo.z), hh = fract(vLook.w * 3.7), staff = step(1.5, vInfo.z);
           vec3 skin = mix(vec3(0.10, 0.055, 0.035), vec3(0.62, 0.40, 0.30), tone) * mix(0.3, 1.0, uDay); // à noite a pele fica bem mais escura: no vídeo o público é uma massa escura em contraluz
-          float hh = fract(vInfo.w * 3.7);
           vec3 hair = hh < 0.55 ? vec3(0.012, 0.009, 0.007) : hh < 0.8 ? vec3(0.06, 0.035, 0.018) : vec3(0.42, 0.30, 0.15);
-          if (vPart > 0.5 && vPart < 1.5) diffuseColor.rgb = (vLy > 1.615 || (vLy > 1.55 && hh > 0.62 && vInfo.z < 1.5)) ? hair : skin;
-          else if (vPart > 4.5 && vPart < 5.5) diffuseColor.rgb = vInfo.z > 1.5 ? vec3(0.015) : vColor.rgb * 0.35 + vec3(0.006, 0.008, 0.014);
-          else if (vPart > 1.5 && vPart < 2.5 && vLy > 1.95) diffuseColor.rgb = skin;
-          else if (vPart > 2.5 && vPart < 3.5) diffuseColor.rgb = vec3(0.02);
-          diffuseColor.rgb *= mix(0.45, 1.0, uDay); // à noite, silhueta escura (sem cara de manequim)
+          if (abs(vLook.y - 2.0) < 0.5) hair = mix(hair, skin, 0.45); // raspado: o couro aparece
+          vec3 c = skin;
+          if (vPart < 0.5) {
+            if (vLook.x > 3.5) c = vec3(0.78, 0.78, 0.76); // jaleco da equipe
+            else {
+              // camiseta da casa: quadro (vLook.x) do atlas; v ≥ 2 = frente (linha de baixo), senão costas (linha de cima)
+              float front = step(1.5, vSUv.y), v = clamp(vSUv.y - 2.0 * front, 0.0, 1.0);
+              vec2 st = vec2((vLook.x * ${STW}.0 + ${SG}.0 + clamp(vSUv.x, 0.0, 1.0) * ${STW - 2 * SG}.0) / ${SN * STW}.0, 0.5 * v + 0.5 * (1.0 - front));
+              c = texture2D(uShirt, st).rgb;
+            }
+          } else if (vPart < 1.5) {
+            // rosto: olhos, sobrancelhas e boca só de leve (sem cara de manequim, sem caricatura)
+            if (vLp.y > 1.56 && abs(vLp.x) < 0.1 && vLp.z > 0.03) {
+              float e = length(vec2(abs(vLp.x) - 0.03, (vLp.y - 1.668) * 1.8));
+              c *= mix(0.4, 1.0, smoothstep(0.006, 0.013, e));
+              float br = length(vec2((abs(vLp.x) - 0.03) * 0.5, (vLp.y - 1.694) * 2.4));
+              c = mix(hair, c, smoothstep(0.006, 0.011, br));
+              float m = length(vec2(vLp.x * 0.5, (vLp.y - 1.607) * 3.0));
+              c *= mix(0.62, 1.0, smoothstep(0.005, 0.011, m));
+            }
+          } else if (vPart < 3.5) c = vec3(0.02);                                      // celular (a tela acende no emissivo)
+          else if (vPart < 4.5) c = hair;
+          else if (vPart < 5.5) c = vColor.rgb;                                        // calça (cor por instância)
+          else if (vPart < 7.5) c = fract(vLook.w * 5.3) < 0.4 && staff < 0.5 ? vec3(0.72, 0.72, 0.7) : vec3(0.025); // tênis branco ou preto
+          else c = vSUv.y > 0.5 ? vec3(0.85, 0.82, 0.72) : vec3(0.55, 0.3, 0.05);   // copo de chope: espuma em cima
+          diffuseColor.rgb = c * mix(0.45, 1.0, uDay); // à noite, silhueta escura
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         {
           // contraluz colorido do palco e do teto de LED (lê a silhueta no escuro), como no vídeo
+          float scr = step(2.5, vPart) * step(vPart, 3.5);
           float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2);
           vec3 rimC = mix(uPal[2], uPal[1], 0.35 + 0.3 * sin(vInfo.w)) * 0.28;
-          totalEmissiveRadiance += rimC * rim * (1.0 - uDay) * (vPart > 2.5 && vPart < 3.5 ? 0.0 : 1.0);
+          totalEmissiveRadiance += rimC * rim * (1.0 - uDay) * (1.0 - scr);
           totalEmissiveRadiance += diffuseColor.rgb * 0.03 * (1.0 - uDay); // não some de todo no escuro
-          if (vPart > 2.5 && vPart < 3.5) totalEmissiveRadiance += vec3(1.7, 1.9, 2.3) * (1.0 - 0.5 * uDay);
+          totalEmissiveRadiance += scr * vec3(1.7, 1.9, 2.3) * (1.0 - 0.5 * uDay);
           vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float dH = 0.6 + 0.4 * dot(normal, dUp);
           totalEmissiveRadiance += uDay * dH * (diffuseColor.rgb * 3.0 + vec3(0.03));
         }`);
   };
-  mat.customProgramCacheKey = () => 'publico-crowd';
+  mat.customProgramCacheKey = () => 'publico-crowd-2';
   const crowd = new THREE.InstancedMesh(geo, mat, N);
   crowd.frustumCulled = false;
   const rnd = rng(23), col = new THREE.Color();
-  // roupas: tudo escuro (preto, grafite, marinho, vinho, marrom)
-  const CLOTH = [0x0b0b0d, 0x0b0b0d, 0x111216, 0x16181e, 0x0d1424, 0x1a1010, 0x241a14, 0x1f2328, 0x2b1830, 0x3a3f46, 0x0b0b0d, 0x15161a, 0x2a2420]; // sem roupa clara: no vídeo o público é uma massa escura
+  // calças: jeans escuro, preto, jeans médio, grafite, cáqui
+  const PANTS = [0x1b2333, 0x1b2333, 0x0e0f12, 0x0e0f12, 0x2c3e5c, 0x101318, 0x3a3d44, 0x4a5f80, 0x5a4c3a];
+  // camisetas da casa, nesta ordem no atlas: preta "15 years", creme "after hours rules", preta "you might be drunk", branca "after party"
+  const pickShirt = (r) => (r < 0.3 ? 0 : r < 0.5 ? 1 : r < 0.8 ? 2 : 3);
   const fx = venue.stage.focus[0], fz = venue.stage.focus[1];
   let i = 0;
   for (const p of crowdPts) {
@@ -262,17 +271,21 @@ export function buildPublico(venue, arch, U) {
     if (bar) { const dbx = Math.max(Math.abs(p.x - bar.x) - bar.w / 2, 0), dbz = Math.max(Math.abs(p.z - bar.z) - bar.d / 2, 0); if (Math.hypot(dbx, dbz) < 1.9) { tx = bar.x; tz = Math.max(bar.z - bar.d / 2, Math.min(bar.z + bar.d / 2, p.z)); } }
     let face = Math.atan2(tx - p.x, tz - p.z) + (rnd() - 0.5) * 1.3;
     if (rnd() < 0.18) face += Math.PI * (0.6 + rnd() * 0.8); // rodinhas de conversa
-    const s = 0.87 + rnd() * 0.15, w = 0.9 + rnd() * 0.2; // ~5% mais baixos que antes
+    const fem = rnd() < 0.45 ? 1 : 0;
+    const s = (0.88 + rnd() * 0.12) * (fem ? 0.95 : 1), w = 0.93 + rnd() * 0.14;
     crowd.setMatrixAt(i, mat4(p.x, p.y, p.z, w, s, w, face));
-    col.setHex(CLOTH[Math.floor(rnd() * CLOTH.length)]); crowd.setColorAt(i, col);
-    const near = Math.hypot(p.x - fx, p.z - fz) < 16;
-    const arm = rnd() < (near ? 0.22 : 0.08) ? 1 : 0, phone = arm && rnd() < 0.45 ? 1 : 0;
-    info.set([arm, phone, rnd(), rnd() * 6.283], i * 4); i++;
+    col.setHex(PANTS[Math.floor(rnd() * PANTS.length)]); crowd.setColorAt(i, col);
+    const near = Math.hypot(p.x - fx, p.z - fz) < 16, r = rnd();
+    const arm = r < (near ? 0.2 : 0.07) ? 1 : r > 0.72 ? 2 : 0, phone = arm === 1 && rnd() < 0.45 ? 1 : 0;
+    const hr = rnd(), hair = fem ? (hr < 0.75 ? 1 : 3) : (hr < 0.8 ? 0 : 2);
+    info.set([arm, phone, rnd(), rnd() * 6.283], i * 4);
+    look.set([pickShirt(rnd()), hair, fem, rnd()], i * 4); i++;
   }
   for (const p of staff) { // bartenders: jaleco branco, calça preta
     crowd.setMatrixAt(i, mat4(p.x, p.y, p.z, 1, 0.98 + rnd() * 0.06, 1, p.face + (rnd() - 0.5) * 0.5));
-    col.setRGB(0.78, 0.78, 0.76); crowd.setColorAt(i, col);
-    info.set([0, 0, 2 + rnd(), rnd() * 6.283], i * 4); i++; // z ≥ 2: equipe (sem balanço, calça preta)
+    col.setRGB(0.012, 0.012, 0.014); crowd.setColorAt(i, col);
+    info.set([0, 0, 2 + rnd(), rnd() * 6.283], i * 4); // z ≥ 2: equipe (sem balanço)
+    look.set([4, rnd() < 0.8 ? 0 : 2, 0, rnd()], i * 4); i++;
   }
   crowd.instanceMatrix.needsUpdate = true; if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
   group.add(crowd);
