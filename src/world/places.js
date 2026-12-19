@@ -104,9 +104,12 @@ const BACK_Y = 0.84, BACK_CROWN = 0.1, BACK_BULGE = 0.06; // topo do encosto, ar
 // Módulo canelado: um gomo do encosto + o gomo do assento à frente dele. x = largura (GOMO), y = 0 no tampo da base,
 // +z = frente, fundo SOFA_D. Encosto: frente abaulada e topo arredondado (de costas, liso, com o topo recortado);
 // assento: meio cilindro deitado no sentido frente-trás, o que deixa a borda da frente ondulada. Só as faces que
-// aparecem (o fim do assento fica dentro do encosto). S = segmentos de cada arco: 54 triângulos com S = 5.
+// aparecem (o fim do assento fica dentro do encosto). S = segmentos de cada arco: 46 triângulos com S = 5.
+// As laterais vão numa peça à parte (tampas), uma por trecho: entre dois gomos vizinhos elas encostavam no plano das
+// costas e da frente do assento do vizinho e brigavam com ele no depth (riscos pontilhados em cada junta).
 function gomoGeo(S = 5) {
-  const P = [], Nr = [], hw = GOMO / 2, zR = -SOFA_D / 2, zF = SOFA_D / 2;
+  let P = [], Nr = [];
+  const hw = GOMO / 2, zR = -SOFA_D / 2, zF = SOFA_D / 2;
   const zB = zR + SOFA_T - BACK_BULGE, zS = zR + SOFA_T / 2, yB = LEG_H + 0.005; // frente lisa do encosto, fim do assento
   const th = Array.from({ length: S + 1 }, (_, i) => (Math.PI * i) / S), X = th.map((t) => hw * Math.cos(t)), sn = th.map(Math.sin), cs = th.map(Math.cos);
   const nrm = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
@@ -128,20 +131,25 @@ function gomoGeo(S = 5) {
   }
   fan([[hw, yB, zR], ...X.map((x, i) => [x, yt(i), zR]), [-hw, yB, zR]], [0, 0, -1]); // costas
   fan([[hw, LEG_H, zF], ...X.map((x, i) => [x, ys(i), zF]), [-hw, LEG_H, zF]], [0, 0, 1]); // frente do assento (ondulada)
-  for (const [s, i] of [[1, 0], [-1, S]]) { // laterais (só aparecem na ponta do sofá)
+  quad([hw, yB, zR], [-hw, yB, zR], [-hw, yB, zS], [hw, yB, zS], [0, -1, 0]); // fundo (aparece pelo vão)
+  quad([hw, LEG_H, zS], [-hw, LEG_H, zS], [-hw, LEG_H, zF], [hw, LEG_H, zF], [0, -1, 0]);
+  const geo = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nr, 3));
+    return g;
+  };
+  const gomo = geo(); P = []; Nr = [];
+  // tampas: as duas laterais em ±GOMO/2; esticadas em x pelo comprimento do trecho, caem nas pontas do sofá (8 triângulos)
+  for (const [s, i] of [[1, 0], [-1, S]]) {
     quad([s * hw, yB, zR], [s * hw, yB, zB], [s * hw, yt(i), zB], [s * hw, yt(i), zR], [s, 0, 0]);
     quad([s * hw, LEG_H, zS], [s * hw, LEG_H, zF], [s * hw, SEAT_Y, zF], [s * hw, SEAT_Y, zS], [s, 0, 0]);
   }
-  quad([hw, yB, zR], [-hw, yB, zR], [-hw, yB, zS], [hw, yB, zS], [0, -1, 0]); // fundo (aparece pelo vão)
-  quad([hw, LEG_H, zS], [-hw, LEG_H, zS], [-hw, LEG_H, zF], [hw, LEG_H, zF], [0, -1, 0]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nr, 3));
-  return g;
+  return { gomo, tampas: geo() };
 }
 
 function geoms() {
   const g = {};
-  g.gomo = gomoGeo();
+  ({ gomo: g.gomo, tampas: g.tampas } = gomoGeo());
   { // pé do sofá: tubo quadrado preto (unidade, base em y = 0)
     const G = new Geo(); G.add(BOX, new THREE.Matrix4().makeTranslation(0, 0.5, 0), STEEL); g.leg = G.build();
   }
@@ -216,6 +224,7 @@ export function buildPlaces(venue, arch, M, U) {
   // reservas folgadas para o maior dos 4 mapas (o Standard 1 tem 930 gomos e 480 pés); se faltar, Inst amplia sozinho
   const I = {
     gomo: new Inst(geo.gomo, M.cushion, 1400, { color: true, reflect: true }),
+    tampas: new Inst(geo.tampas, M.cushion, 240, { color: true, reflect: true }), // pontas de cada trecho de sofá
     leg: new Inst(geo.leg, M.stool, 700),
     post: new Inst(geo.post, M.stool, 420), rail: new Inst(geo.rail, M.stool, 420),
     barStool: new Inst(geo.barStool, M.stool, 80), // só nos balcões dos bares (hoje nenhum: pedido do cliente)
@@ -237,6 +246,7 @@ export function buildPlaces(venue, arch, M, U) {
       const t = -len / 2 + w * (i + 0.5);
       I.gomo.add(TRS(cx + ax * t, y0, cz + az * t, w / GOMO, 1, sd, ry + flip), idx, lamp, C);
     }
+    I.tampas.add(TRS(cx, y0, cz, len / GOMO, 1, sd, ry + flip), idx, lamp, C);
     // pés quase nos cantos e, nos trechos compridos, um par a cada LEG_STEP (um par no meio até 4,8 m)
     const k = Math.max(1, Math.ceil(len / LEG_STEP)), lt = len / 2 - 0.05, lf = (D - 0.02) / 2 - 0.05;
     for (let j = 0; j <= k; j++) {
