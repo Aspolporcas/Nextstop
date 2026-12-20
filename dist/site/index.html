@@ -6,12 +6,12 @@
 <meta name="theme-color" content="#05060a">
 <title>Vila JK · Mapa imersivo</title>
 <meta name="description" content="Escolha sua mesa ou lounge na Vila JK e veja, em 3D, a vista de cada local.">
-<!-- prévia do link (WhatsApp, Instagram etc.): tools/site.mjs --url põe o endereço completo da imagem no pacote do site -->
+<!-- prévia do link: troque o endereço das linhas og:image (e og:url, se houver) abaixo pelo endereço final da pasta (veja o LEIA-ME) -->
 <meta property="og:url" content="https://vilajk-mapa.netlify.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Vila JK">
 <meta property="og:title" content="Vila JK · Mapa imersivo">
-<meta property="og:description" content="Escolha sua mesa ou lounge e veja a vista do palco de cada lugar, em 3D.">
+<meta property="og:description" content="Escolha sua mesa ou lounge e veja, em 3D, a vista de cada local.">
 <meta property="og:image" content="https://vilajk-mapa.netlify.app/previa.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -5327,6 +5327,8 @@ attribute vec2 aExtra; uniform float uTime;`).replace("#include <uv_vertex>",`#i
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && window.top === window) {
   addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 }
+// Dentro de uma página do site (iframe): a roda do mouse rola a página; Ctrl + roda (ou pinça no touchpad) dá zoom no mapa.
+if (window.top !== window) addEventListener('wheel', function (e) { if (!e.ctrlKey && !e.metaKey) e.stopImmediatePropagation(); }, { capture: true });
 // O plano grátis do Netlify põe um selo fixo no canto de baixo: os botões de baixo sobem para não ficar sob ele.
 (function () {
   var root = document.documentElement;

@@ -3,7 +3,7 @@
 // O token do Netlify vai no cabeçalho Authorization. Fora da sessão de nuvem (onde o proxy injeta o token),
 // rode com NETLIFY_TOKEN=... no ambiente.
 // O id e o nome do site ficam em tools/netlify-site.json (não é segredo) para as próximas publicações.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -55,7 +55,11 @@ console.log('site:', url);
 // 2) o pacote com o endereço final (a prévia do WhatsApp precisa da imagem em endereço completo)
 execFileSync('node', ['build.mjs'], { cwd: ROOT, stdio: 'inherit' });
 execFileSync('node', ['tools/site.mjs', '--url', url], { cwd: ROOT, stdio: 'inherit' });
-const zip = path.join(ROOT, 'dist/vila-jk-site.zip');
+// o site de teste recebe os arquivos de dist/site na raiz (o dist/vila-jk-site.zip é o pacote da equipe do site, com
+// a pasta mapa/ e o LEIA-ME, e não serve para o Netlify)
+const zip = path.join(ROOT, 'dist/netlify-deploy.zip');
+await rm(zip, { force: true });
+execFileSync('zip', ['-r', '-q', '-X', zip, '.', '-x', 'LEIA-ME.txt'], { cwd: path.join(ROOT, 'dist/site') });
 
 // 3) publica o zip e espera ficar no ar
 const d = api('POST', `/sites/${site.id}/deploys`, { file: zip, type: 'application/zip' });
@@ -82,5 +86,6 @@ for (const f of ['index.html', 'sw.js', 'manifest.webmanifest', 'previa.jpg']) {
   if (!igual) ok = false;
   console.log(`${igual ? 'ok ' : 'ERRO'} /${f}`);
 }
+await rm(zip, { force: true });
 console.log(`publicado: ${url} (deploy ${dep.id}, ${ok ? 'arquivos conferidos' : 'ARQUIVOS DIFERENTES'})`);
 if (!ok) process.exit(1);

@@ -1,0 +1,7 @@
+# Vila JK · Mapa imersivo: a página e o service worker sempre conferem a versão nova
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

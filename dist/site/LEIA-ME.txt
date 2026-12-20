@@ -1,20 +1,66 @@
-VILA JK · MAPA IMERSIVO — como publicar
+﻿VILA JK · MAPA IMERSIVO — pacote para o site
 
-1) Suba TODOS os arquivos desta pasta para uma pasta do site (do jeito que estão: index.html, sw.js,
-   manifest.webmanifest, previa.jpg e a pasta icones). Qualquer hospedagem de site serve (Hostinger, Locaweb,
-   HostGator, Netlify, Vercel, Cloudflare Pages...). O site precisa estar em https (cadeado).
-   Exemplo: se a pasta ficar em https://seusite.com.br/mapa/ , esse é o link para compartilhar.
+O que é: o mapa 3D da casa (lugares dos 4 mapas, vista 360° de cada local, teto, modo dia/noite).
+É um site estático: não precisa de banco de dados, PHP, WordPress nem instalação. O mapa inteiro está
+no index.html (~1 MB); os outros arquivos servem para ele abrir sem internet e virar "app" no celular.
+Versão de teste no ar: https://vilajk-mapa.netlify.app/
 
-2) Compartilhe o link (WhatsApp, Instagram, e-mail). Quem abrir vê o mapa 3D no celular ou no computador.
+1) PUBLICAR
+   Suba a pasta "mapa" deste pacote, do jeito que está, para a raiz do site (por FTP ou pelo gerenciador
+   de arquivos da hospedagem). O endereço fica assim: https://SEU-SITE/mapa/
+   - Use https (cadeado): sem ele o mapa abre, mas não funciona sem internet nem vira app.
+   - Junto vão dois arquivos de configuração:
+     .htaccess  para hospedagens Apache (Hostinger, Locaweb, HostGator, cPanel). Ele fica oculto no Mac
+                (Cmd+Shift+. mostra) e em alguns programas de FTP: ative "mostrar arquivos ocultos" e
+                confira que ele subiu.
+     _headers   só vale se a pasta for publicada sozinha, como site próprio, no Netlify ou Cloudflare
+                Pages. Dentro de outro site ele é ignorado e pode ficar.
+   - Pode trocar o nome da pasta "mapa" (ex.: "lugares"); o endereço muda junto.
+   - Site no Wix, Squarespace ou WordPress.com sem SFTP: esses não deixam subir uma pasta. Publique-a em
+     outro endereço (peça a quem enviou este pacote) e use esse endereço nos passos 3 e 4.
 
-3) Sem internet: depois de abrir o link uma vez com internet, a página fica guardada no aparelho e abre e funciona
-   sem internet (mapa, vistas 360°, teto, modo dia/noite).
+2) PRÉVIA DO LINK (WhatsApp, Instagram, Facebook)
+   O WhatsApp só mostra a imagem da prévia se ela tiver o endereço completo.
+   Abra mapa/index.html num editor de texto (Bloco de Notas, VS Code), procure
+      https://vilajk-mapa.netlify.app/
+   (aparece 1 vez) e troque pelo endereço final da pasta, com a barra no fim
+   (ex.: https://www.seusite.com.br/mapa/). Salve e suba de novo.
+   Sem essa troca o mapa funciona igual, mas a imagem da prévia vem da versão de teste e some se ela
+   sair do ar.
+
+3) DENTRO DE UMA PÁGINA DO SITE (opcional)
+   Para mostrar o mapa dentro de uma página que já existe (WordPress, Elementor...), cole num bloco de
+   HTML o trecho abaixo. No computador aparece o mapa na página; no celular (tela até 767 px) aparece
+   o botão "Ver mapa 3D", que abre o mapa em tela cheia (dentro da página o dedo mexeria o mapa em vez
+   de rolar a página).
+
+<style>.vjk-mapa-botao{display:none}
+@media (max-width:767px){.vjk-mapa-iframe{display:none}.vjk-mapa-botao{display:inline-block}}</style>
+<iframe class="vjk-mapa-iframe" src="https://SEU-SITE/mapa/" title="Mapa da Vila JK"
+  style="width:100%;height:85vh;border:0" loading="lazy"></iframe>
+<a class="vjk-mapa-botao" href="https://SEU-SITE/mapa/" style="padding:14px 26px;border-radius:999px;
+  background:#05060a;color:#fff;font-weight:600;text-decoration:none">Ver mapa 3D</a>
+
+   No computador, dentro da página, a roda do mouse rola a página; para aproximar o mapa use
+   Ctrl + roda ou duplo clique.
+
+4) LINKS DIRETOS
+   O jeito mais fácil: abra o mapa, escolha o mapa e o lugar e copie o endereço da barra do navegador.
+   https://SEU-SITE/mapa/#mapa=standard-2   abre no Mapa Standard 2 (também standard-3 e show-3)
+   https://SEU-SITE/mapa/#lugar=L24         abre com o Lounge 24 escolhido (M55 = Mesa 55, S1 = Suíte,
+                                         F32 = Sofá 32)
+   https://SEU-SITE/mapa/#lugar=L24&vista   abre direto a vista 360° do Lounge 24
+   https://SEU-SITE/mapa/#mapa=show-3&lugar=M101   os dois juntos
+   Os lugares mudam de um mapa para outro (a Mesa 101 só existe no Show 3; sofás só no Standard 2 e
+   no Show 3). Sem #mapa= vale o Standard 1; um lugar que não existe no mapa abre a tela inicial.
+
+5) ATUALIZAÇÕES
+   Quando chegar uma versão nova, substitua os arquivos da pasta e refaça o passo 2. Quem já abriu
+   recebe a versão nova na próxima visita com internet.
+
+6) SEM INTERNET
+   Depois de abrir o link uma vez com internet, a página fica guardada no aparelho e abre sem internet.
    Para ficar com um ícone na tela do celular:
-   - iPhone (Safari): botão Compartilhar → "Adicionar à Tela de Início".
+   - iPhone (Safari): Compartilhar → "Adicionar à Tela de Início".
    - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
-
-4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Este pacote
-   já sai com o endereço https://vilajk-mapa.netlify.app/; se for publicar em
-   outro endereço, gere de novo com: node tools/site.mjs --url https://endereco-do-site/
-
-Observação: abrir o index.html direto do computador (dois cliques) também funciona sem internet.
+   Abrir o index.html direto no computador (dois cliques) também funciona.
