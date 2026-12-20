@@ -1,6 +1,7 @@
 // Gera o pacote para publicar em qualquer site (e funcionar sem internet depois da primeira visita):
 //   node build.mjs && node tools/site.mjs [--url https://endereco-do-site/pasta/]
-// Saída: dist/site/ (index.html, sw.js, manifest.webmanifest, icones/, previa.jpg, LEIA-ME.txt) e dist/vila-jk-site.zip.
+// Saída: dist/site/ (index.html, sw.js, manifest.webmanifest, icones/, previa.jpg, .htaccess, _headers, LEIA-ME.txt) e
+// dist/vila-jk-site.zip, o pacote para a equipe do site: LEIA-ME.txt na raiz e os arquivos do site na pasta mapa/.
 // --url: endereço final onde a pasta vai ficar; com ele a prévia do link (WhatsApp etc.) ganha a imagem em endereço
 // completo, que é o que o WhatsApp exige. Sem ele a imagem fica relativa (o resto funciona igual).
 import { readFile, writeFile, mkdir, rm, copyFile } from 'node:fs/promises';
@@ -133,29 +134,70 @@ await writeFile(path.join(OUT, '_headers'), `/
 /manifest.webmanifest
   Content-Type: application/manifest+json
 `);
-
-await writeFile(path.join(OUT, 'LEIA-ME.txt'), `VILA JK · MAPA IMERSIVO — como publicar
-
-1) Suba TODOS os arquivos desta pasta para uma pasta do site (do jeito que estão: index.html, sw.js,
-   manifest.webmanifest, previa.jpg e a pasta icones). Qualquer hospedagem de site serve (Hostinger, Locaweb,
-   HostGator, Netlify, Vercel, Cloudflare Pages...). O site precisa estar em https (cadeado).
-   Exemplo: se a pasta ficar em https://seusite.com.br/mapa/ , esse é o link para compartilhar.
-
-2) Compartilhe o link (WhatsApp, Instagram, e-mail). Quem abrir vê o mapa 3D no celular ou no computador.
-
-3) Sem internet: depois de abrir o link uma vez com internet, a página fica guardada no aparelho e abre e funciona
-   sem internet (mapa, vistas 360°, teto, modo dia/noite).
-   Para ficar com um ícone na tela do celular:
-   - iPhone (Safari): botão Compartilhar → "Adicionar à Tela de Início".
-   - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
-
-4) Prévia com imagem no WhatsApp: o WhatsApp só mostra a imagem se ela tiver o endereço completo. Este pacote
-   já sai com o endereço ${url || '(nenhum — gere de novo com --url https://endereco-do-site/)'}; se for publicar em
-   outro endereço, gere de novo com: node tools/site.mjs --url https://endereco-do-site/
-
-Observação: abrir o index.html direto do computador (dois cliques) também funciona sem internet.
+// Apache (Hostinger, Locaweb, HostGator, cPanel...): o mesmo que o _headers acima
+await writeFile(path.join(OUT, '.htaccess'), `# Vila JK · Mapa imersivo: a página e o service worker sempre conferem a versão nova
+DirectoryIndex index.html
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\\.html|sw\\.js|manifest\\.webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
 `);
 
+const DEMO = url || 'https://vilajk-mapa.netlify.app/';
+await writeFile(path.join(OUT, 'LEIA-ME.txt'), `VILA JK · MAPA IMERSIVO — pacote para o site
+
+O que é: o mapa 3D da casa (lugares dos 4 mapas, vista 360° de cada local, teto, modo dia/noite). É um site
+estático: não precisa de banco de dados, PHP, WordPress nem instalação. O mapa inteiro está no index.html (~1 MB);
+os outros arquivos servem para ele abrir sem internet e virar "app" no celular.
+Versão de teste no ar: ${DEMO}
+
+1) PUBLICAR
+   Suba a pasta "mapa" deste pacote, do jeito que está, para a raiz do site (por FTP ou pelo gerenciador de
+   arquivos da hospedagem). O endereço fica assim: https://SEU-SITE/mapa/
+   - O site precisa estar em https (cadeado).
+   - A pasta tem dois arquivos ocultos que devem ir juntos: .htaccess (Apache: Hostinger, Locaweb, HostGator,
+     cPanel) e _headers (Netlify, Cloudflare Pages). No programa de FTP, ative "mostrar arquivos ocultos".
+   - Pode trocar o nome da pasta "mapa" (ex.: "lugares"); o link muda junto.
+
+2) PRÉVIA DO LINK (WhatsApp, Instagram, Facebook)
+   O WhatsApp só mostra a imagem da prévia se ela tiver o endereço completo. Abra mapa/index.html num editor de
+   texto (Bloco de Notas, VS Code), procure  ${DEMO}  (aparece 2 vezes) e troque pelo endereço final da pasta,
+   com a barra no fim (ex.: https://www.seusite.com.br/mapa/). Salve e suba de novo.
+   Sem essa troca o mapa funciona igual; só a prévia continua usando a imagem da versão de teste.
+
+3) DENTRO DE UMA PÁGINA DO SITE (opcional)
+   Para mostrar o mapa dentro de uma página que já existe (WordPress, Wix, Elementor...), use um bloco de HTML:
+   <iframe src="https://SEU-SITE/mapa/" title="Mapa da Vila JK" style="width:100%;height:85vh;border:0"
+     allow="fullscreen; accelerometer; gyroscope" allowfullscreen loading="lazy"></iframe>
+   No celular fica melhor um botão "Ver mapa 3D" que abre o link direto, em tela cheia.
+
+4) LINKS DIRETOS
+   https://SEU-SITE/mapa/#mapa=standard-2   abre no Mapa Standard 2 (também standard-3 e show-3)
+   https://SEU-SITE/mapa/#lugar=L24         abre já com o Lounge 24 escolhido (M55 = Mesa 55, S1 = Suíte)
+   https://SEU-SITE/mapa/#mapa=show-3&lugar=M101   os dois juntos
+
+5) ATUALIZAÇÕES
+   Quando chegar uma versão nova, é só substituir os arquivos da pasta. Quem já abriu recebe a versão nova na
+   próxima visita com internet.
+
+6) SEM INTERNET
+   Depois de abrir o link uma vez com internet, a página fica guardada no aparelho e abre sem internet.
+   Para ficar com um ícone na tela do celular:
+   - iPhone (Safari): Compartilhar → "Adicionar à Tela de Início".
+   - Android (Chrome): menu ⋮ → "Instalar app" ou "Adicionar à tela inicial".
+   Abrir o index.html direto no computador (dois cliques) também funciona.
+`);
+
+// pacote: LEIA-ME.txt na raiz e o site (com os ocultos .htaccess e _headers) na pasta mapa/
+const PKG = path.join(ROOT, 'dist/pacote');
+await rm(PKG, { recursive: true, force: true });
+await mkdir(PKG, { recursive: true });
+execFileSync('cp', ['-a', OUT, path.join(PKG, 'mapa')]);
+await rm(path.join(PKG, 'mapa', 'LEIA-ME.txt'));
+await copyFile(path.join(OUT, 'LEIA-ME.txt'), path.join(PKG, 'LEIA-ME.txt'));
 await rm(ZIP, { force: true });
-execFileSync('zip', ['-r', '-q', '-X', ZIP, '.'], { cwd: OUT });
+execFileSync('zip', ['-r', '-q', '-X', ZIP, 'LEIA-ME.txt', 'mapa'], { cwd: PKG });
+await rm(PKG, { recursive: true, force: true });
 console.log(`dist/site/ e dist/vila-jk-site.zip prontos (cache ${ver}${url ? ', url ' + url : ''})`);
