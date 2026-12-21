@@ -198,9 +198,11 @@ export async function createWorld({ canvas, venue } = {}) {
     // lado de fora vale até a câmera passar a linha da fachada e descer ao pé-direito, sem salto de um quadro para o outro.
     let clipS = clipN;
     const lw = rig.F.local(cam.position).w; // distância da câmera à linha da fachada (> 0: na frente, na rua)
-    const crossing = !!(rig.fly && rig.fly.cross), gate = crossing ? 1 : out;
+    // (no voo que atravessa, o lado de fora só começa a valer a 3 m da linha da fachada: lá no fundo do salão, por cima do
+    // forro, o corte e a cúpula ficam como de dentro — senão a cúpula descia até a altura da câmera, uma caixa preta na tela)
+    const crossing = !!(rig.fly && rig.fly.cross), gate = crossing ? Math.max(out, smoothstep(-3, 0, lw)) : out;
     const inK = smoothstep(0, -3, lw) * smoothstep(CEIL + 4.5, CEIL - 0.1, cam.position.y);
-    if (gate > 0.001 && !showAll) clipS = Math.min(clipN, lerp(FACHADA.TOPO, CEIL + 0.4, inK) + 0.01);
+    if (gate > 0.001 && !showAll) clipS = Math.min(clipN, lerp(CEIL + 6, lerp(FACHADA.TOPO, CEIL + 0.4, inK) + 0.01, gate));
     clipPlane.constant = clipS; U.clipN.value = clipN;
     // vista da rua a cúpula é a esfera da maquete (posição e raio medidos, materials.js); entrando no salão ela volta, aos
     // poucos e pela posição da câmera, a ser a casca real. A parte que ainda é a casca real desce com o corte do salão.
@@ -214,7 +216,7 @@ export async function createWorld({ canvas, venue } = {}) {
     const street = out > 0.999 && !showAll;
     arch.group.visible = P.group.visible = pub.group.visible = screen.visible = !street;
     arch.rig.visible = rigOn; arch.ceilG.visible = !above; // treliças, forro e teto fixo
-    domeG.visible = (rigOn || out > 0.01 || crossing) && clipN > lerp(DOME_Y - drop, 0, domeK); sky.visible = rigOn || out > 0.001; // cúpula: até o corte passar do apoio
+    domeG.visible = (rigOn || out > 0.01 || (crossing && lw > -0.5)) && clipN > lerp(DOME_Y - drop, 0, domeK); sky.visible = rigOn || out > 0.001; // cúpula: até o corte passar do apoio
     // de dentro (ou de trás da linha da fachada, abaixo do forro: a vista dos bares, de fora pelo leste) nada de fora aparece,
     // a não ser pelo teto aberto
     // rua (0..1): volumes altos da rua (anexo, oitão, torres por cima do salão) só existem com a câmera na frente da fachada
@@ -222,8 +224,9 @@ export async function createWorld({ canvas, venue } = {}) {
     const rua = showAll ? 1 : smoothstep(-0.5, 2.0, lw) * (1 - smoothstep(FACHADA.TOPO + 0.5, FACHADA.TOPO + 3.0, cam.position.y));
     // voo que atravessa a fachada: com a câmera por cima dela e o lado de dentro valendo, o topo da marquise e a laje se
     // dissolvem (de perto, de cima, eles enchiam a tela de uma cunha escura); entram e saem com o voo, sem pulo no fim
-    const ft = crossing ? rig.fly.t : 0;
-    const top = crossing ? (1 - out) * smoothstep(FACHADA.TOPO + 0.5, FACHADA.TOPO + 2.5, cam.position.y) * smoothstep(0, 0.15, ft) * (1 - smoothstep(0.8, 0.97, ft)) : 0;
+    // (também no voo que sai da rua por cima da fachada sem atravessá-la, como o da abertura para os bares, vistos do leste)
+    const fl = rig.fly, streetFly = !!fl && (crossing || Math.max(fl.from.out || 0, fl.to.out || 0) > 0.5), ft = streetFly ? fl.t : 0;
+    const top = streetFly ? (crossing ? 1 - out : 1) * smoothstep(FACHADA.TOPO + 0.5, FACHADA.TOPO + 2.5, cam.position.y) * smoothstep(0, 0.15, ft) * (1 - smoothstep(0.8, 0.97, ft)) : 0;
     fac.apply({ inside: !above && (arch.inside(cam.position.x, cam.position.z) || lw < -0.5), roofOpen: roofSt.open, cut, rua, top });
     beams.visible = !street && cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
     pub.apply(cam, mapMix, cut, pose);

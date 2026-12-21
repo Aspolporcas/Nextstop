@@ -338,25 +338,31 @@ export class Rig {
       if ((la.w > 0) !== (lb.w > 0)) {
         const k = la.w / (la.w - lb.w), yc = lerp(from.pos.y, pose.pos.y, k);
         if (yc < FACHADA.TOPO + 4) {
-          // W sobre a porta mais perto do meio do caminho cujo trajeto não passa pela copa da árvore (elipsoide com 1,2 m de
+          // W sobre a porta mais perto do meio do caminho cujo trajeto não passa pela copa da árvore (os tufos de folhas, com
           // folga); se todas passarem, W sobe acima da copa. Tudo pelas medidas (LAYOUT, CEIL): nada amarrado a um pé-direito.
           const um = lerp(la.u, lb.u, 0.5), cp = LAYOUT.copa, yW = Math.max(FACHADA.TOPO, CEIL) + 3.0, WW = 5.0;
-          const cu = (F.ux(cp[0]) + F.ux(cp[1])) / 2, ru = (cp[1] - cp[0]) / 2 + 1.2, cw = (cp[2] + cp[3]) / 2, rw = (cp[3] - cp[2]) / 2 + 1.2, cy = (cp[4] + cp[5]) / 2, ry = (cp[5] - cp[4]) / 2 + 1.2;
           const ctl = (W) => W.clone().multiplyScalar(2).addScaledVector(from.pos, -0.5).addScaledVector(pose.pos, -0.5), q = V(0, 0, 0);
           // simula o voo (mesmas curvas de update): a câmera não pode entrar na copa, nem a copa ficar a menos de 6 m à frente
           // dela na direção em que olha (de perto, a copa enche a tela mesmo com a câmera do lado de fora)
           const tg = V(0, 0, 0), dir = V(0, 0, 0), s = V(0, 0, 0);
-          const inC = (p) => { const l = F.local(p); return ((l.u - cu) / ru) ** 2 + ((l.w - cw) / rw) ** 2 + ((l.y - cy) / ry) ** 2 < 1; };
+          // dentro da copa = perto de um tufo de folhas (LAYOUT.tufos: centro e raio; os cartões passam ~1 m do raio)
+          const T = LAYOUT.tufos.map(([x, y, w, r]) => [F.ux(x), y, w, r]);
+          const inC = (p, m = 1.6) => { const l = F.local(p); return T.some(([u, y, w, r]) => (l.u - u) ** 2 + (p.y - y) ** 2 + (l.w - w) ** 2 < (r + m) ** 2); };
           const hits = (W) => { const m = ctl(W);
             for (let i = 1; i < 60; i++) { const t = i / 60, e = easeInOut(t), a = 1 - e; q.set(0, 0, 0).addScaledVector(from.pos, a * a).addScaledVector(m, 2 * a * e).addScaledVector(pose.pos, e * e);
               if (inC(q)) return true;
               tg.copy(from.target).lerp(pose.target || pose.pos, Math.pow(easeInOut(clamp(t * 1.12, 0, 1)), 0.6)); dir.subVectors(tg, q);
               const L = dir.length(); if (L < 1e-3) continue; dir.multiplyScalar(1 / L);
-              for (let k = 1.5; k <= Math.min(6, L); k += 1.5) if (inC(s.copy(q).addScaledVector(dir, k))) return true; }
+              for (let k = 1.5; k <= Math.min(6, L); k += 1.5) if (inC(s.copy(q).addScaledVector(dir, k), 1.0)) return true; }
             return false; };
           const us = LAYOUT.portas.map(([a, b]) => F.ux((a + b) / 2)).sort((p, r) => Math.abs(p - um) - Math.abs(r - um));
-          let W = null; for (const u of us) { const c = F.P(u, yW, WW); if (!hits(c)) { W = c; break; } }
-          for (let y = Math.max(yW, cp[5]) + 1.5; !W && y <= cp[5] + 9; y += 1.5) for (const u of us) { const c = F.P(u, y, WW); if (!hits(c)) { W = c; break; } }
+          // primeiro as portas a até 8 m do meio do caminho, subindo W por cima da copa se preciso (uma porta longe faz a
+          // câmera cruzar o salão de viés, rente às paredes e aos painéis do alto); só depois as outras portas
+          // (a primeira tentativa é a de sempre: a borda de porta mais perto do meio, 4 m à frente da parede)
+          const ub = LAYOUT.portas.map(([a]) => F.ux(a)).sort((p, r) => Math.abs(p - um) - Math.abs(r - um))[0];
+          const near = us.filter((u) => Math.abs(u - um) < 8), ys = [yW]; for (let y = Math.max(yW, cp[5]) + 1.5; y <= cp[5] + 9; y += 1.5) ys.push(y);
+          let W = null;
+          for (const [L, ww] of [[[ub], 4.0], [near, WW], [us, WW]]) { for (const u of L) { for (const y of ys) { const c = F.P(u, y, ww); if (!hits(c)) { W = c; break; } } if (W) break; } if (W) break; }
           if (!W) W = F.P(us[0], Math.max(yW, cp[5] + 9), WW);
           mid.copy(ctl(W)); cross = true;
         }
