@@ -23,6 +23,8 @@ export const ROOF = {
   COLLAR_LED_K: 1.0,    // intensidade da linha de LED indireto do aro
   MOON_AZ_DEG: 128,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero
   MOON_EL_DEG: 17,      // elevação da lua
+  CEIL_MARGIN: 0.3,     // quanto o teto fixo passa da caixa do prédio (nichos inclusive); a fachada fica a 0,45 m dela
+  OUT_RISE: 1.0,        // vista da rua, a flecha da cúpula cresce (1 + OUT_RISE·uOut): a fachada de 9,2 m a esconderia
 };
 const WARM = rgb(0xffa458);
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
@@ -43,7 +45,8 @@ export function roofTurn(ring, open) {
 // Teto fixo com furo + aro. Tudo vai para G.ceil (material fosco com cor por vértice) e a linha de LED para G.rigEmis.
 export function buildFixedRoof(G, ring, bbox, CEIL) {
   const N = 120, da = (Math.PI * 2) / N, C_CEIL = [0.35, 0.35, 0.4], C_STEEL = [3.4, 3.6, 4.1], C_LIP = [5.2, 5.2, 5.6];
-  const x0 = bbox.x0 - 6, x1 = bbox.x1 + 6, z0 = bbox.z0 - 6, z1 = bbox.z1 + 6;
+  // o teto fixo passa só um pouco do prédio: além disso ele apareceria por cima da fachada, vista da rua
+  const M0 = ROOF.CEIL_MARGIN, x0 = bbox.x0 - M0, x1 = bbox.x1 + M0, z0 = bbox.z0 - M0, z1 = bbox.z1 + M0;
   const edge = (a) => { // ponto do retângulo externo na direção a
     const c = Math.cos(a), s = Math.sin(a);
     const tx = c > 0 ? (x1 - ring.x) / c : c < 0 ? (x0 - ring.x) / c : Infinity, tz = s > 0 ? (z1 - ring.z) / s : s < 0 ? (z0 - ring.z) / s : Infinity, t = Math.min(tx, tz);
@@ -161,9 +164,9 @@ export function makeSky(U, CEIL) {
   const az = (ROOF.MOON_AZ_DEG * Math.PI) / 180, el = (ROOF.MOON_EL_DEG * Math.PI) / 180;
   const moon = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uTime: U.time, uMoon: { value: moon }, uGain: U.skyK, uDay: U.day },
+    uniforms: { uTime: U.time, uMoon: { value: moon }, uGain: U.skyK, uDay: U.day, uOut: U.out },
     vertexShader: 'varying vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; }',
-    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uMoon; uniform float uGain; uniform float uDay;
+    fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uMoon; uniform float uGain; uniform float uDay; uniform float uOut;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -193,6 +196,8 @@ export function makeSky(U, CEIL) {
         // modo dia: céu azul-claro com nuvens leves e o sol no lugar da lua (valores contidos: nada estourado)
         if (uDay > 0.001) {
           vec3 dcol = mix(vec3(0.62, 0.78, 0.95), vec3(0.20, 0.42, 0.80), smoothstep(0.0, 0.9, el));
+          // da rua (abertura): azul mais limpo e mais fundo já perto do horizonte, como na maquete
+          dcol = mix(dcol, mix(vec3(0.5, 0.68, 0.92), vec3(0.1, 0.3, 0.78), smoothstep(0.0, 0.45, el)), uOut);
           float dc = noise(sp * 3.2 + vec2(uTime * 0.006, 0.0)) * 0.55 + noise(sp * 7.5 - vec2(0.0, uTime * 0.009)) * 0.3 + noise(sp * 17.0) * 0.15;
           dcol = mix(dcol, vec3(1.0, 1.0, 0.98), smoothstep(0.52, 0.78, dc) * 0.85);
           float sun = smoothstep(0.03, 0.022, ang);
@@ -204,7 +209,7 @@ export function makeSky(U, CEIL) {
       }`,
     side: THREE.BackSide, depthWrite: false, fog: false,
   });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2 + 0.12), mat);
   m.position.set(0, CEIL - 2, 0); m.frustumCulled = false; m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = -1; m.layers.enable(1);
   return m;
 }

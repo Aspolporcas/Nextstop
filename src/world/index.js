@@ -12,6 +12,7 @@ import { Rig } from './camera.js';
 import { ROOF, roofTurn, makeSky } from './roof.js';
 import { buildPalco } from './palco.js';
 import { buildPublico } from './publico.js';
+import { buildFachada } from './fachada.js';
 
 export async function createWorld({ canvas, venue } = {}) {
   if (!canvas || !venue || !Array.isArray(venue.places)) throw new Error('createWorld: informe { canvas, venue }.');
@@ -45,6 +46,8 @@ export async function createWorld({ canvas, venue } = {}) {
     // cena de luz (fitas do teto, lasers, lentes das cabeças móveis e feixes): tom principal (A) e secundário (B).
     // Atualizados uma vez por quadro em stepScene(); os shaders só leem (nada de custo por objeto na CPU).
     sceneA: { value: new THREE.Color(0xff3cd2) }, sceneB: { value: new THREE.Color(0xc040ff) },
+    // câmera do lado de fora (abertura na rua: 1; no salão e no mapa: 0) e corte de maquete (0..1), para a fachada e a cúpula
+    out: { value: 0 }, cut: { value: 0 },
   };
 
   // ------------------------------------------------------------ cena
@@ -71,7 +74,12 @@ export async function createWorld({ canvas, venue } = {}) {
   const pub = buildPublico(venue, arch, U); scene.add(pub.group); // público, bartenders, vitrines e TVs do bar central
   const screen = makeScreen(arch.anchors.screen, T.logo, U); scene.add(screen);
   const beams = makeBeams(arch.beams, U); scene.add(beams);
-  const sky = makeSky(U, CEIL); arch.rig.add(sky); // céu noturno: só aparece pelo furo do teto
+  const sky = makeSky(U, CEIL); scene.add(sky); // céu: pelo furo do teto e, na abertura, sobre a cidade
+  // fachada, rua e prédios em volta (fachada.js). A cúpula e o chão externo saem do grupo do salão: na abertura (câmera na
+  // rua) o salão inteiro fica escondido — não aparece atrás da fachada e não custa nada —, mas eles continuam à vista.
+  const fac = buildFachada(venue, arch, M, U); scene.add(fac.group);
+  const domeG = new THREE.Group(); domeG.add(arch.meshes.leaves); scene.add(domeG);
+  scene.add(arch.ground);
 
   // ------------------------------------------------------------ luzes reais (4) + hemisférica de preenchimento
   const KEY_K = 430;
@@ -156,6 +164,8 @@ export async function createWorld({ canvas, venue } = {}) {
   const daySt = { value: 0, target: 0, moving: false, from: 0, s: 0, dur: 1, resolve: null, fresh: false };
   const NIGHT_BG = new THREE.Color(0x020304), NIGHT_FOG = new THREE.Color(0x07141b), DAY_FOG = new THREE.Color(0.5, 0.53, 0.56);
   const NIGHT_TINT = new THREE.Color(0.86, 1.0, 1.1), DAY_TINT = new THREE.Color(1.0, 1.0, 1.0), DAY_BG_IN = new THREE.Color(0.32, 0.36, 0.4);
+  // na rua: névoa leve da cidade (de noite azul-acinzentada, de dia o azul claro do horizonte)
+  const OUT_FOG_N = new THREE.Color(0.028, 0.03, 0.04), OUT_FOG_D = new THREE.Color(0.55, 0.64, 0.75);
   function settleDay() { const r = daySt.resolve; daySt.resolve = null; if (r) r(); }
   function stepDay(dt) {
     if (!daySt.moving) return;
@@ -168,35 +178,43 @@ export async function createWorld({ canvas, venue } = {}) {
 
   // ------------------------------------------------------------ estado visual por vista
   const tmp = new THREE.Vector3(), c0 = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color();
-  function applyView(cam, mapMix, cut, pose, corner = 0) {
+  let showAll = false; // primeiro quadro: tudo à vista para compilar os shaders do salão mesmo abrindo na rua
+  function applyView(cam, mapMix, cut, pose, corner = 0, out = 0) {
     const seat = pose && pose.seat; U.corner.value = corner;
-    U.mapMix.value = mapMix;
+    U.mapMix.value = mapMix; U.out.value = out; U.cut.value = cut;
     const day = daySt.value; U.day.value = day;
     const cutT = smoothstep(0.1, 0.92, cut);
     clipPlane.constant = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT);
-    const above = cam.position.y > CEIL - 0.1;
-    arch.rig.visible = !above && cut < 0.5; arch.ceilG.visible = !above; // treliças, cúpula do teto e céu
-    beams.visible = cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
+    const above = cam.position.y > CEIL - 0.1, rigOn = !above && cut < 0.5;
+    // câmera na rua: o salão fica escondido (só a cúpula aparece por cima da fachada)
+    const street = out > 0.999 && !showAll;
+    arch.group.visible = P.group.visible = pub.group.visible = screen.visible = !street;
+    arch.rig.visible = rigOn; arch.ceilG.visible = !above; // treliças, forro e teto fixo
+    domeG.visible = (rigOn || out > 0.01) && cut < 0.5; sky.visible = rigOn || out > 0.001;
+    fac.apply(cam, { inside: !above && arch.inside(cam.position.x, cam.position.z), roofOpen: roofSt.open, cut });
+    beams.visible = !street && cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
     pub.apply(cam, mapMix, cut, pose);
     const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;
     const ro = roofSt.open; // teto aberto: um toque de luar no ambiente e um pouco menos de névoa
-    hemi.intensity = lerp(0.2 + 0.09 * ro, 2.4, mapMix) + 1.2 * day;
-    scene.fog.density = lerp(0.0072 * (1 - 0.16 * ro), 0.0006, smoothstep(0, 0.7, Math.max(mapMix, cut))) * (1 - 0.85 * day);
-    scene.fog.color.copy(NIGHT_FOG).lerp(DAY_FOG, day);
+    hemi.intensity = lerp(lerp(0.2 + 0.09 * ro, 2.4, mapMix) + 1.2 * day, 0.35 + 1.1 * day, out);
+    scene.fog.density = lerp(lerp(0.0072 * (1 - 0.16 * ro), 0.0006, smoothstep(0, 0.7, Math.max(mapMix, cut))) * (1 - 0.85 * day), 0.0034 * (1 - 0.55 * day), out);
+    scene.fog.color.copy(NIGHT_FOG).lerp(DAY_FOG, day); c1.copy(OUT_FOG_N).lerp(OUT_FOG_D, day); scene.fog.color.lerp(c1, out);
     // fundo: de noite quase preto; de dia, "papel" claro na vista de cima (e cinza-azulado por trás do corte nas internas)
-    c0.copy(DAY_BG_IN).lerp(U.paper.value, smoothstep(0.3, 0.9, mapMix)); scene.background.copy(NIGHT_BG).lerp(c0, day);
+    c0.copy(DAY_BG_IN).lerp(U.paper.value, smoothstep(0.3, 0.9, mapMix)); scene.background.copy(NIGHT_BG).lerp(c0, day).lerp(c1, out);
     renderer.setClearColor(scene.background, 1);
     U.tint.value.copy(NIGHT_TINT).lerp(DAY_TINT, day); U.bloomThr.value = lerp(0.85, 2.4, day);
     scene.environmentIntensity = lerp(0.55, 0.8, mapMix);
-    U.reflK.value = 1 - smoothstep(0.25, 0.8, cut);
+    U.reflK.value = (1 - smoothstep(0.25, 0.8, cut)) * (showAll ? 1 : 1 - out); // na rua não há piso do salão para refletir
     U.bloom.value = lerp(0.16, 0.085, mapMix) * (1 - 0.6 * day); U.vignette.value = lerp(0.85, 0.3, mapMix) * (1 - 0.75 * day); U.exposure.value = lerp(0.6, 0.66, mapMix);
     // luz de preenchimento: acompanha a câmera (logo à frente e acima), como um rebatedor de fotógrafo
     cam.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(-1, 0, 0); tmp.normalize();
     // 4ª luz: no assento é um pendente quente logo acima de quem olha; nas tomadas gerais, luz de serviço alta no meio da pista
     if (seat) { fillL.position.copy(cam.position).addScaledVector(tmp, 0.4); fillL.position.y += 1.6; fillL.intensity = 7; fillL.distance = 10; }
-    else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k; fillL.distance = 22; }
+    else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k * (pose.out ? 1 - 0.85 * day : 1); fillL.distance = 22; }
     else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
-    keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 130 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
+    // as luzes do salão não atravessam a fachada (luz pontual não tem sombra): apagam com a câmera na rua
+    const io = 1 - out;
+    keyL.intensity = KEY_K * (1 - 0.7 * mapMix) * io; barL.intensity = 130 * (1 - 0.5 * mapMix) * io; screenL.intensity = 300 * (1 - 0.6 * mapMix) * io;
   }
   // Cenas de luz como nos vídeos da casa: magenta/roxo (festa), verde e azul/violeta (casa em montagem). Cada cena
   // fica HOLD s parada; na troca (FADE s) as cores se cruzam (pesos 1 − s e s, sem buraco no meio) com um vale raso de
@@ -241,7 +259,7 @@ export async function createWorld({ canvas, venue } = {}) {
   }
   function renderMain() {
     renderer.info.reset();
-    applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner);
+    applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner, rig.out);
     renderView(rig.cam, 'main', pxW, pxH, null);
     stat.drawCalls = renderer.info.render.calls; stat.triangles = renderer.info.render.triangles;
   }
@@ -377,7 +395,7 @@ export async function createWorld({ canvas, venue } = {}) {
       try {
         const set = post.targets('thumb', W, H);
         if (!set.out) set.out = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
-        applyView(thumbCam, pose.mapMix, pose.cut || 0, pose, 0);
+        applyView(thumbCam, pose.mapMix, pose.cut || 0, pose, 0, pose.out || 0);
         renderView(thumbCam, 'thumb', W, H, set.out);
         const buf = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(set.out, 0, 0, W, H, buf);
         const img = new ImageData(W, H), row = W * 4;
@@ -391,7 +409,7 @@ export async function createWorld({ canvas, venue } = {}) {
       renderer.info.render.calls = calls; renderer.info.render.triangles = tris;
       // devolve o estado visual à câmera principal e redesenha (a tela não pode ficar com o quadro da miniatura)
       renderer.setRenderTarget(null);
-      applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner);
+      applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner, rig.out);
       return out;
     },
     snapshot() {
@@ -411,6 +429,7 @@ export async function createWorld({ canvas, venue } = {}) {
   applySize();
   shotChanged();
   rig.update(0, 0); P.update(1); animate(0);
-  renderMain(); // compila os shaders e garante o primeiro quadro
+  showAll = true; renderMain(); showAll = false; // compila os shaders de tudo (o salão também, mesmo abrindo na rua)
+  renderMain(); // primeiro quadro
   return world;
 }

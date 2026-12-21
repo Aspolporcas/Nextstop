@@ -1,7 +1,8 @@
 // Materiais PBR e os remendos de shader (reflexo planar do piso, estado por lugar, vidro com transmissão falsa).
 import * as THREE from 'three';
 import { LM } from './textures.js';
-import { MOON_GLSL } from './roof.js';
+import { MOON_GLSL, ROOF } from './roof.js';
+import { CEIL } from './arch.js';
 import { makeWood, makeRug } from './moveis-tex.js';
 
 // oclusão de contato pintada (mesmo enquadramento do mapa de luz), amostrada pela posição no mundo
@@ -141,25 +142,36 @@ export function makeMaterials(T, U) {
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
   // cúpula do teto retrátil: a metade móvel (aExtra.x = 1) gira no vértice em torno do eixo do círculo
   // (uRoofRot = centro x, z, cos, sen); fitas de LED pela cor do vértice (aExtra.y)
-  M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35 });
+  // Vista da rua (uOut = 1): a flecha cresce (ROOF.OUT_RISE) para a cúpula aparecer por cima da fachada, e a face de fora
+  // (o verso das faces, que olham para dentro) é branca-gelo, como na maquete.
+  M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35, side: THREE.DoubleSide });
   M.roof.onBeforeCompile = (s) => {
-    s.uniforms.uRoofRot = U.roofRot;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; varying float vGlow;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);');
+    s.uniforms.uRoofRot = U.roofRot; s.uniforms.uOut = U.out; s.uniforms.uCut = U.cut;
+    const yB = (CEIL + ROOF.LEAF_Y).toFixed(3), K = ROOF.OUT_RISE.toFixed(3);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; uniform float uOut; uniform float uCut; varying float vGlow; varying float vRise; varying float vOutN;\nfloat riseK(){ return 1.0 + ${K} * uOut * (1.0 - smoothstep(0.0, 0.3, uCut)); }\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);\nobjectNormal.y /= riseK(); objectNormal = normalize(objectNormal);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(objectNormal * vec3(1.0, riseK(), 1.0)), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y = ${yB} + max(transformed.y - ${yB}, 0.0) * riseK() + min(transformed.y - ${yB}, 0.0);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; uniform float uOut;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, uOut); // branco por fora (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.66, 0.7), vec3(0.82, 0.85, 0.88), vRise), oW);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.45, oW);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, oW);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);')
+      // face de fora: de noite um branco frio e baixo (luar), mais claro no alto; de dia, luz do céu
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        if (oW > 0.001) { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float upk = 0.55 + 0.45 * abs(dot(normal, dUp));
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, diffuseColor.rgb * (mix(vec3(0.09, 0.1, 0.12) * (0.55 + 0.7 * vRise), vec3(0.72, 0.75, 0.8), uDay) * upk), oW); }`);
   };
+  M.roof.customProgramCacheKey = () => 'roof-out';
   M.emis = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   M.shelf = new THREE.MeshBasicMaterial({ map: T.shelf, color: new THREE.Color(1.7, 1.7, 1.7) });
   M.onyx = new THREE.MeshBasicMaterial({ map: T.onyx, color: new THREE.Color(1.05, 1.05, 1.05) });
   M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9), alphaTest: 0.35 });
   M.ground = new THREE.MeshBasicMaterial({ map: T.lightmap, color: new THREE.Color(0.5, 0.5, 0.5) });
   M.ground.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper });
+    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper, uOut: U.out });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform vec3 uPaper; uniform sampler2D uNoise;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform vec3 uPaper; uniform sampler2D uNoise; uniform float uOut;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           // vista de cima: o prédio pousa numa base de maquete (halo suave em volta + malha de 5 m quase invisível)
@@ -171,6 +183,8 @@ export function makeMaterials(T, U) {
           diffuseColor.rgb += uMapMix * gg * (vec3(0.02, 0.032, 0.042) * (0.7 + 0.6 * gn) + vec3(0.014, 0.024, 0.03) * gl);
           // modo dia: fundo claro e liso (papel), sem a grade escura
           diffuseColor.rgb = mix(diffuseColor.rgb, uPaper, uDay);
+          // na rua: chão da cidade (asfalto/terra), não a base da maquete
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.01, 0.011, 0.013), vec3(0.15, 0.15, 0.155), uDay) * (0.8 + 0.4 * gn), uOut);
         }`);
   };
   M.marquee = new THREE.MeshBasicMaterial({ map: T.marquee, color: new THREE.Color(1.55, 1.55, 1.55), alphaTest: 0.4 }); // letreiro e estante do bar ao lado do palco

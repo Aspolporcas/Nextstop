@@ -1,11 +1,22 @@
 // Câmera: definição dos shots, voo cinematográfico (Bézier na posição + mira interpolada), navegação do mapa e olhar do assento.
 import * as THREE from 'three';
-import { clamp, lerp, easeInOut, damp, bounds } from './util.js';
+import { clamp, lerp, easeInOut, damp, bounds, smoothstep } from './util.js';
+import { frameFachada, FACHADA, LAYOUT } from './fachada.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
 const _tg = new THREE.Vector3(), _up = new THREE.Vector3();
 const MAP_FOV = 26, MAP_TILT = 17 * DEG; // inclinação em relação à vertical
+// Abertura (hero): da rua, olhando a fachada. Coordenadas no referencial da fachada (fachada.js): s = metros ao longo do
+// desenho (LAYOUT, da ponta esquerda), y = altura, w = distância da parede para a rua. cam/tgt = [s, y, w]; fov vertical.
+// desk: computador e tablet deitado (fachada à direita e no alto, texto embaixo à esquerda); short: celular deitado;
+// port: celular em pé (fachada e cúpula na metade de cima, agenda na de baixo).
+export const HERO = {
+  desk: { cam: [40.85, 3.6, 32], tgt: [21.5, 6.8, 0], fov: 42, drift: 0.45 },
+  short: { cam: [40.85, 3.4, 30], tgt: [21.5, 5.4, 0], fov: 40, drift: 0.4 },
+  port: { cam: [42.85, 2.4, 34], tgt: [26.85, -2.5, 0], fov: 72, drift: 0.3 },
+  light: { s: 37.9, y: 1.3, w: 3.1, k: 30 }, // luz quente no pé da árvore (dentro do canteiro), subindo pela copa
+};
 
 export class Rig {
   constructor(venue, arch, places) {
@@ -17,6 +28,8 @@ export class Rig {
     this.mapMix = 0;                               // 0 = cinematográfico, 1 = vista de cima (iluminação)
     this.cut = 0;                                  // 0 = prédio inteiro, 1 = corte tipo maquete (paredes baixas, sem teto)
     this.corner = 0;                               // escurecimento do canto do título (abertura)
+    this.out = 0;                                  // 1 = câmera na rua (abertura), 0 = no salão ou no mapa
+    this.F = frameFachada(venue);                  // referencial da fachada (lado da rua)
     this.look = { yaw: 0, pitch: 0, cy: 0, cp: 0 }; // olhar do assento (alvo e atual, graus)
     this.map = null;                               // estado de navegação do mapa
     this.t = 0; this.arrivedAt = 0;
@@ -50,9 +63,10 @@ export class Rig {
       // para ele não cobrir o telão quando a câmera balança e perto o bastante do círculo para ver, por cima da metade fixa
       // (palco), o céu que aparece da esquerda para a direita.
       // Celular deitado (tela baixa): a mira sobe para o céu da metade aberta não ficar atrás das abas.
-      const short = !P && this.h < 520;
-      return P ? this.lookPose(V(2.0, 1.9, 1.7), V(-26, 6.5, 7.0), this.vfov(64, 36, 72), { drift: 0.6, mapMix: 0, corner: 0.7 })
-        : this.lookPose(V(5.2, 2.4, -5.8), V(-23, short ? 7.5 : 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
+      const short = !P && this.h < 520, h = P ? HERO.port : short ? HERO.short : HERO.desk, F = this.F, L = HERO.light;
+      const at = (q) => F.P(F.at(q[0]), q[1], q[2]);
+      const fov = P ? this.vfov(h.fov, 34, 80) : h.fov;
+      return this.lookPose(at(h.cam), at(h.tgt), fov, { drift: h.drift, mapMix: 0, corner: 0.7, out: 1, light: { pos: F.P(F.at(L.s), L.y, L.w), k: L.k } });
     }
     if (shot === 'stage') {
       return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
@@ -109,7 +123,9 @@ export class Rig {
       if (p.length !== 3 || t.length !== 3 || [...p, ...t].some((n) => !isFinite(n))) return null;
       const fov = f ? f[0] : 60, pos = V(p[0], p[1], p[2]), tgt = V(t[0], t[1], t[2]);
       if (!(fov >= 5 && fov <= 150) || pos.distanceToSquared(tgt) < 1e-6) return null;
-      return this.lookPose(pos, tgt, fov, { drift: 0, mapMix: 0 });
+      // câmera na rua (na frente da fachada e baixa): vale o visual de fora, como na abertura
+      const l = this.F.local(pos), out = l.w > 0.5 && pos.y < FACHADA.TOPO + 25 ? 1 : 0;
+      return this.lookPose(pos, tgt, fov, { drift: 0, mapMix: 0, out });
     }
     return null;
   }
@@ -234,21 +250,36 @@ export class Rig {
     this.shot = shot; this.pose = pose; this.look.yaw = this.look.pitch = 0;
     if (pose.map) this.map = { cur: { cx: pose.cx, cz: pose.cz, zoom: pose.zoom }, goal: { cx: pose.cx, cz: pose.cz, zoom: pose.zoom } }; else this.map = null;
     if (immediate || duration <= 0) {
-      this.look.cy = this.look.cp = 0; this.mapMix = pose.mapMix; this.cut = pose.cut || 0; this.corner = pose.corner || 0; this.apply(pose); this.arrivedAt = this.t;
+      this.look.cy = this.look.cp = 0; this.mapMix = pose.mapMix; this.cut = pose.cut || 0; this.corner = pose.corner || 0; this.out = pose.out || 0; this.apply(pose); this.arrivedAt = this.t;
       return { immediate: true };
     }
     // o voo interpola posição, ponto de mira e "para cima" (não os quatérnios): a mira anda sempre por dentro do prédio,
     // então ele nunca sai do quadro no meio do caminho, mesmo entre a vista de cima e um assento
     const cq = this.cam.quaternion, fwd = V(0, 0, -1).applyQuaternion(cq);
     const from = { pos: this.cam.position.clone(), target: this.cam.position.clone().addScaledVector(fwd, this.focusDist || 20), up: V(0, 1, 0).applyQuaternion(cq),
-      fov: this.cam.fov, mapMix: this.mapMix, cut: this.cut, corner: this.corner };
+      fov: this.cam.fov, mapMix: this.mapMix, cut: this.cut, corner: this.corner, out: this.out };
     // ponto de controle: sobe para cortar por cima quando o trajeto é longo e baixo
     const mid = from.pos.clone().lerp(pose.pos, 0.5), d = from.pos.distanceTo(pose.pos);
     const lowBoth = Math.max(from.pos.y, pose.pos.y) < 9;
     if (lowBoth && d > 6) mid.y = Math.max(mid.y, Math.min(7.6, Math.max(from.pos.y, pose.pos.y) + d * 0.22)) + 1.2;
     else if (!lowBoth) mid.y = Math.max(mid.y, lerp(from.pos.y, pose.pos.y, 0.5) + Math.min(10, d * 0.08));
+    // da rua para dentro do salão (ou o contrário) por baixo: a curva passa por cima da cornija, sobre a entrada mais perto
+    // do meio do caminho (longe da copa da árvore). Ponto W na linha da fachada; com o controle em 2W − (P0+P2)/2 a curva
+    // cruza W em t = 0,5.
+    let cross = false;
+    { const F = this.F, la = F.local(from.pos), lb = F.local(pose.pos);
+      if ((la.w > 0) !== (lb.w > 0)) {
+        const k = la.w / (la.w - lb.w), yc = lerp(from.pos.y, pose.pos.y, k);
+        if (yc < FACHADA.TOPO + 4) {
+          const um = lerp(la.u, lb.u, 0.5);
+          let uw = um, best = Infinity;
+          for (const [sd] of LAYOUT.portas) { const u = F.at(sd); if (Math.abs(u - um) < best) { best = Math.abs(u - um); uw = u; } }
+          const W = F.P(uw, FACHADA.TOPO + 2.5, 0);
+          mid.copy(W).multiplyScalar(2).addScaledVector(from.pos, -0.5).addScaledVector(pose.pos, -0.5); cross = true;
+        }
+      } }
     let resolve; const promise = new Promise((r) => { resolve = r; });
-    this.fly = { from, to: pose, mid, t: 0, dur: duration, resolve, fresh: true };
+    this.fly = { from, to: pose, mid, t: 0, dur: duration, resolve, fresh: true, cross };
     return { promise };
   }
   apply(pose) { this.focusDist = pose.target ? pose.pos.distanceTo(pose.target) : 20; this.cam.position.copy(pose.pos); this.cam.quaternion.copy(pose.quat); this.cam.fov = pose.fov; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); }
@@ -292,9 +323,12 @@ export class Rig {
         this.focusDist = cam.position.distanceTo(_tg);
       }
       cam.fov = lerp(f.from.fov, f.to.fov, e); this.mapMix = lerp(f.from.mapMix, f.to.mapMix, e); this.cut = lerp(f.from.cut, f.to.cut || 0, e); this.corner = lerp(f.from.corner, f.to.corner || 0, e);
+      // atravessando a fachada, o "lado de fora" (cúpula alta e branca, luzes da rua) troca antes de a câmera chegar à cúpula
+      const eo = !f.cross ? e : (f.to.out || 0) > f.from.out ? smoothstep(0.55, 0.85, f.t) : smoothstep(0.15, 0.45, f.t);
+      this.out = lerp(f.from.out, f.to.out || 0, eo);
       if (f.t >= 1) { this.fly = null; this.arrivedAt = t; this.look.cy = this.look.cp = 0; arrived = true; f.resolve(); }
     } else if (this.pose) {
-      const p = this.pose; this.mapMix = p.mapMix; this.cut = p.cut || 0; this.corner = p.corner || 0;
+      const p = this.pose; this.mapMix = p.mapMix; this.cut = p.cut || 0; this.corner = p.corner || 0; this.out = p.out || 0;
       if (p.map && this.map) {
         const c = this.map.cur, g = this.map.goal;
         c.cx = damp(c.cx, g.cx, 14, dt); c.cz = damp(c.cz, g.cz, 14, dt); c.zoom = damp(c.zoom, g.zoom, 12, dt);

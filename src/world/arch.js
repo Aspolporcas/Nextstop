@@ -380,6 +380,8 @@ export function buildArch(venue, M) {
   {
     const bb = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (const [x, z] of outline) { bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x); bb.z0 = Math.min(bb.z0, z); bb.z1 = Math.max(bb.z1, z); }
+    // nichos de fora (bar do fundo, saída oeste) também ficam sob o teto
+    for (const r of [...venue.bars, ...venue.exits]) { bb.x0 = Math.min(bb.x0, r.x - r.w / 2); bb.x1 = Math.max(bb.x1, r.x + r.w / 2); bb.z0 = Math.min(bb.z0, r.z - r.d / 2); bb.z1 = Math.max(bb.z1, r.z + r.d / 2); }
     buildFixedRoof(G, R, bb, CEIL);
     // sem treliças sobre o salão (no vídeo o forro é liso): LED do forro, caixas de delay e placas ficam em teto.js
     const rnd = rng(4), outPin = inset(outline, 1.2);
@@ -518,7 +520,8 @@ export function buildArch(venue, M) {
     const p = ground.geometry.attributes.position, uv = ground.geometry.attributes.uv;
     for (let i = 0; i < p.count; i++) { const [u, v] = lmUV(p.getX(i), p.getZ(i)); uv.setXY(i, u, v); }
   }
-  ground.position.y = -0.04; ground.frustumCulled = false; group.add(ground);
+  // o chão externo fica no nível da rua (fachada.js): de cima não muda nada; de fora não aparece acima da calçada
+  ground.position.y = -1.2; ground.updateMatrix(); ground.frustumCulled = false; ground.matrixAutoUpdate = false; group.add(ground); out.ground = ground;
   group.add(ceilG, rig);
   out.meshes = meshes;
   };
