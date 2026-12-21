@@ -1,4 +1,4 @@
-// Teto retrátil sobre o palco: teto fixo com furo circular, aro de aço com LED indireto e, por cima, uma CÚPULA curva
+// Teto retrátil sobre o palco: teto fixo com furo circular, aro (tambor vermelho com grelhas) e, por cima, uma CÚPULA curva
 // dividida em duas metades (cliente: "ele é oval... é meio oval e abre a metade"). Uma metade é fixa; a outra, uma casca
 // um pouco maior por fora, gira em torno do eixo vertical do círculo e para em cima da fixa. Aberto, o céu aparece em
 // metade do círculo e a abertura cresce como um leque. Direção da divisão, lado que abre, flecha e folga ficam aqui.
@@ -16,14 +16,33 @@ export const ROOF = {
   LEAF_Y: 0.34,         // altura do apoio da cúpula acima do teto fixo (m)
   RISE: 4.2,            // flecha da cúpula: do apoio até o topo (m)
   NEST: 0.32,           // folga entre a casca fixa e a móvel, que passa por fora dela (m)
-  MERIDIANS: 7,         // nervuras do apoio até o topo, em cada metade
-  RINGS: [0.45, 0.78],  // anéis de nervura, em fração do raio do apoio
-  COLLAR_DROP: 0.5,     // quanto o aro desce abaixo do teto (m)
-  LED_K: 0.6,           // intensidade da fita quente na borda da metade móvel
-  COLLAR_LED_K: 1.0,    // intensidade da linha de LED indireto do aro
-  MOON_AZ_DEG: 128,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero
+  // quanto o aro desce abaixo do teto (m): pé a 8,40 m. Mais fundo o vermelho fica mais alto, mas o aro da frente (lado
+  // da pista) desce na frente do céu visto do hero com o teto aberto; 0,8 é o meio-termo (antes 0,5; o limite seria 1,05,
+  // 10 cm acima das coxias do palco)
+  COLLAR_DROP: 0.8,
+  LED_K: 0.04,          // fita na borda da metade móvel: só uma junta fina, mais escura que a casca (por dentro ela é lisa)
+  MOON_AZ_DEG: 134,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero (abaixo do aro da frente)
   MOON_EL_DEG: 17,      // elevação da lua
 };
+// Tambor do aro (maquete do arquiteto, confirmado na casa, vídeo v3_60): cinta vermelho-carmim fosca com canelado
+// vertical fino, uma fileira de grelhas retangulares (moldura rosada, miolo vermelho-escuro com aletas verticais claras) e
+// cornija preta embaixo com filete cinza. Do pé do aro (CEIL − COLLAR_DROP = 8,40 m) até o apoio da cúpula
+// (CEIL + LEAF_Y = 9,54 m): 1,14 m de tambor, 0,96 m de vermelho acima da cornija. As grelhas ficam no alto da faixa
+// (maquete 62/72/88 s), com o vermelho liso embaixo delas.
+// O desenho (canelado, grelhas, cornija) é feito no shader do teto (aroPatch), sobre as faces marcadas pelo uv.x.
+export const ARO = {
+  CORN: 0.18,      // altura da cornija preta (m)
+  CORN_OUT: 0.08,  // quanto a cornija sai das faces do aro (m)
+  GRILLES: 40,     // grelhas na volta (passo de ~2,1 m na face interna)
+  GW: 1.0, GH: 0.4, // grelha: largura × altura (m; proporção da maquete, na escala da faixa de ~1 m)
+  GTOP: 0.1,       // vermelho acima das grelhas, até o apoio da cúpula (m); embaixo delas ficam ~0,46 m de vermelho liso
+  FLUTE: 0.085,    // passo do canelado (m)
+  GLOW: 1.45,      // brilho próprio do vermelho à noite, × a cor da tinta (abaixo do limiar do bloom; some de dia)
+  DAY: 1.7,        // de dia: tinta vermelha na luz de serviço, um pouco mais clara que à noite
+};
+const U_IN = 4, U_OUT = 5, U_CORN = 6; // marcas no uv.x das faces do aro (o material do teto não usa textura)
+// casca da cúpula por dentro: tom quente e neutro, marrom-acinzentado (albedo; a cor da cena entra no material, M.roof)
+const DOME_IN = 0x4e3a1c;
 const WARM = rgb(0xffa458);
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -40,9 +59,10 @@ export function roofTurn(ring, open) {
   return { th, al: F.s * th, F };
 }
 
-// Teto fixo com furo + aro. Tudo vai para G.ceil (material fosco com cor por vértice) e a linha de LED para G.rigEmis.
+// Teto fixo com furo + tambor do aro. Tudo vai para G.ceil (material fosco com cor por vértice); o tambor (faces marcadas
+// no uv.x) é desenhado no shader do teto (aroPatch).
 export function buildFixedRoof(G, ring, bbox, CEIL) {
-  const N = 120, da = (Math.PI * 2) / N, C_CEIL = [0.35, 0.35, 0.4], C_STEEL = [3.4, 3.6, 4.1], C_LIP = [5.2, 5.2, 5.6];
+  const N = 120, da = (Math.PI * 2) / N, C_CEIL = [0.35, 0.35, 0.4], C_ARO = [1, 1, 1];
   const x0 = bbox.x0 - 6, x1 = bbox.x1 + 6, z0 = bbox.z0 - 6, z1 = bbox.z1 + 6;
   const edge = (a) => { // ponto do retângulo externo na direção a
     const c = Math.cos(a), s = Math.sin(a);
@@ -59,14 +79,93 @@ export function buildFixedRoof(G, ring, bbox, CEIL) {
     const a0 = angs[i], a1 = i + 1 < angs.length ? angs[i + 1] : angs[0] + Math.PI * 2; if (a1 - a0 < 1e-6) continue;
     G.ceil.flat([P(ring.rOut, a0), P(ring.rOut, a1), edge(a1), edge(a0)], CEIL, false, C_CEIL);
   }
+  const yC = yB + ARO.CORN, yT = CEIL + ROOF.LEAF_Y, rI = ring.rIn - ARO.CORN_OUT, rO = ring.rOut + ARO.CORN_OUT;
+  const uC = () => [U_CORN, 0];
   for (let i = 0; i < N; i++) {
     const a0 = i * da, a1 = a0 + da;
-    G.ceil.wall(P(ring.rIn, a0), P(ring.rIn, a1), yB, CEIL + ROOF.LEAF_Y, true, C_LIP);       // face interna do aro (olha para o centro)
-    G.ceil.flat([P(ring.rIn, a0), P(ring.rIn, a1), P(ring.rOut, a1), P(ring.rOut, a0)], yB, false, C_STEEL); // fundo do aro
-    G.ceil.wall(P(ring.rOut, a0), P(ring.rOut, a1), yB, CEIL, false, C_STEEL);        // face externa
-    // LED indireto: linha fina e quente no pé da face interna
-    G.rigEmis.wall(P(ring.rIn - 0.012, a0), P(ring.rIn - 0.012, a1), yB + 0.06, yB + 0.1, true, mul(WARM, ROOF.COLLAR_LED_K));
+    G.ceil.wall(P(ring.rIn, a0), P(ring.rIn, a1), yC, yT, true, C_ARO, U_IN, U_IN);        // face interna (olha para o centro)
+    G.ceil.wall(P(ring.rOut, a0), P(ring.rOut, a1), yC, CEIL, false, C_ARO, U_OUT, U_OUT); // face externa
+    // cornija: sai ARO.CORN_OUT das duas faces, com tampo e fundo
+    G.ceil.wall(P(rI, a0), P(rI, a1), yB, yC, true, C_ARO, U_CORN, U_CORN);
+    G.ceil.wall(P(rO, a0), P(rO, a1), yB, yC, false, C_ARO, U_CORN, U_CORN);
+    G.ceil.flat([P(rI, a0), P(rI, a1), P(ring.rIn, a1), P(ring.rIn, a0)], yC, true, C_ARO, uC);
+    G.ceil.flat([P(ring.rOut, a0), P(ring.rOut, a1), P(rO, a1), P(rO, a0)], yC, true, C_ARO, uC);
+    G.ceil.flat([P(rI, a0), P(rI, a1), P(rO, a1), P(rO, a0)], yB, false, C_ARO, uC);
   }
+}
+
+// Onde a parede do salão passa por dentro do círculo (fundo do palco: o aro fica atrás dela), uma faixa do tambor, com a
+// cornija, cobre o alto da parede para a cinta vermelha não ter falha. Ela para no topo da parede (CEIL): acima dele já
+// aparece o tambor de verdade, mais longe, e com o teto aberto o céu continua descendo até ele como antes. outline: contorno do salão em sentido anti-horário
+// (as paredes de arch.js olham para a esquerda dele).
+export function buildAroChord(G, ring, outline, CEIL) {
+  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + 0.01, C = [1, 1, 1], uC = () => [U_CORN, 0];
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i], b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
+    const fx = a[0] - ring.x, fz = a[1] - ring.z, B = 2 * (fx * dx + fz * dz), D = B * B - 4 * L2 * (fx * fx + fz * fz - ring.rIn * ring.rIn);
+    if (L2 < 1e-6 || D <= 0) continue;
+    const t0 = Math.max(0, (-B - Math.sqrt(D)) / (2 * L2)), t1 = Math.min(1, (-B + Math.sqrt(D)) / (2 * L2));
+    if (t1 - t0 < 1e-3) continue;
+    const L = Math.sqrt(L2), nx = -dz / L, nz = dx / L, n = Math.max(1, Math.ceil(((t1 - t0) * L) / 0.7));
+    const Q = (t, o) => [a[0] + dx * t + nx * o, a[1] + dz * t + nz * o], o0 = 0.02, o1 = o0 + ARO.CORN_OUT;
+    for (let k = 0; k < n; k++) {
+      const ta = t0 + ((t1 - t0) * k) / n, tb = t0 + ((t1 - t0) * (k + 1)) / n;
+      G.ceil.wall(Q(ta, o0), Q(tb, o0), yC, yT, true, C, U_IN, U_IN);
+      G.ceil.wall(Q(ta, o1), Q(tb, o1), yB, yC, true, C, U_CORN, U_CORN);
+      G.ceil.flat([Q(ta, o0), Q(tb, o0), Q(tb, o1), Q(ta, o1)], yC, true, C, uC);
+      G.ceil.flat([Q(ta, o0), Q(tb, o0), Q(tb, o1), Q(ta, o1)], yB, false, C, uC);
+    }
+  }
+}
+
+// Desenho do tambor no material do teto (M.ceil, Lambert): nas faces marcadas (uv.x = U_IN, U_OUT, U_CORN) troca a cor
+// por vermelho-carmim com canelado fino, grelhas (só na face interna) e cornija preta com filete cinza. Brilho próprio
+// fraco à noite (abaixo do limiar do bloom); de dia, a tinta clareada pela luz de serviço (o teto liso continua cinza).
+// Tudo pela posição no mundo: nenhum triângulo a mais para canelado e grelhas.
+export function aroPatch(mat, U, ring, CEIL) {
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
+  const f = (v) => Number(v).toFixed(4), v3 = (c) => `vec3(${f(c[0])}, ${f(c[1])}, ${f(c[2])})`;
+  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + ROOF.LEAF_Y, yG = yT - ARO.GTOP - ARO.GH / 2;
+  const pitch = (2 * Math.PI * ring.rIn) / ARO.GRILLES;
+  const PAINT = rgb(0x9c2e24), FRAME = rgb(0xd88a94), CORE = rgb(0x5a1a24), SLAT = rgb(0xc26e78);
+  mat.onBeforeCompile = (s, r) => {
+    if (prev) prev(s, r);
+    s.uniforms.uAroDay = U.day;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAroP; varying float vAroU;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAroP = (modelMatrix * vec4(transformed, 1.0)).xyz; vAroU = uv.x;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAroP; varying float vAroU; uniform float uAroDay;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        float aroM = step(${f(U_IN - 0.5)}, vAroU); vec3 aroE = vec3(0.0);
+        // larguras de pixel em metros (contínuas: sem o salto do atan); fora do if: derivada só em fluxo uniforme
+        float fws = max(length(vec2(fwidth(vAroP.x), fwidth(vAroP.z))), 1e-4), fwy = max(fwidth(vAroP.y), 1e-4);
+        if (aroM > 0.5) {
+          vec2 aq = vAroP.xz - vec2(${f(ring.x)}, ${f(ring.z)});
+          float ath = atan(aq.y, aq.x), ay = vAroP.y;
+          // canelado: meia-cana a cada FLUTE m, some ao longe (sem moiré)
+          float fl = ath * ${f(ring.rIn / ARO.FLUTE)};
+          float fa = 1.0 - smoothstep(0.3, 0.6, fws / ${f(ARO.FLUTE)});
+          float flute = 1.0 - 0.34 * fa * pow(0.5 + 0.5 * cos(6.28318 * fl), 2.0);
+          vec3 alb = ${v3(PAINT)} * flute, glo = alb;
+          if (vAroU < ${f(U_IN + 0.5)}) { // face interna: fileira de grelhas (moldura rosada, miolo escuro com aletas)
+            float lx = (fract(ath * ${f(ARO.GRILLES / (2 * Math.PI))} + 0.5) - 0.5) * ${f(pitch)}, ly = ay - ${f(yG)};
+            float gO = (1.0 - smoothstep(-fws, fws, abs(lx) - ${f(ARO.GW / 2)})) * (1.0 - smoothstep(-fwy, fwy, abs(ly) - ${f(ARO.GH / 2)}));
+            float gI = (1.0 - smoothstep(-fws, fws, abs(lx) - ${f(ARO.GW / 2 - 0.05)})) * (1.0 - smoothstep(-fwy, fwy, abs(ly) - ${f(ARO.GH / 2 - 0.05)}));
+            float sl = abs(fract(lx / 0.06) - 0.5), sa = 1.0 - smoothstep(0.25, 0.5, fws / 0.06);
+            float slat = mix(0.45, smoothstep(0.18 - fws / 0.06, 0.18 + fws / 0.06, sl), sa);
+            vec3 gc = mix(${v3(FRAME)}, mix(${v3(CORE)}, ${v3(SLAT)}, slat), gI);
+            alb = mix(alb, gc, gO); glo = mix(glo, gc * mix(0.8, 0.6, gI), gO);
+          }
+          // cornija: preta, com filete cinza no alto
+          float isC = step(${f(U_CORN - 0.5)}, vAroU);
+          float fil = isC * (1.0 - smoothstep(-fwy, fwy, abs(ay - ${f(yC - 0.025)}) - 0.016));
+          alb = mix(alb, mix(vec3(0.004), vec3(0.06), fil), isC); glo = mix(glo, vec3(0.002) + fil * 0.03, isC);
+          diffuseColor.rgb = alb * 0.16;
+          vec3 aUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          aroE = glo * ${f(ARO.GLOW)} * (1.0 - uAroDay) + alb * ${f(ARO.DAY)} * uAroDay * (1.0 + 0.25 * dot(normal, aUp));
+        }`)
+      .replace('#include <lights_lambert_fragment>', 'totalEmissiveRadiance = mix(totalEmissiveRadiance, aroE, aroM);\n#include <lights_lambert_fragment>');
+  };
+  mat.customProgramCacheKey = () => `${prevKey}|aro`;
 }
 
 // Cúpula em duas metades: uma malha só. aExtra.x = 1 na metade móvel (o shader gira esses vértices em torno do eixo
@@ -76,7 +175,9 @@ export function buildDome(ring, CEIL) {
   const a = F.RL, yB = CEIL + ROOF.LEAF_Y, h = ROOF.RISE;
   const Rs = (a * a + h * h) / (2 * h), cy = yB + h - Rs;               // esfera da casca fixa (centro abaixo do salão)
   const R2 = Rs + ROOF.NEST, a2 = Math.sqrt(R2 * R2 - (yB - cy) ** 2);  // casca móvel: concêntrica, por fora
-  const C_PANEL = rgb(0x1a212b), C_RIB = rgb(0x4a505a), C_BEAM = rgb(0x5a6068), C_RAIL = rgb(0x3a3f47);
+  // por dentro a cúpula é uma casca lisa e fosca (maquete): vigas, cinta e trilho no mesmo tom quente e neutro da casca,
+  // sem nervuras à vista; a cor da cena de luz entra no material (materials.js, M.roof)
+  const C_PANEL = rgb(DOME_IN), C_BEAM = C_PANEL, C_RAIL = C_PANEL;
   const yAt = (R, r) => cy + Math.sqrt(Math.max(0, R * R - r * r));
   const P = (R, sd, phi, r) => { const w = F.W(Math.cos(phi) * r, Math.sin(phi) * r * sd); return [w[0], yAt(R, r), w[1]]; };
   const inward = (p) => { const n = [ring.x - p[0], cy - p[1], ring.z - p[2]], l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l, n[1] / l, n[2] / l]; };
@@ -108,27 +209,17 @@ export function buildDome(ring, CEIL) {
       else tri(A, B, C, [0, -1, 0], inward(B), inward(C), C_PANEL);
       if (k > 0) tri(A, C, D, inward(A), inward(C), inward(D), C_PANEL);
     }
-    // nervuras do apoio ao topo
-    for (let m = 1; m <= ROOF.MERIDIANS; m++) {
-      const phi = (m / (ROOF.MERIDIANS + 1)) * Math.PI;
-      for (let k = 0; k < NR; k++) {
-        const A = P(R, sd, phi, (k / NR) * rMax), B = P(R, sd, phi, ((k + 1) / NR) * rMax);
-        bar3(A, B, avg(inward(A), inward(B)), 0.2, 0.12, C_RIB);
-      }
-    }
-    // anéis de nervura e a cinta da borda
-    for (const f of [...ROOF.RINGS, 0.985]) {
-      const r = f * rMax, K = Math.max(8, Math.round(24 * f));
+    // cinta da borda (atrás do tambor do aro)
+    { const r = 0.985 * rMax, K = 24;
       for (let i = 0; i < K; i++) {
         const A = P(R, sd, (i / K) * Math.PI, r), B = P(R, sd, ((i + 1) / K) * Math.PI, r);
-        bar3(A, B, avg(inward(A), inward(B)), f > 0.9 ? 0.26 : 0.16, f > 0.9 ? 0.16 : 0.1, C_RIB);
-      }
-    }
+        bar3(A, B, avg(inward(A), inward(B)), 0.26, 0.16, C_PANEL);
+      } }
     // viga em arco na borda reta (o diâmetro)
     for (let i = 0; i < NE; i++) {
       const u0 = -rMax + (2 * rMax * i) / NE, u1 = -rMax + (2 * rMax * (i + 1)) / NE;
       const w0 = F.W(u0, 0), w1 = F.W(u1, 0), A = [w0[0], yAt(R, Math.abs(u0)), w0[1]], B = [w1[0], yAt(R, Math.abs(u1)), w1[1]];
-      bar3(A, B, avg(inward(A), inward(B)), moving ? 0.22 : 0.34, 0.2, C_BEAM);
+      bar3(A, B, avg(inward(A), inward(B)), moving ? 0.1 : 0.12, 0.14, C_BEAM); // fina: só marca a junta das metades
     }
   };
   half(Rs, a, -s, false);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Geo, ccw, inset, pointInPoly, rectPoly, rgb, chamferBox, rng, dedupe } from './util.js';
 import { lmUV } from './textures.js';
-import { buildFixedRoof, buildDome, ROOF } from './roof.js';
+import { buildFixedRoof, buildAroChord, buildDome, ROOF } from './roof.js';
 import { buildBares } from './bares.js';
 
 export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
@@ -11,6 +11,8 @@ export const CUT = 3.7;       // altura do corte tipo maquete na vista de cima
 // Marcas no uv do material brilhante (M.gloss não usa textura; fora de 0..1 nenhuma outra peça cai aí), lidas em materials.js:
 export const CHECKER_UV = [2, 0]; // casas brancas do xadrez do palco (esmaecem no mapa)
 export const INOX_UV = [3, 0];    // tubos de inox do corrimão (à noite pegam um brilho da cor da cena, como no vídeo v4_1)
+// e no material aceso (M.emis), u = 5: peças que o mapa esmaece (linha vermelha do piso do camarote, teto.js)
+export const MAP_FADE_UV = [5, 0];
 export const REFLECT_LAYER = 1;
 
 const WARM = rgb(0xffb070), WARM_W = rgb(0xffd9b0), TEAL = rgb(0x39c6e0), AMBER = rgb(0xff9a3c);
@@ -259,9 +261,10 @@ export function buildArch(venue, M) {
       const lx = cx - (alongX ? s.up[0] * (tread / 2 + 0.006) : 0), lz = cz - (alongX ? 0 : s.up[1] * (tread / 2 + 0.006));
       G.emis.box(lx, top - 0.025, lz, alongX ? 0.012 : width - 0.1, 0.022, alongX ? width - 0.1 : 0.012, mul(WARM, 2.6));
     }
-    // corrimão dos dois lados acompanhando a inclinação (vídeo v4_1): tubo duplo de inox claro; só os montantes são vermelhos
+    // corrimão dos dois lados acompanhando a inclinação (vídeo v4_1): tubo duplo de inox claro; só os montantes são vermelhos.
+    // Escada larga (a grande, escada-a: maquete 35–36 s, casa v1 f_014): um terceiro corrimão igual no eixo do lance
     const RED = rgb(0xc0271c);
-    for (const side of [-1, 1]) {
+    for (const side of width > 3 ? [-1, 0, 1] : [-1, 1]) {
       const off = side * (width / 2 - 0.06);
       const lo = alongX ? [s.x - s.up[0] * run / 2, s.z + off] : [s.x + off, s.z - s.up[1] * run / 2];
       const hi = alongX ? [s.x + s.up[0] * run / 2, s.z + off] : [s.x + off, s.z + s.up[1] * run / 2];
@@ -315,7 +318,7 @@ export function buildArch(venue, M) {
     G.dark.add(CBOX, mat4(bx, h + 0.2, zc, 2.4, 0.4, 5.4), C_DARK2);
     G.dark.add(CBOX, mat4(bx + 0.55, h + 0.95, zc, 0.9, 1.1, 3.6), C_DARK);
     G.gloss.box(bx + 0.55, h + 1.52, zc, 1.0, 0.05, 3.7, rgb(0x0a0a0c));
-    for (let k = 0; k < 5; k++) G.emis.box(bx + 1.012, h + 0.62 + k * 0.17, zc, 0.012, 0.035, 3.3 - k * 0.1, mul(k % 2 ? TEAL : rgb(0xff4fb8), 3.2));
+    anchors.dj = { x: bx + 1.0, y0: h + 0.4, y1: h + 1.5, z: zc, w: 3.6 }; // frente da cabine: painel amarelo com o logotipo (teto.js)
     for (const dz of [-0.9, 0, 0.9]) G.dark.add(CBOX, mat4(bx + 0.5, h + 1.6, zc + dz, 0.5, 0.1, 0.55), rgb(0x1a1b1f));
     // pórtico de luz do palco (apoiado no chão: o teto acima do palco é a abertura retrátil, não há onde pendurar)
     const tx = xFront - 1.3, ty = 7.55;
@@ -359,6 +362,22 @@ export function buildArch(venue, M) {
     if (top > CUT) G.dark.flat(rectPoly(b.x, b.z, b.w - 0.02, b.d - 0.02), CUT - 0.02, true, rgb(0x15171b)); // tampa que o corte revela
   }
 
+  // ------------------------------------------------------------------ aparador preto no mezanino oeste (maquete 65–69 s)
+  // Bloco fosco de 1,2 × 0,7 × 1,1 m com tampo grafite, encostado no meio da parede curva entre a suíte S1, a mesa M41 e o
+  // lounge L11: fica a ~0,9 m de M41 e a ~1,4 m de L11, sem invadir nenhum lugar do mapa. No metal do rig, como as portas
+  // de saída (teto.js): de dia continua preto (no material escuro ficava cinza-claro) e no mapa some.
+  {
+    const at = [-22.75, -15.0]; let w = null;
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i], b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      const t = Math.max(0, Math.min(1, ((at[0] - a[0]) * dx + (at[1] - a[1]) * dz) / (L * L))), px = a[0] + dx * t, pz = a[1] + dz * t, d = Math.hypot(at[0] - px, at[1] - pz);
+      if (!w || d < w.d) w = { d, px, pz, ux: dx / L, uz: dz / L };
+    }
+    const nx = -w.uz, nz = w.ux, cx = w.px + nx * 0.37, cz = w.pz + nz * 0.37, y0 = floorAt(cx, cz), ry = Math.atan2(-w.uz, w.ux);
+    G.rigMetal.add(CBOX, mat4(cx, y0 + 0.53, cz, 1.2, 1.06, 0.7, ry), rgb(0x0b0b0d));
+    G.rigMetal.add(BOX, mat4(cx, y0 + 1.08, cz, 1.24, 0.04, 0.74, ry), rgb(0x2c2e32));
+  }
+
   // ------------------------------------------------------------------ círculo: traço fino no piso (como no mapa impresso)
   // O círculo é a projeção da abertura do teto retrátil; no piso fica só o traço, discreto e quente.
   const R = venue.ring;
@@ -381,6 +400,7 @@ export function buildArch(venue, M) {
     const bb = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
     for (const [x, z] of outline) { bb.x0 = Math.min(bb.x0, x); bb.x1 = Math.max(bb.x1, x); bb.z0 = Math.min(bb.z0, z); bb.z1 = Math.max(bb.z1, z); }
     buildFixedRoof(G, R, bb, CEIL);
+    buildAroChord(G, R, outline, CEIL); // tambor do aro sobre o alto da parede do fundo do palco
     // sem treliças sobre o salão (no vídeo o forro é liso): LED do forro, caixas de delay e placas ficam em teto.js
     const rnd = rng(4), outPin = inset(outline, 1.2);
     for (let x = -30; x < 32; x += 6.4) for (let z = -20; z < 22; z += 6.4) {

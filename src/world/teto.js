@@ -1,18 +1,22 @@
 // Teto e salão (como nos vídeos da casa): forro escuro e liso de placas acústicas com degraus de forro rebaixado
 // contornados por fitas de LED em zigue-zague, linhas diagonais longas, caixas de som de delay penduradas, plaquinhas
 // vermelhas iluminadas nas paredes, a placa SPATEN na parede do Lounge 10 (painel em V com contorno dourado), luz âmbar
-// sob o lábio das bordas do camarote/mezanino, a faixa vermelho-alaranjada do aro do teto retrátil e as mangueiras de LED
-// que saem do forro e descem pelos dois pilares.
+// sob o lábio das bordas do camarote/mezanino e as mangueiras de LED que saem do forro e descem pelos dois pilares.
+// O tambor vermelho do aro do teto retrátil é desenhado no material do teto (roof.js, aroPatch).
+// Detalhes da maquete também ficam aqui: portas pretas duplas sob as placas SAÍDA da pista, painel amarelo com o
+// logotipo na frente da cabine do DJ, linha de LED vermelha no piso do camarote e halo azul no forro do bar do mezanino.
 // As fitas de LED seguem a cor da cena de luz (U.sceneA/B, magenta → verde → azul; ver index.js).
 // Tudo que fica no alto vai para arch.rig / arch.ceilG (somem na vista de cima).
 // Custo: 3 draw calls (LED + placas numa malha só, reflexo dela, halo aditivo).
 import * as THREE from 'three';
-import { Geo, rgb, chamferBox, pointInPoly, inset, ccw, dedupe, rng } from './util.js';
-import { CEIL, REFLECT_LAYER, PILARES, PILAR_W } from './arch.js';
-import { ROOF } from './roof.js';
+import { Geo, rgb, chamferBox, pointInPoly, inset, ccw, dedupe, rng, centroid } from './util.js';
+import { CEIL, REFLECT_LAYER, PILARES, PILAR_W, CAM_TIERS, MAP_FADE_UV } from './arch.js';
+import { BASE_H } from './places.js';
+import { ROOF, aroPatch } from './roof.js';
+import { drawLogo } from '../brand/logo.js';
 
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const AMBER = rgb(0xff9a2a), GOLD = rgb(0xffc062), GOLD_R = rgb(0xff7a30), ARO = rgb(0xff4a1c);
+const AMBER = rgb(0xff9a2a), GOLD = rgb(0xffc062), GOLD_R = rgb(0xff7a30);
 export const TETO = {
   LED_K: 2.0,        // brilho das linhas de LED (acima de ~0,85 entra no bloom)
   HALO_K: 0.1,       // brilho do halo que a fita joga no forro
@@ -24,10 +28,16 @@ export const TETO = {
   EDGE_WASH: 0.15,   // luz âmbar que a fita sob o lábio da borda joga na testeira (aditivo, some de dia)
   EDGE_FLOOR: 0.12,  // e no piso logo abaixo
   SPATEN_K: 2.3,     // brilho do contorno dourado e dos tubos de luz da placa SPATEN
-  ARO_K: 0.09,       // faixa vermelho-alaranjada na face de fora do aro do teto retrátil (abaixo do limiar do bloom)
   PILAR_K: 1.6,      // brilho das mangueiras que descem pelos pilares (vistas de perto: um pouco abaixo das fitas do forro)
   PILAR_HALO: 0.22,  // halo que elas jogam nas faces do pilar (aditivo, some de dia)
   PILAR_Y0: 0.4,     // onde as mangueiras dos pilares terminam (m acima do piso)
+  BAR_HALO: 1.0,     // luz azul-ciano do painel do bar do mezanino no forro e na parede acima dele (aditivo, some de dia)
+  DJ_K: 0.9,         // painel amarelo da cabine do DJ: abaixo do limiar do bloom (fosco, pouco emissivo; igual de dia)
+  CAM_Y0: 0.12,      // linha vermelha do camarote: rodapé de LED na face do mezanino, de CAM_Y0 a CAM_Y1 acima do piso
+  CAM_Y1: 0.17,      // do patamar (acima da base de 6 cm dos lounges, que vão até a face, e do filete roxo da categoria)
+  CAM_K: 0.84,       // brilho do filete (vermelho-alaranjado da maquete): abaixo do limiar do bloom (poucas luzes claras)
+  CAM_HALO: 0.3,     // halo que ele joga no piso em frente e na face acima dele (aditivo, some de dia e no mapa)
+  CAM_HALO_D: 0.45,  // até onde o halo vai no piso (m a partir da face)
 };
 // Atlas desenhado em coordenadas 512×512 (canvas de 1024 px, escala 2: a placa SPATEN é grande). Faixa de cima (canvas y 0..128 → v 0,75..1): placa SAÍDA (u 0..0,75) e um bloco branco (u ≥ 0,8125)
 // para as fitas de LED. Resto (canvas y 128..512 → v 0..0,75): arte da placa SPATEN (painel de topo reto com V embaixo).
@@ -80,12 +90,23 @@ function drawSpaten(g) {
   for (const s of [-1, 1]) g.fillRect(cx + s * r * 1.25 - (s < 0 ? r * 1.3 : 0), ey - r * 0.32, r * 1.3, Math.max(1, r * 0.06));
 }
 
+// Painel amarelo da frente da cabine do DJ (maquete 9–11 s): fundo amarelo fosco com o wordmark oficial repetido em
+// tom escuro. No atlas, faixa livre abaixo da arte SPATEN (canvas y DJ_Y0..DJ_Y1, largura toda).
+const DJ_Y0 = 387, DJ_Y1 = 510, DJ_REP = 3;
+function drawDJ(g) {
+  const h = DJ_Y1 - DJ_Y0, gr = g.createLinearGradient(0, DJ_Y0, 0, DJ_Y1);
+  gr.addColorStop(0, '#f4c556'); gr.addColorStop(1, '#e4a838');
+  g.fillStyle = gr; g.fillRect(0, DJ_Y0, 512, h);
+  for (let k = 0; k < DJ_REP; k++) drawLogo(g, 'wordmark', { cx: (512 * (k + 0.5)) / DJ_REP, cy: DJ_Y0 + h / 2, width: (512 / DJ_REP) * 0.74, color: 'rgba(96,52,6,0.88)' });
+}
+
 function makeAtlas() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
   const g = c.getContext('2d'); g.scale(2, 2);
   g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
   g.fillStyle = '#fff'; g.fillRect(416, 0, 96, 128);
   drawSpaten(g);
+  drawDJ(g);
   // placa: caixa vermelha, filete branco, "SAÍDA" e uma seta
   g.fillStyle = '#d8101e'; g.fillRect(0, 0, 384, 128);
   g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 4; g.strokeRect(12, 12, 360, 104);
@@ -102,7 +123,8 @@ function makeAtlas() {
 }
 
 // Fitas e placas: as fitas marcadas no atlas trocam a cor pela da cena (o brilho vem da cor do vértice, cinza);
-// de dia (uDay) as fitas quase apagam e as placas ficam acesas mais fracas.
+// de dia (uDay) as fitas quase apagam e as placas ficam acesas mais fracas. O painel amarelo do DJ (faixa de baixo do
+// atlas) não muda de dia: é tinta amarela fosca, e mais escura que à noite viraria mostarda.
 function ledPatch(mat, U, ledK, signK) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDay: U.day, uSA: U.sceneA, uSB: U.sceneB });
@@ -113,7 +135,8 @@ function ledPatch(mat, U, ledK, signK) {
           float isScene = isLed * step(0.915, vMapUv.x);
           vec3 sc = mix(uSA, uSB, clamp((vMapUv.y - 0.765) / 0.22, 0.0, 1.0)) * vColor.r;
           diffuseColor.rgb = mix(diffuseColor.rgb, sc, isScene);
-          diffuseColor.rgb *= mix(1.0, mix(${signK.toFixed(2)}, ${ledK.toFixed(2)}, isLed), uDay);
+          float isDJ = step(vMapUv.y, ${(1 - DJ_Y0 / 512 + 0.002).toFixed(4)});
+          diffuseColor.rgb *= mix(1.0, mix(mix(${signK.toFixed(2)}, 1.0, isDJ), ${ledK.toFixed(2)}, isLed), uDay);
         }`);
   };
   mat.customProgramCacheKey = () => 'teto-led-cena';
@@ -274,17 +297,41 @@ export function buildTeto(venue, arch, M, U) {
     // a seta aponta para a direita de quem olha a placa (−t visto de frente): u cresce nessa direção
     L.quad(P(1, -1, 0.081), P(-1, -1, 0.081), P(-1, 1, 0.081), P(1, 1, 0.081), signCol, [[0, V_TOP], [SIGN_U1, V_TOP], [SIGN_U1, 1], [0, 1]]);
   };
-  // [x, z, normal para dentro]
-  for (const [x, z, nx, nz] of [
-    [32.04, -2.5, -1, 0], [32.04, 11.5, -1, 0],      // parede leste da pista
-    [9.5, 18.59, 0, -1], [20.5, 18.59, 0, -1],       // parede sul
-    [28.2, -8.34, 0, 1],                             // canto nordeste
-    [22.6, -11.99, 0, 1],                            // fundo do camarote 10 (à direita da placa SPATEN)
-    [-32.04, 17.6, 1, 0],                            // sobre a saída do fumódromo (pista)
-    [-12.5, 21.89, 0, -1],                           // parede sudoeste
-    [8.12, -21.89, 0, 1],                            // sobre a saída do fumódromo (mezanino)
-    [-20.15, -17.2, 0.61, 0.79],                     // parede curva do mezanino
-  ]) sign(x, z, nx, nz);
+  // porta dupla preta sob a placa (maquete 9–11 s e 17–20 s; casa v2 f_003): duas folhas de 0,9 × 2,3 m com fresta no
+  // meio, batente e barra antipânico discretos, preto sobre a parede preta. (x, z): face da parede; n: para dentro.
+  // Tudo no metal do rig (arch.G.rigMetal): de dia ele levanta pouco e a porta continua preta (no material escuro ela
+  // ficava mais clara que a parede); à noite o reflexo fosco das luzes da casa desenha as folhas; no mapa some (o mapa
+  // não precisa das portas).
+  const C_LEAF = rgb(0x17181b), C_FRAME = rgb(0x09090a), C_GAP = [0.002, 0.002, 0.002], C_BAR = rgb(0x34363b); // em Gm (rigMetal)
+  const exitDoor = (x, z, nx, nz) => {
+    const fl = arch.floorAt(x + nx * 0.8, z + nz * 0.8), tx = -nz, tz = nx, ax = Math.abs(nx) > 0.5, W = 0.9, HD = 2.3, F = 0.07;
+    // caixa: s ao longo da parede, d para dentro (a partir da face), y a partir do piso; ws/hs/ds: tamanhos
+    const B = (geo, s, y, d, ws, hs, ds, col) => geo.box(x + tx * s + nx * d, fl + y, z + tz * s + nz * d, ax ? ds : ws, hs, ax ? ws : ds, col);
+    for (const sg of [-1, 1]) {
+      B(Gm, sg * (W / 2 + 0.004), HD / 2, 0.018, W - 0.008, HD, 0.036, C_LEAF);           // folha
+      B(Gm, sg * (W + F / 2), (HD + F) / 2, 0.03, F, HD + F, 0.06, C_FRAME);               // batente lateral
+      B(Gm, sg * (W / 2 - 0.02), 1.0, 0.07, W - 0.22, 0.045, 0.035, C_BAR);               // barra antipânico
+      for (const e of [0.1, W - 0.14]) B(Gm, sg * e, 1.0, 0.052, 0.04, 0.09, 0.04, C_BAR); // suportes da barra
+    }
+    B(Gm, 0, HD / 2, 0.012, 0.012, HD, 0.024, C_GAP);                                       // fresta entre as folhas
+    B(Gm, 0, HD + F / 2, 0.03, 2 * W + 2 * F, F, 0.06, C_FRAME);                            // batente de cima
+  };
+  // [x, z, normal para dentro, porta]. porta: deslocamento da porta dupla ao longo da parede em relação à placa (m, no
+  // sentido t = (−nz, nx); a seta da placa aponta para −t), ou nada = placa sem porta. Na pista a placa ganha a porta;
+  // a do fumódromo oeste já tem as portas do nicho (arch.js) e as do camarote e do mezanino ficam sem porta.
+  // Parede sul: as mesas altas M81–M85 (vale o mapa) ficam a ~1,2 m da parede, de x 9,4 a 20,1. A porta da placa de
+  // x 9,5 vai para o vão livre entre L28 e M81 (x 7,4), no lado para onde a seta aponta; a placa de x 20,5 fica sem
+  // porta: o único vão livre perto dela (x 20,1–24,2) está do lado contrário ao da seta, que já leva à porta de x 7,4.
+  for (const [x, z, nx, nz, door] of [
+    [32.04, -2.5, -1, 0, 0], [32.04, 11.5, -1, 0, 0], // parede leste da pista
+    [9.5, 18.59, 0, -1, -2.1], [20.5, 18.59, 0, -1],  // parede sul
+    [28.2, -8.34, 0, 1, 0],                           // canto nordeste
+    [22.6, -11.99, 0, 1],                             // fundo do camarote 10 (à direita da placa SPATEN)
+    [-32.04, 17.6, 1, 0],                             // sobre a saída do fumódromo (pista)
+    [-12.5, 21.89, 0, -1, 0],                         // parede sudoeste
+    [8.12, -21.89, 0, 1],                             // sobre a saída do fumódromo (mezanino)
+    [-20.15, -17.2, 0.61, 0.79],                      // parede curva do mezanino
+  ]) { sign(x, z, nx, nz); if (door !== undefined) exitDoor(x - nx * 0.06 - nz * door, z - nz * 0.06 + nx * door, nx, nz); }
 
   // ---- tubo de seção quadrada (fitas de LED de cor fixa, barras de luz): 4 faces, material dos dois lados.
   // uv vale na ponta a e uvB na ponta b: com dois tons de cena (uvScene), o shader faz o degradê ao longo do tubo.
@@ -388,6 +435,113 @@ export function buildTeto(venue, arch, M, U) {
     }
   }
 
+  // ---- halo azul-ciano no forro sobre o bar do mezanino (maquete 46–48 s): a luz do painel retroiluminado sobe pela parede
+  // do fundo, lava o forro alto junto da parede e a borda curva do rebaixo do mezanino (testeira e fundo), mais forte logo
+  // acima do painel (#1b3a55) e apagando para longe (#0e1623). Na parede a mancha nasce na largura do topo do painel e
+  // abre para cima (sem borda reta ao lado dele). Aditivo no H: some de dia e no mapa. Grades pequenas com a cor por
+  // vértice (degradê pela interpolação).
+  {
+    const b = venue.bars.find((q) => q.id === 'bar-topo'), pn = b && arch.anchors[b.id + ':painel'];
+    if (pn) {
+      const xa = Math.min(pn.a[0], pn.b[0]), xb = Math.max(pn.a[0], pn.b[0]), yP = pn.a[1], yC = CEIL - 0.006, yS = yA - 0.005;
+      const zW = b.z - b.d / 2 - 0.04 + 0.006, OPEN = 1.3, X0 = xa - OPEN, X1 = xb + OPEN; // face da parede; quanto a mancha abre
+      // borda do rebaixo do mezanino (D) do lado da parede: o z mais perto da parede entre as arestas de D que cruzam x
+      const zEdge = (x) => {
+        let z = null;
+        for (let i = 0; i < D.length; i++) {
+          const a = D[i], c = D[(i + 1) % D.length]; if ((a[0] - x) * (c[0] - x) > 0 || a[0] === c[0]) continue;
+          const zz = a[1] + ((c[1] - a[1]) * (x - a[0])) / (c[0] - a[0]); if (z === null || zz < z) z = zz;
+        }
+        return z === null ? zW + 2.5 : z;
+      };
+      const k = TETO.BAR_HALO, NEAR = mul([0.02, 0.075, 0.17], k), TOP = mul([0.011, 0.042, 0.096], k), FAR = [0, 0, 0];
+      const fx = (u) => Math.pow(Math.sin(Math.PI * u), 0.9), mixc = (a, c, t) => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t];
+      const wash = (pt, colAt, nu, vs) => {
+        const V = (u, v) => { const p = pt(u, v); H._v(p[0], p[1], p[2], 0, 0, 0, 0, 0, mul(colAt(v), Math.max(0, fx(u)))); };
+        for (let i = 0; i < nu; i++) for (let j = 0; j + 1 < vs.length; j++) {
+          const u0 = i / nu, u1 = (i + 1) / nu, v0 = vs[j], v1 = vs[j + 1];
+          V(u0, v0); V(u1, v0); V(u1, v1); V(u0, v0); V(u1, v1); V(u0, v1);
+        }
+      };
+      const xAt = (u) => X0 + (X1 - X0) * u;
+      // parede: forte nos primeiros ~0,5 m acima do painel, decaindo até TOP no forro; o pé entra em ~1 cm
+      wash((u, v) => { const o = OPEN * v; return [xa - o + (xb - xa + 2 * o) * u, yP + (yC - yP) * v, zW]; },
+        (v) => mul(mixc(TOP, NEAR, Math.exp(-v / 0.16)), 0.35 + 0.65 * Math.min(1, v / 0.012)), 20, [0, 0.012, 0.04, 0.09, 0.16, 0.26, 0.4, 0.6, 0.8, 1]);
+      // forro alto, da parede até a borda do rebaixo
+      wash((u, v) => { const x = xAt(u); return [x, yC, zW + (zEdge(x) - 0.01 - zW) * v]; }, (v) => mixc(TOP, mul(TOP, 0.8), v), 20, [0, 1]);
+      // testeira do rebaixo (olha para a parede e o painel) e o fundo dele, apagando para dentro do mezanino
+      wash((u, v) => { const x = xAt(u); return [x, yS + (yC - yS) * v, zEdge(x) - 0.006]; }, () => mul(TOP, 0.9), 20, [0, 1]);
+      wash((u, v) => { const x = xAt(u); return [x, yS, zEdge(x) + 1.8 * v]; }, (v) => mixc(mul(TOP, 0.75), FAR, Math.pow(v, 0.7)), 20, [0, 0.15, 0.35, 0.6, 1]);
+    }
+  }
+
+  // ---- painel amarelo com o logotipo na frente da cabine do DJ (no lugar dos filetes; a cabine fica onde está)
+  if (arch.anchors.dj) {
+    const d = arch.anchors.dj, x = d.x + 0.004, hw = d.w / 2 - 0.12, hh = (hw * (DJ_Y1 - DJ_Y0)) / 512, yc = (d.y0 + d.y1) / 2;
+    const v0 = 1 - DJ_Y1 / 512, v1 = 1 - DJ_Y0 / 512, k = [TETO.DJ_K, TETO.DJ_K, TETO.DJ_K];
+    // visto da pista (olhando para −x) a direita é −z: u cresce para −z
+    L.quad([x, yc - hh, d.z + hw], [x, yc - hh, d.z - hw], [x, yc + hh, d.z - hw], [x, yc + hh, d.z + hw], k, [[0, v0], [1, v0], [1, v1], [0, v1]]);
+  }
+
+  // ---- linha de LED vermelha no pé da frente do mezanino, ao longo do camarote (maquete 51/56/68 s; casa v1_38): rodapé
+  // de LED na própria face do mezanino, a CAM_Y0..CAM_Y1 do piso do patamar (acima da base dos lounges, que vão até a
+  // face), acompanhando o arco de 'camarote-arco' até o alto da escada grande e subindo os degraus da arquibancada. Fica
+  // atrás dos encostos dos sofás de L6–L9 (que encostam na face) e aparece no corredor e nos vãos entre os lounges.
+  // Vai no material aceso do salão (arch.G.emis) marcado com MAP_FADE_UV, que some no mapa (materials.js); o halo fraco
+  // no piso vai no H (some de dia e no mapa). Nenhuma draw call nova.
+  {
+    const cam = venue.platforms.find((p) => p.id === CAM_TIERS.platform), hMez = (venue.levels.find((l) => l.id === 'mezanino') || { h: 2.4 }).h;
+    const P = cam ? dedupe(ccw(cam.poly)) : [], n = P.length;
+    // aresta do fundo = a que encosta no mezanino (polígono anti-horário: o lado de fora fica à direita do percurso)
+    const back = P.map((a, i) => {
+      const b = P[(i + 1) % n], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-3) return false;
+      return arch.platAt((a[0] + b[0]) / 2 + ((b[1] - a[1]) / L) * 0.3, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / L) * 0.3) >= hMez - 0.01;
+    });
+    let run = null; // maior sequência contínua de arestas do fundo
+    for (let s = 0; s < n; s++) {
+      if (!back[s] || back[(s + n - 1) % n]) continue;
+      let len = 1; while (len < n && back[(s + len) % n]) len++;
+      if (!run || len > run.len) run = { s, len };
+    }
+    if (run) {
+      const F = inset(P, 0.01), G = inset(P, 0.008), Q = inset(P, 0.2), HO = inset(P, 0.012), HI = inset(P, TETO.CAM_HALO_D);
+      // halo: no tampo da base onde há lounge, no piso do patamar no resto
+      const lounges = venue.places.filter((q) => q.level === cam.level && q.poly).map((q) => { const poly = dedupe(ccw(q.poly)), c = centroid(poly); return { poly, y: arch.platAt(c[0], c[1]) + BASE_H }; });
+      const yAt = (x, z) => { for (const q of lounges) if (pointInPoly(x, z, q.poly)) return q.y; return arch.platAt(x, z); };
+      const RED = rgb(0xff4a2a), col = mul(RED, TETO.CAM_K), hc = mul(RED, TETO.CAM_HALO), z0 = [0, 0, 0], E = arch.G.emis;
+      const Y0 = TETO.CAM_Y0, Y1 = TETO.CAM_Y1, uvF = [MAP_FADE_UV, MAP_FADE_UV, MAP_FADE_UV, MAP_FADE_UV];
+      const at = (A, i, j, t) => [A[i][0] + (A[j][0] - A[i][0]) * t, A[i][1] + (A[j][1] - A[i][1]) * t];
+      const strip = (a, b, ya, yb) => E.quad([a[0], ya, a[1]], [b[0], ya, b[1]], [b[0], yb, b[1]], [a[0], yb, a[1]], col, uvF);
+      const halo = (a, b, c, d, y) => { // a, b: junto da face (claro); c, d: longe (apagado)
+        H._v(a[0], y, a[1], 0, 1, 0, 0, 0, hc); H._v(b[0], y, b[1], 0, 1, 0, 0, 0, hc); H._v(c[0], y, c[1], 0, 1, 0, 0, 0, z0);
+        H._v(a[0], y, a[1], 0, 1, 0, 0, 0, hc); H._v(c[0], y, c[1], 0, 1, 0, 0, 0, z0); H._v(d[0], y, d[1], 0, 1, 0, 0, 0, z0);
+      };
+      let yPrev = null;
+      for (let k = 0; k < run.len; k++) {
+        const i = (run.s + k) % n, j = (i + 1) % n, steps = Math.max(1, Math.ceil(Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) / 0.05));
+        // piso do patamar (sem a base dos lounges) e altura do halo, amostrados a cada 5 cm
+        const fl = [], hy = [];
+        for (let s = 0; s < steps; s++) { const t = (s + 0.5) / steps, q = at(Q, i, j, t), h = at(HI, i, j, t); fl.push(arch.platAt(q[0], q[1])); hy.push(yAt((q[0] + h[0]) / 2, (q[1] + h[1]) / 2)); }
+        for (let s0 = 0, s = 1; s <= steps; s++) { // trechos de piso e halo constantes
+          if (s < steps && Math.abs(fl[s] - fl[s0]) < 1e-4 && Math.abs(hy[s] - hy[s0]) < 1e-4) continue;
+          const ta = s0 / steps, tb = s / steps, y = fl[s0], fa = at(F, i, j, ta), fb = at(F, i, j, tb);
+          if (yPrev !== null && Math.abs(yPrev - y) > 1e-4) { // degrau: o rodapé sobe (ou desce) na face
+            const dx = fb[0] - fa[0], dz = fb[1] - fa[1], l = Math.hypot(dx, dz) || 1, w = (TETO.CAM_Y1 - TETO.CAM_Y0) / 2;
+            strip([fa[0] - (dx / l) * w, fa[1] - (dz / l) * w], [fa[0] + (dx / l) * w, fa[1] + (dz / l) * w], Math.min(yPrev, y) + Y0, Math.max(yPrev, y) + Y1);
+          }
+          strip(fa, fb, y + Y0, y + Y1);
+          halo(at(HO, i, j, ta), at(HO, i, j, tb), at(HI, i, j, tb), at(HI, i, j, ta), hy[s0] + 0.004);
+          { // brilho na face, acima do filete
+            const ga = at(G, i, j, ta), gb = at(G, i, j, tb), y1 = y + Y1, y2 = y1 + 0.3, h2 = mul(hc, 0.7);
+            H._v(ga[0], y1, ga[1], 0, 0, 0, 0, 0, h2); H._v(gb[0], y1, gb[1], 0, 0, 0, 0, 0, h2); H._v(gb[0], y2, gb[1], 0, 0, 0, 0, 0, z0);
+            H._v(ga[0], y1, ga[1], 0, 0, 0, 0, 0, h2); H._v(gb[0], y2, gb[1], 0, 0, 0, 0, 0, z0); H._v(ga[0], y2, ga[1], 0, 0, 0, 0, 0, z0);
+          }
+          yPrev = y; s0 = s;
+        }
+      }
+    }
+  }
+
   // ---- bordas do camarote/mezanino: a fita âmbar sob o lábio (arch.js) banha a testeira e um pouco do piso embaixo
   for (const [p0, p1, ox, oz, low, top] of arch.edgeRuns || []) {
     const hgt = top - low; if (hgt < 0.08) continue;
@@ -398,18 +552,6 @@ export function buildTeto(venue, arch, M, U) {
     const fo = 0.6, yf = low + 0.008, c = [p0[0] + ox * fo, p0[1] + oz * fo], d = [p1[0] + ox * fo, p1[1] + oz * fo];
     H._v(p0[0], yf, p0[1], 0, 1, 0, 0, 0, fc); H._v(c[0], yf, c[1], 0, 1, 0, 0, 0, z0); H._v(d[0], yf, d[1], 0, 1, 0, 0, 0, z0);
     H._v(p0[0], yf, p0[1], 0, 1, 0, 0, 0, fc); H._v(d[0], yf, d[1], 0, 1, 0, 0, 0, z0); H._v(p1[0], yf, p1[1], 0, 1, 0, 0, 0, fc);
-  }
-
-  // ---- aro do teto retrátil: faixa vermelho-alaranjada discreta na face de fora (vídeos v1/v3), só dentro do salão.
-  // Vai no halo aditivo: à noite soma ao aro escuro; de dia some e o aro fica com a cor de sempre.
-  {
-    const NS = 96, rr = R.rOut + 0.012, yb = CEIL - 0.46, yt = CEIL - 0.05, col = mul(ARO, TETO.ARO_K), uv = [[0, 0], [0, 0], [0, 0], [0, 0]];
-    for (let i = 0; i < NS; i++) {
-      const a0 = (i / NS) * Math.PI * 2, a1 = ((i + 1) / NS) * Math.PI * 2, am = (a0 + a1) / 2;
-      if (!pointInPoly(R.x + Math.cos(am) * (rr + 0.5), R.z + Math.sin(am) * (rr + 0.5), outline)) continue;
-      const P = (a, y) => [R.x + Math.cos(a) * rr, y, R.z + Math.sin(a) * rr];
-      H.quad(P(a0, yb), P(a1, yb), P(a1, yt), P(a0, yt), col, uv);
-    }
   }
 
   // ---- malhas (dentro de arch.rig: somem na vista de cima)
@@ -424,5 +566,6 @@ export function buildTeto(venue, arch, M, U) {
   };
   const led = mk(L, mLed, true), halo = mk(H, mHalo, false, 4);
   acousticGrid(M);
+  aroPatch(M.ceil, U, R, CEIL); // tambor vermelho do aro do teto retrátil (roof.js)
   return { led, halo };
 }

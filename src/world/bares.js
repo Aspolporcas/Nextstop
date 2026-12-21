@@ -452,6 +452,7 @@ export function buildBares(venue, ctx) {
       const Y0 = 0.96, Y1 = 3.35, n = Math.max(2, Math.round((tP1 - tP0) / 1.2)), pw = (tP1 - tP0) / n, nB = Math.round(n * 0.4);
       const nf = [fx, 0, fz], ry = Math.atan2(fx, fz);
       const Fp = frameOf(bcx, bcz, tx, tz, fx, fz, h0);                // f = 0 no plano do painel (a parede fica ~0,11 m atrás)
+      anchors[b.id + ':painel'] = { a: Fp.P(tP0 - 0.05, 0, Y1 + 0.05), b: Fp.P(tP1 + 0.05, 0, Y1 + 0.05) }; // topo (halo azul do forro, teto.js)
       const tbox = (Fr, t0, t1, f0, f1, ya, yb, col) => { const p = Fr.P((t0 + t1) / 2, (f0 + f1) / 2, (ya + yb) / 2); solid(B, mat4(p[0], p[1], p[2], t1 - t0, yb - ya, f1 - f0, ry), col); };
       B.ex = [0.85, 0];
       for (let i = 0; i < n; i++) {

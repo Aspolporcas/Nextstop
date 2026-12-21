@@ -41,6 +41,9 @@ export const LEATHER = new THREE.Color(0.30, 0.145, 0.045);
 // e quase sem azul; de dia o shader o escurece (LEATHER_DAY_GREEN) para não virar verde-menta.
 export const LEATHER_GREEN = new THREE.Color(0.075, 0.44, 0.08);
 const LEATHER_DAY_GREEN = 0.68;
+// cúpula por dentro: à noite, luz quente rebatida do salão (× albedo) e a cor da cena de luz (× brilho do albedo, para o
+// matiz da cena aparecer: magenta, verde, azul); de dia, a tinta na luz de serviço
+const DOME_WARM_K = 1.0, DOME_SCENE_K = 0.7, DOME_DAY_K = 0.6;
 
 export function makeMaterials(T, U) {
   const M = {};
@@ -151,6 +154,16 @@ export function makeMaterials(T, U) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);');
   };
   M.emis = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  // u = 5 (MAP_FADE_UV em arch.js): peça acesa que some no mapa (a linha vermelha do pé do mezanino, no camarote, não
+  // vira um risco sobre as cores das categorias na vista de cima)
+  M.emis.onBeforeCompile = (s) => {
+    s.uniforms.uMapMix = U.mapMix;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFade;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = step(4.5, uv.x) * step(uv.x, 5.5);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade; uniform float uMapMix;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - vFade * uMapMix; if (vFade * uMapMix > 0.98) discard;');
+  };
+  M.emis.customProgramCacheKey = () => 'emis-mapa';
   M.shelf = new THREE.MeshBasicMaterial({ map: T.shelf, color: new THREE.Color(1.7, 1.7, 1.7) });
   M.onyx = new THREE.MeshBasicMaterial({ map: T.onyx, color: new THREE.Color(1.05, 1.05, 1.05) });
   M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9), alphaTest: 0.35 });
@@ -179,6 +192,19 @@ export function makeMaterials(T, U) {
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance *= 1.0 - 0.6 * uDay; totalEmissiveRadiance += uDay * (diffuseColor.rgb * 2.6 + vec3(0.07, 0.065, 0.06));`); }; M.wall.customProgramCacheKey = () => 'wall-day'; }
   dayPatch(M.dark, U, 9, 0.12); dayPatch(M.metal, U, 1.2, 0.05); dayPatch(M.gloss, U, 5, 0.06); dayPatch(M.ceil, U, 0, 0.16); dayPatch(M.roof, U, 2, 0.12);
+  // cúpula por dentro (maquete): casca lisa e fosca, sem cara de vidro, que pega a cor da cena de luz do salão (à noite)
+  M.roof.roughness = 0.92; M.roof.metalness = 0.0; M.roof.envMapIntensity = 0.5;
+  { const prev = M.roof.onBeforeCompile, key = M.roof.customProgramCacheKey ? M.roof.customProgramCacheKey() : '';
+    M.roof.onBeforeCompile = (s, r) => {
+      prev(s, r); Object.assign(s.uniforms, { uDomeA: U.sceneA, uDomeB: U.sceneB, uDomeDay: U.day });
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uDomeA; uniform vec3 uDomeB; uniform float uDomeDay;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          // só na face de dentro (gl_FrontFacing: de fora a cúpula é da fachada) e fora da fita da borda (vGlow)
+          { float dIn = float(gl_FrontFacing) * (1.0 - vGlow); vec3 dA = diffuseColor.rgb;
+            vec3 dS = mix(uDomeA, uDomeB, 0.35) * dot(dA, vec3(0.3333));
+            totalEmissiveRadiance += dIn * ((dA * ${DOME_WARM_K.toFixed(2)} + dS * ${DOME_SCENE_K.toFixed(2)}) * (1.0 - uDomeDay) + dA * ${DOME_DAY_K.toFixed(2)} * uDomeDay); }`);
+    };
+    M.roof.customProgramCacheKey = () => `${key}|cena`; }
   M.cap = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.27, 0.33), transparent: true, opacity: 0, fog: false, depthWrite: false });
 
   // ---------- vidro: transmissão falsa (alfa por Fresnel, especular não atenuado) ----------
