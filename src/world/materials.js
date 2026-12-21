@@ -1,7 +1,8 @@
 // Materiais PBR e os remendos de shader (reflexo planar do piso, estado por lugar, vidro com transmissão falsa).
 import * as THREE from 'three';
 import { LM } from './textures.js';
-import { MOON_GLSL } from './roof.js';
+import { MOON_GLSL, ROOF } from './roof.js';
+import { CEIL } from './arch.js';
 import { makeWood, makeRug } from './moveis-tex.js';
 
 // oclusão de contato pintada (mesmo enquadramento do mapa de luz), amostrada pela posição no mundo
@@ -144,15 +145,55 @@ export function makeMaterials(T, U) {
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
   // cúpula do teto retrátil: a metade móvel (aExtra.x = 1) gira no vértice em torno do eixo do círculo
   // (uRoofRot = centro x, z, cos, sen); fitas de LED pela cor do vértice (aExtra.y)
-  M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35 });
+  // Vista de fora (uOut): a face de fora (o verso das faces, que olham para dentro) é branca-gelo, como na maquete, e a de
+  // dentro, vista pela abertura, pega o brilho da cena de luz do salão. A fachada é mais baixa que o salão: vista de fora a
+  // cúpula desce (uDomeDrop, index.js) e pousa no corte do salão, logo atrás da cornija. Ela se corta só pelo corte de
+  // maquete (uClipN), não pelo plano do salão (que de fora fica rente ao topo da fachada).
+  M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35, side: THREE.DoubleSide });
   M.roof.onBeforeCompile = (s) => {
-    s.uniforms.uRoofRot = U.roofRot;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; varying float vGlow;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);');
+    Object.assign(s.uniforms, { uRoofRot: U.roofRot, uOut: U.out, uDomeDrop: U.domeDrop, uClipN: U.clipN, uSceneA: U.sceneA, uSceneB: U.sceneB, uDomeK: U.domeK, uDomeC: U.domeC, uDomeS: U.domeS });
+    const yB = (CEIL + ROOF.LEAF_Y).toFixed(3);
+    // Vista da rua (uDomeK), a casca real é levada para a esfera da maquete (uDomeC = centro e raio): cada ponto mantém a
+    // fração do raio do apoio (r/a) e a altura em relação à casca (nervuras, aro); o apoio vai para a altura do patamar
+    // (y = 0), sempre escondido atrás da fachada. As normais giram junto. Não depende do pé-direito (CEIL) nem da flecha.
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; uniform float uDomeDrop; uniform float uDomeK; uniform vec4 uDomeC; uniform vec4 uDomeS; varying float vGlow; varying float vRise; varying float vOutN; varying float vWy;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 nC = objectNormal;
+        if (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);
+        vec3 dN0 = objectNormal, dP = position;
+        if (aExtra.x > 0.5) dP.xz = uRoofRot.xy + roofRot(dP.xz - uRoofRot.xy);
+        vec3 dMap = dP;
+        if (uDomeK > 0.0005) {
+          // da rua a cúpula é a da maquete: FECHADA (a metade móvel volta ao lugar: posição e normal sem o giro, mesmo com o
+          // teto aberto lá dentro) e as duas metades na MESMA esfera (a fixa só 3 cm para dentro, sem degrau no topo)
+          float mv = step(0.5, aExtra.x), Rsh = uDomeS.x + mv * ${ROOF.NEST.toFixed(3)}, aa = mix(uDomeS.z, uDomeS.w, mv), Rt = uDomeC.w - (1.0 - mv) * 0.03;
+          vec2 dq = position.xz - uRoofRot.xy; float r = length(dq); vec2 e2 = r > 1e-4 ? dq / r : vec2(1.0, 0.0);
+          float ysh = uDomeS.y + sqrt(max(Rsh * Rsh - r * r, 0.0)), rRim = sqrt(max(Rt * Rt - uDomeC.y * uDomeC.y, 0.0)), rp = r / aa * rRim;
+          dMap = vec3(uDomeC.x + e2.x * rp, uDomeC.y + sqrt(max(Rt * Rt - rp * rp, 0.0)) + (position.y - ysh), uDomeC.z + e2.y * rp);
+          objectNormal = normalize(mix(objectNormal, nC, uDomeK));
+          // nervuras, vigas, trilho e fita (tudo que não é casca: cor mais clara que a do painel) recuam para dentro: de fora
+          // a esfera fica lisa como na maquete, sem as faces das nervuras aflorando entre os vértices da casca
+          #ifdef USE_COLOR
+          dMap -= normalize(dMap - uDomeC.xyz) * 0.3 * step(0.03, color.r);
+          #endif
+          float dA = (asin(clamp(rp / Rt, -1.0, 1.0)) - asin(clamp(r / Rsh, -1.0, 1.0))) * uDomeK, ca = cos(dA), sa = sin(dA);
+          vec3 E = vec3(e2.x, 0.0, e2.y); float ne = dot(objectNormal, E), ny = objectNormal.y;
+          objectNormal = objectNormal - E * ne - vec3(0.0, ny, 0.0) + E * (ne * ca + ny * sa) + vec3(0.0, ny * ca - ne * sa, 0.0);
+        }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(dN0), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y -= uDomeDrop;\ntransformed = mix(transformed, dMap, uDomeK);\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; varying float vWy; uniform float uOut; uniform float uDomeK; uniform float uClipN; uniform vec3 uSceneA; uniform vec3 uSceneB;')
+      .replace('#include <clipping_planes_fragment>', 'if (vWy > uClipN) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, max(uOut, uDomeK)); // branco por fora (também quando já é a esfera da maquete, vista da frente da fachada, mesmo antes de o voo trocar o lado de fora) (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.64, 0.66, 0.69), vec3(0.83, 0.845, 0.86), vRise), oW);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.45, oW);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, oW);')
+      // por dentro, vista de fora pela abertura: o salão (escondido) "acende" a cúpula com a cor da cena, mais embaixo
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);\nif (gl_FrontFacing) totalEmissiveRadiance += (1.0 - oW) * uOut * mix(uSceneA, uSceneB, vRise) * mix(0.16, 0.05, vRise) * (1.0 - 0.75 * uDay);')
+      // face de fora: de noite um branco frio e baixo (luar), mais claro no alto; de dia, luz do céu
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        if (oW > 0.001) { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float upk = 0.55 + 0.45 * abs(dot(normal, dUp));
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, diffuseColor.rgb * (mix(vec3(0.09, 0.1, 0.12) * (0.55 + 0.7 * vRise), vec3(3.55, 3.45, 3.6), uDay) * upk), oW); }`);
   };
+  M.roof.customProgramCacheKey = () => 'roof-out';
   M.emis = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   // u = 5 (MAP_FADE_UV em arch.js): peça acesa que some no mapa (a linha vermelha do pé do mezanino, no camarote, não
   // vira um risco sobre as cores das categorias na vista de cima)
@@ -169,10 +210,10 @@ export function makeMaterials(T, U) {
   M.sign = new THREE.MeshBasicMaterial({ map: T.sign, color: new THREE.Color(1.9, 1.9, 1.9), alphaTest: 0.35 });
   M.ground = new THREE.MeshBasicMaterial({ map: T.lightmap, color: new THREE.Color(0.5, 0.5, 0.5) });
   M.ground.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper });
+    Object.assign(s.uniforms, { uMapMix: U.mapMix, uNoise: U.noise, uDay: U.day, uPaper: U.paper, uOut: U.out });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform vec3 uPaper; uniform sampler2D uNoise;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform float uMapMix; uniform float uDay; uniform vec3 uPaper; uniform sampler2D uNoise; uniform float uOut;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         {
           // vista de cima: o prédio pousa numa base de maquete (halo suave em volta + malha de 5 m quase invisível)
@@ -184,6 +225,8 @@ export function makeMaterials(T, U) {
           diffuseColor.rgb += uMapMix * gg * (vec3(0.02, 0.032, 0.042) * (0.7 + 0.6 * gn) + vec3(0.014, 0.024, 0.03) * gl);
           // modo dia: fundo claro e liso (papel), sem a grade escura
           diffuseColor.rgb = mix(diffuseColor.rgb, uPaper, uDay);
+          // na rua: chão da cidade (asfalto/terra), não a base da maquete
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.01, 0.011, 0.013), vec3(0.15, 0.15, 0.155), uDay) * (0.8 + 0.4 * gn), uOut);
         }`);
   };
   M.marquee = new THREE.MeshBasicMaterial({ map: T.marquee, color: new THREE.Color(1.55, 1.55, 1.55), alphaTest: 0.4 }); // letreiro e estante do bar ao lado do palco

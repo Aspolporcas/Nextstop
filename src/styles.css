@@ -173,6 +173,8 @@ body:not([data-view="hero"]):not([data-view="scene"]) #people, body[data-nopeopl
 body[data-noroof] #people { top: var(--btn-top); }
 body[data-noroof] #v-people { top: 76px; }
 body[data-viewer] #people { filter: blur(14px); opacity: .45; pointer-events: none; }
+/* abertura: a câmera está na rua e o público fica lá dentro, então o botão não teria efeito (e cobriria a cúpula) */
+body[data-view="hero"] #people { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* ── modo dia / noite ────────────────────────────────────────────────── */
 #daylight { position: fixed; z-index: 10; right: var(--pad); bottom: calc(14px + var(--safe-b)); }
@@ -608,8 +610,9 @@ body[data-viewer] #stage { visibility: hidden; }
 }
 /* celulares estreitos (360 px): "← Lista" sem "de lugares", para o chip do filtro mostrar o valor inteiro */
 @media (max-width: 380px) { .ol-more { display: none; } }
-/* celulares baixos (iPhone SE no Safari, 375×548): sem o texto, a agenda e o logo não encostam em Teto e Pessoas */
-@media (max-width: 720px) and (max-height: 600px) { #hero > p { display: none; } }
+/* celulares em pé mais baixos (até 760 px: 360×740, iPhone no Safari): sem o texto, sobra a faixa de cima para a fachada
+   inteira na abertura (e no iPhone SE, 375×548, a agenda e o logo não encostam em Teto e Pessoas) */
+@media (max-width: 720px) and (max-height: 760px) { #hero > p { display: none; } }
 /* celulares bem estreitos (320 px): o número não encolhe (flex: none), então ele e a miniatura diminuem para o texto caber */
 @media (max-width: 359px) {
   .num { font-size: 36px; }
