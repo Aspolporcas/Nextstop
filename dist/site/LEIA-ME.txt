@@ -1,6 +1,7 @@
 ﻿VILA JK · MAPA IMERSIVO — pacote para o site
 
-O que é: o mapa 3D da casa (lugares dos 4 mapas, vista 360° de cada local, teto, modo dia/noite).
+O que é: o mapa 3D da casa (agenda do mês com os valores de cada noite, lugares dos 4 mapas, vista 360°
+de cada local, teto, modo dia/noite).
 É um site estático: não precisa de banco de dados, PHP, WordPress nem instalação. O mapa inteiro está
 no index.html (~1 MB); os outros arquivos servem para ele abrir sem internet e virar "app" no celular.
 Versão de teste no ar: https://vilajk-mapa.netlify.app/
@@ -45,14 +46,20 @@ Versão de teste no ar: https://vilajk-mapa.netlify.app/
    Ctrl + roda ou duplo clique.
 
 4) LINKS DIRETOS
-   O jeito mais fácil: abra o mapa, escolha o mapa e o lugar e copie o endereço da barra do navegador.
+   O jeito mais fácil: abra o mapa, escolha a noite, o mapa e o lugar e copie o endereço da barra do
+   navegador.
    https://SEU-SITE/mapa/#mapa=standard-2   abre no Mapa Standard 2 (também standard-3 e show-3)
    https://SEU-SITE/mapa/#lugar=L24         abre com o Lounge 24 escolhido (M55 = Mesa 55, S1 = Suíte,
                                          F32 = Sofá 32)
    https://SEU-SITE/mapa/#lugar=L24&vista   abre direto a vista 360° do Lounge 24
    https://SEU-SITE/mapa/#mapa=show-3&lugar=M101   os dois juntos
+   https://SEU-SITE/mapa/#noite=2027-01-08   abre a agenda com os valores de 8/1 (para o WhatsApp)
+   https://SEU-SITE/mapa/#noite=2027-01-08&entrar   abre o mapa dessa noite, com o valor de cada lugar
+   https://SEU-SITE/mapa/#noite=2027-01-08&lugar=L24   o mapa da noite com o Lounge 24 escolhido e o valor dele
    Os lugares mudam de um mapa para outro (a Mesa 101 só existe no Show 3; sofás só no Standard 2 e
    no Show 3). Sem #mapa= vale o Standard 1; um lugar que não existe no mapa abre a tela inicial.
+   Com #noite= vale o mapa daquela noite. Uma noite que já passou (ou que não está na agenda) é
+   ignorada, e o link abre sem ela.
 
 5) ATUALIZAÇÕES
    Quando chegar uma versão nova, substitua os arquivos da pasta e refaça o passo 2. Quem já abriu

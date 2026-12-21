@@ -53,10 +53,15 @@ body[data-view="map"] #shade { opacity: .75; }
 }
 #top > * { pointer-events: auto; }
 .logo { display: block; height: 1em; width: auto; overflow: visible; }
-.brand { grid-area: brand; position: relative; display: grid; gap: 7px; font-size: 11px; letter-spacing: .16em; justify-items: start; }
+.brand { grid-area: 1 / 1 / 2 / 3; position: relative; display: grid; gap: 7px; font-size: 11px; letter-spacing: .16em; justify-items: start; }
+/* a marca ocupa a largura toda (a linha do seletor de mapa e do chip da noite passa sob "86 lugares"); só os botões pegam o toque */
+#top > .brand, .brand-row { pointer-events: none; }
+.brand > *, .brand-row > * { pointer-events: auto; }
+.brand-row { justify-self: stretch; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand strong { display: block; font-size: 15px; line-height: 1; cursor: pointer; }
 .credit { color: var(--muted); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; }
-.credit { grid-area: credit; align-self: start; text-align: right; }
+.credit { grid-area: 1 / 2 / 2 / 3; align-self: start; text-align: right; }
+#top > .credit { pointer-events: none; } /* só texto: não engole o toque de 40 px do chip da noite, logo abaixo */
 /* seletor de mapa (distribuição dos lugares): pílula discreta sob o logo, com menu */
 .map-pick {
   display: inline-flex; align-items: center; gap: 7px; height: 26px; margin-left: -10px; padding: 0 10px; border-radius: 999px;
@@ -67,6 +72,7 @@ body[data-view="map"] #shade { opacity: .75; }
 .map-pick:hover, .map-pick[aria-expanded="true"] { color: #fff; background: var(--glass); border-color: rgba(255, 255, 255, .28); }
 .map-pick svg { flex: none; opacity: .8; transition: transform .25s var(--ease); }
 .map-pick[aria-expanded="true"] svg { transform: rotate(180deg); }
+.map-pick { flex: none; }
 .map-pick:disabled { cursor: default; pointer-events: none; }
 .map-pick:disabled svg { display: none; }
 .map-menu {
@@ -74,6 +80,22 @@ body[data-view="map"] #shade { opacity: .75; }
   border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, .45);
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 }
+/* noite ativa: pílula clara ao lado do seletor; o nome encurta com reticências, o ✕ tira a noite */
+.night-chip {
+  display: inline-flex; align-items: center; min-width: 0; height: 26px; border-radius: 999px; color: #fff;
+  background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .55);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.night-chip[hidden], body:not([data-view="map"]):not([data-view="scene"]) .night-chip { display: none; }
+#night-open {
+  min-width: 0; height: 100%; padding: 0 4px 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; border-radius: 999px 0 0 999px;
+}
+#night-open::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: #fff; box-shadow: 0 0 8px #fff; }
+#nc-date { font-variant-numeric: tabular-nums; }
+.nc-short { display: none; }
+#night-clear { flex: none; width: 26px; height: 100%; display: grid; place-items: center; border-radius: 0 999px 999px 0; opacity: .8; }
+:is(#night-open, #night-clear):hover { background: rgba(255, 255, 255, .12); opacity: 1; }
 /* menu aberto: o #top (z 10) sobe acima dos botões soltos com o mesmo z (recentralizar, modo dia, teto, pessoas, níveis) */
 body[data-mapmenu] #top { z-index: 35; }
 .map-menu[hidden] { display: none; }
@@ -88,7 +110,7 @@ body[data-mapmenu] #top { z-index: 35; }
 .map-menu button:hover, .map-menu button:focus-visible { background: rgba(255, 255, 255, .12); color: #fff; outline: none; }
 .map-menu em { font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tabs {
-  grid-area: tabs; justify-self: start; margin-left: clamp(0px, 16vw, 232px);
+  grid-area: 2 / 1 / 3 / 3; justify-self: start; margin-left: clamp(0px, 16vw, 232px);
   display: inline-flex; padding: 4px; gap: 2px; border-radius: 999px;
   background: var(--glass); border: 1px solid var(--line);
   -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
@@ -164,6 +186,7 @@ body[data-viewer] #daylight { filter: blur(14px); opacity: .45; pointer-events: 
 /* de dia o fundo é claro: o que fica solto sobre ele passa a ser escuro */
 body[data-day][data-view="map"] :is(.brand, .credit) { color: #14161c; }
 body[data-day] .map-pick { background: rgba(12, 14, 20, .72); color: #fff; }
+body[data-day] .night-chip { background: rgba(12, 14, 20, .78); }
 body[data-day][data-view="map"] #shade { opacity: 0; }
 body[data-day]:is([data-view="hero"], [data-view="scene"]) #shade { opacity: 1; }
 body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 14, 20, .72); }
@@ -186,16 +209,51 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 /* ── abertura ────────────────────────────────────────────────────────── */
 #hero {
   position: fixed; z-index: 9; left: var(--pad); right: var(--pad); bottom: calc(clamp(28px, 8vh, 72px) + var(--safe-b));
-  max-width: 560px; text-shadow: 0 2px 22px rgba(0, 0, 0, .6);
+  text-shadow: 0 2px 22px rgba(0, 0, 0, .6);
 }
 #hero h1 { font-size: clamp(46px, 7vw, 76px); line-height: 1; filter: drop-shadow(0 2px 22px rgba(0, 0, 0, .55)); }
 #hero h1 .logo { max-width: 100%; }
-#hero p { margin-top: 18px; font-size: clamp(14px, 1.25vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, .84); max-width: 46ch; }
-.hero-row { margin-top: 18px; display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+#hero > p { margin-top: 18px; font-size: clamp(14px, 1.25vw, 16px); line-height: 1.5; color: rgba(255, 255, 255, .84); max-width: 46ch; }
+.hero-row { margin-top: 16px; display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+/* agenda: faixa de noites que rola para o lado (até as bordas da tela), com encaixe em cada cartão */
+.agenda { margin-top: 20px; }
+.agenda-title { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: rgba(255, 255, 255, .9); }
+.agenda[data-empty] .dates { display: none; }
+.dates {
+  margin: 10px calc(var(--pad) * -1) 0; padding: 2px var(--pad) 6px; scroll-padding-inline: var(--pad);
+  display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.dates::-webkit-scrollbar { display: none; }
+@media (hover: hover) { .dates { scroll-snap-type: x proximity; } }
+.date {
+  flex: none; width: 112px; scroll-snap-align: start; display: flex; flex-direction: column; padding: 10px 11px 12px; border-radius: 14px;
+  text-align: left; text-shadow: none; background: var(--glass); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: border-color .2s, background .2s, transform .2s var(--ease);
+}
+.date:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .42); }
+.date:focus-visible { border-radius: 14px; }
+.dtop { display: flex; align-items: center; justify-content: space-between; height: 16px; font-size: 9.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.dwhen { margin-top: 5px; display: flex; align-items: baseline; gap: 6px; }
+.dd { font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mon { font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ttl {
+  margin-top: 9px; font-size: 11.5px; line-height: 1.3; font-weight: 500; color: rgba(255, 255, 255, .62);
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; /* "Vila das Antigas: João Lucas e Leandro" inteiro */
+}
+/* show: vidro um pouco mais claro, borda mais acesa e a marca SHOW */
+.date[data-show] { border-color: rgba(255, 255, 255, .32); background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(13, 16, 24, .62) 62%); }
+.date[data-show] .ttl { color: #fff; font-weight: 600; }
+.date.on { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.tag {
+  display: inline-flex; align-items: center; height: 16px; padding: 0 6px; border-radius: 999px; font-size: 8px; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase; background: #fff; color: #0b0d12; text-shadow: none;
+}
+.tag[hidden] { display: none; }
 .stats { display: flex; gap: 24px; }
 .stats div { display: grid; }
 .stats dt { order: 2; font-size: 9.5px; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
 .stats dd { font-size: 25px; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#hero .btn.ghost { background: rgba(13, 16, 24, .35); text-shadow: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 
 /* ── pontos numerados ────────────────────────────────────────────────── */
 .hs {
@@ -210,7 +268,9 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 .hs.hover { background: rgba(255, 255, 255, .92); color: #0b0d12; z-index: 2; }
 .hs.sel { background: #fff; color: #0b0d12; border-color: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, .22), 0 4px 16px rgba(0, 0, 0, .6); z-index: 3; }
 .hs.hover i, .hs.sel i { transform: scale(1.12); }
-#hotspots.tiny .hs:not(.sel):not(.hover) { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; font-size: 0; background: var(--c, #fff); border: 1px solid rgba(8, 10, 16, .75); }
+/* mapa inteiro (pontos sem número): com o filtro por valor em poucos lugares (até 12), os acesos mostram o número */
+#hotspots[data-few] .hs:not(.dim) { z-index: 1; }
+#hotspots.tiny:not([data-few]) .hs:not(.sel):not(.hover), #hotspots.tiny[data-few] .hs.dim:not(.sel):not(.hover) { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; font-size: 0; background: var(--c, #fff); border: 1px solid rgba(8, 10, 16, .75); }
 .hs:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .mk {
@@ -234,6 +294,13 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 .preview-text { padding: 10px 12px 12px; display: grid; gap: 2px; }
 .preview-text strong { font-size: 13.5px; font-weight: 500; }
 .preview-text span { font-size: 11.5px; color: var(--muted); }
+/* valor da noite (prévia, painel, vista 360°): o preço em destaque, o consumo ao lado */
+.price { margin-top: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.price b { font-size: 14px; font-weight: 600; color: #fff; }
+.price span { white-space: nowrap; }
+.price[data-state="ask"], .price[data-state="soon"] { color: rgba(255, 255, 255, .78); }
+#panel .price { margin-top: 12px; font-size: 13px; }
+#panel .price b, .viewer-foot .price b { font-size: 16px; }
 .preview-text em { margin-top: 5px; font-style: normal; font-size: 8.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
 
 /* ── painel inferior ─────────────────────────────────────────────────── */
@@ -244,6 +311,12 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
   -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
   box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
 }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 15px; }
+#open-list { flex: none; white-space: nowrap; }
+.chip.only { position: relative; height: 26px; margin: -6px -8px -6px 0; padding: 0 10px 0 12px; gap: 8px; font-size: 10px; min-width: 0; }
+.chip.only::before { content: ""; position: absolute; inset: -8px -2px; } /* área de toque de 40 px (a borda conta: 24 + 16) */
+.chip.only span { overflow: hidden; text-overflow: ellipsis; }
+.chip.only[hidden] { display: none; }
 .panel-body { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .panel-main { margin-top: 4px; display: flex; align-items: center; gap: 22px; }
 .num { flex: none; font-size: 56px; font-weight: 500; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 1.2ch; }
@@ -316,6 +389,9 @@ body[data-nobook][data-flat] .panel-actions { display: none; }
 .row i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
 .row span { font-size: 13.5px; }
 .row em { font-style: normal; font-size: 11px; color: var(--muted); }
+.row.priced { grid-template-columns: 12px 1fr auto 64px; }
+.row b { font-size: 12.5px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.row b.ask { font-weight: 500; color: var(--muted); }
 .list-empty { padding: 20px 4px; color: var(--muted); font-size: 13px; }
 
 /* ── vista de dentro ─────────────────────────────────────────────────── */
@@ -350,6 +426,56 @@ body[data-nobook][data-flat] .panel-actions { display: none; }
 .viewer-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 10px 8px; }
 .viewer-foot h2 { margin-top: 3px; font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
 .viewer-foot p { margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+/* ── quadro da noite (valores) ───────────────────────────────────────── */
+#night {
+  position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; padding: calc(16px + var(--safe-t)) 16px calc(16px + var(--safe-b));
+  background: rgba(3, 4, 8, .5); opacity: 0; visibility: hidden; transition: opacity .35s var(--ease), visibility 0s .35s;
+}
+#night.on { opacity: 1; visibility: visible; transition: opacity .35s var(--ease); }
+.night-card {
+  position: relative; width: min(460px, 100%); max-height: min(780px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 40px 120px rgba(0, 0, 0, .7);
+  background: linear-gradient(180deg, rgba(24, 28, 40, .9), rgba(9, 11, 17, .94));
+  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+  transform: translateY(14px) scale(.985); transition: transform .45s var(--ease);
+}
+#night.on .night-card { transform: none; }
+.night-head { padding: 20px 62px 16px 22px; border-bottom: 1px solid var(--line); }
+.night-when { display: flex; align-items: center; gap: 10px; font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+#n-title { margin-top: 8px; font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -.015em; }
+#n-meta { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
+#n-close { position: absolute; right: 14px; top: 14px; width: 40px; height: 40px; }
+.night-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px 8px; }
+.night-body[data-more] { -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); mask-image: linear-gradient(#000 calc(100% - 44px), transparent); }
+.n-sec h3 {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 14px 10px 4px;
+  font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: rgba(255, 255, 255, .5);
+}
+.n-sec h3 em { font-style: normal; font-weight: 500; letter-spacing: .02em; text-transform: none; font-size: 11px; color: var(--faint); }
+.n-line { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; text-align: left; }
+.n-line + .n-line { background: linear-gradient(var(--line), var(--line)) 50% 0 / calc(100% - 20px) 1px no-repeat; }
+.n-row { grid-template-columns: 10px 1fr auto 8px; transition: background-color .2s; }
+.n-row:hover { background: rgba(255, 255, 255, .07); }
+.n-row:hover + .n-line { background: none; }
+.n-row:focus-visible { border-radius: 12px; outline-offset: -2px; }
+.n-row i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.n-row::after { content: ""; width: 6px; height: 6px; border: solid rgba(255, 255, 255, .45); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.n-what { display: grid; gap: 2px; min-width: 0; font-size: 14px; }
+.n-what strong { font-size: 13.5px; font-weight: 500; }
+.n-what small, .n-val small { font-size: 11.5px; color: var(--muted); }
+.n-what small, #n-aviso { text-wrap: balance; }
+.n-val { display: grid; justify-items: end; gap: 1px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.n-val b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.n-inline { display: flex; align-items: baseline; gap: 8px; } /* entrada: valor e consumo na mesma linha */
+.n-ask { margin-top: 10px; font-size: 13.5px; color: rgba(255, 255, 255, .8); }
+.n-soon { padding: 26px 10px 22px; }
+.n-soon strong { display: block; font-size: 17px; font-weight: 600; }
+.n-soon p { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.night-foot { display: grid; gap: 12px; padding: 14px 22px 20px; border-top: 1px solid var(--line); }
+#n-aviso { font-size: 10.5px; line-height: 1.4; color: var(--faint); }
+#n-aviso[hidden] { display: none; }
+#n-go { height: 44px; }
 
 /* ── carregamento e avisos ───────────────────────────────────────────── */
 #loader {
@@ -406,8 +532,11 @@ body[data-viewer] #stage { visibility: hidden; }
   .tabs { margin-left: 0; justify-self: center; }
   .tabs button { padding: 0 14px; }
   .pills button { height: 28px; padding: 0 11px; font-size: 9.5px; }
-  .stats { gap: 18px; }
-  .stats dd { font-size: 21px; }
+  .stats { display: none; } /* a agenda ocupa o espaço dos números */
+  .agenda { margin-top: 16px; }
+  .date { width: 108px; padding: 9px 10px 11px; }
+  .dd { font-size: 27px; }
+  #hero > p { margin-top: 14px; font-size: 14px; }
   /* com 4 números (Sofás, no Standard 2 / Show 3) a fileira chega à coluna do Modo dia: folga de 14 px sobre o botão */
   #hero { bottom: calc(max(clamp(28px, 8vh, 72px), 62px) + var(--safe-b)); }
   #panel { padding: 14px 16px 16px; }
@@ -418,6 +547,23 @@ body[data-viewer] #stage { visibility: hidden; }
   .legend { gap: 6px; }
   .legend button { height: 27px; padding: 0 10px 0 8px; font-size: 9.5px; }
   .hs { width: 24px; height: 24px; margin: -12px 0 0 -12px; font-size: 9.5px; }
+  .night-chip { height: 22px; }
+  #night-open { font-size: 10px; letter-spacing: .1em; padding-left: 9px; }
+  /* a pílula tem 22 px, mas o toque pega 40: borda transparente acima e abaixo (e à direita do ✕), fora do fundo; o ✕
+     continua com 24 px visíveis, para "Sex 08/01 · Show" caber inteiro ao lado do seletor em 360 px */
+  #night-open, #night-clear { height: 40px; margin-block: -10px; border-block: 10px solid transparent; background-clip: padding-box; }
+  #night-clear { width: 40px; margin-right: -16px; border-right: 16px solid transparent; }
+  #hero #cta { height: 42px; }
+  .nc-long { display: none; }
+  .nc-short { display: inline; }
+  /* quadro da noite: folha que sobe de baixo, na largura toda */
+  #night { place-items: end stretch; padding: calc(48px + var(--safe-t)) 0 0; } /* faixa de cima para tocar fora */
+  .night-card { width: 100%; max-height: 100%; border-radius: 22px 22px 0 0; border-bottom: 0; transform: translateY(100%); }
+  .night-head { padding: 18px 58px 14px 18px; }
+  #n-title { font-size: 21px; }
+  #n-close { right: 10px; top: 10px; }
+  .night-body { padding: 2px 8px 6px; }
+  .night-foot { padding: 12px 18px calc(14px + var(--safe-b)); }
   #preview { display: none; }
   .cards { flex-wrap: nowrap; overflow-x: auto; margin-right: calc(var(--pad) * -1); padding-right: var(--pad); scrollbar-width: none; }
   .card { flex: none; }
@@ -429,6 +575,10 @@ body[data-viewer] #stage { visibility: hidden; }
   .compass b { font-size: 20px; }
   .compass svg { width: 40px; height: 40px; }
 }
+/* celulares estreitos (360 px): "← Lista" sem "de lugares", para o chip do filtro mostrar o valor inteiro */
+@media (max-width: 380px) { .ol-more { display: none; } }
+/* celulares baixos (iPhone SE no Safari, 375×548): sem o texto, a agenda e o logo não encostam em Teto e Pessoas */
+@media (max-width: 720px) and (max-height: 600px) { #hero > p { display: none; } }
 /* celulares bem estreitos (320 px): o número não encolhe (flex: none), então ele e a miniatura diminuem para o texto caber */
 @media (max-width: 359px) {
   .num { font-size: 36px; }
@@ -436,14 +586,31 @@ body[data-viewer] #stage { visibility: hidden; }
   #p-thumb { width: 72px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  #hero p { display: none; }
-  #panel { padding: 10px 18px 12px; }
+  #hero > p, .agenda-title { display: none; }
+  #hero h1 { font-size: 34px; }
+  .agenda { margin-top: 10px; }
+  .dates { margin-top: 0; }
+  .ttl { -webkit-line-clamp: 2; }
+  .hero-row { margin-top: 8px; }
+  /* o painel para antes da coluna de níveis (Todos / Mezanino / Camarote / Pista), que fica à direita na mesma altura */
+  #panel { padding: 10px 18px 12px; right: calc(var(--pad) + 118px); }
+  #panel .price { margin-top: 4px; }
   .panel-body { margin-top: 4px; }
+  /* quadro da noite mais baixo: cabeçalho e rodapé compactos, sobra altura para a lista */
+  #night { padding-top: calc(8px + var(--safe-t)); }
+  .night-head { padding: 10px 56px 8px 18px; }
+  #n-title { font-size: 18px; margin-top: 2px; }
+  #n-meta { margin-top: 2px; }
+  #n-close { right: 8px; top: 8px; }
+  .night-foot { grid-template-columns: 1fr auto; align-items: center; gap: 14px; padding-top: 8px; }
+  #n-go { height: 40px; padding: 0 22px; }
   .num { font-size: 40px; }
   /* legenda numa linha só (6 categorias no Standard 2 / Show 3), rolando se faltar largura: o painel não cobre o mapa */
   .legend { margin-top: 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .legend button { flex: none; height: 27px; padding: 0 10px 0 8px; font-size: 9.5px; }
   .viewer-card { width: min(100%, calc((100vh - 120px) * 16 / 9)); }
+  .viewer-card:has(#v-price:not([hidden])) { width: min(100%, calc((100vh - 146px) * 16 / 9)); } /* + a linha do valor */
+  .viewer-frame { aspect-ratio: 16 / 9; } /* deitado com menos de 720 px de largura o quadro 4:5 do celular passava da tela */
   .viewer-foot { padding: 8px 10px 2px; }
   .viewer-foot h2 { font-size: 18px; }
   /* celular deitado: o quadro é baixo e ‹ › ficavam sob Teto/Pessoas; descem para os cantos de baixo */

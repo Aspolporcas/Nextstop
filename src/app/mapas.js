@@ -7,7 +7,7 @@
 const ORDER = { suite: 0, lounge15: 1, lounge10: 1, sofa: 1, mesa6: 2, mesa4: 2 };
 const SWITCH_KEY = 'vilajk-troca-mapa'; // reserva do link, caso o navegador perca o # ao recarregar
 
-// tokens do # da página: mapa=show-3&lugar=L24&vista, palco, bares, entrar (abrir direto no salão)
+// tokens do # da página: mapa=show-3&lugar=L24&vista, palco, bares, entrar (abrir direto no salão), noite=2027-01-08
 export function hashTokens(hash = location.hash) {
   let h = hash.replace(/^#/, '');
   try { h = decodeURIComponent(h); } catch { /* # malformado: usa como veio */ }
@@ -30,20 +30,31 @@ export function createMaps(house, data) {
     return { ...house, meta, categories: cats, places };
   }
 
-  // qual mapa abrir agora (e se a página deve abrir direto no salão, depois de uma troca)
+  // qual mapa abrir agora (e se a página deve abrir direto no salão, depois de uma troca), e a noite pedida no link
+  // (#noite=2027-01-08). Quem decide se a noite vale (e o mapa dela) é a agenda, em main.js.
   function requested() {
     let pending = null;
     try { pending = sessionStorage.getItem(SWITCH_KEY); sessionStorage.removeItem(SWITCH_KEY); } catch { /* sem armazenamento */ }
     const tokens = hashTokens();
     const fromHash = tokens.find((t) => t.startsWith('mapa='))?.slice(5).toLowerCase();
-    if (pending && byId.has(pending) && (!fromHash || fromHash === pending)) return { id: pending, enter: true };
-    return { id: fromHash && byId.has(fromHash) ? fromHash : def.id, enter: tokens.includes('entrar') };
+    const night = tokens.find((t) => /^noite=\d{4}-\d{2}-\d{2}$/.test(t))?.slice(6) || null;
+    // troca pendente: "mapa", "mapa|noite" ou "mapa|noite|linha da tabela" (a linha só vai por aqui, não no #)
+    const [pendingId, pendingNight, pendingRow] = (pending || '').split('|');
+    if (pendingId && byId.has(pendingId) && (!fromHash || fromHash === pendingId)) {
+      const sameNight = pendingNight && (!night || night === pendingNight);
+      return { id: pendingId, enter: true, night: night || pendingNight || null, row: sameNight && /^\d+$/.test(pendingRow || '') ? Number(pendingRow) : null };
+    }
+    return { id: fromHash && byId.has(fromHash) ? fromHash : def.id, enter: tokens.includes('entrar'), night, row: null };
   }
 
-  function switchTo(id) {
+  // troca de mapa: recarrega já no salão. night: data da noite que continua escolhida depois da troca (o mapa é o dela);
+  // row: linha da tabela dela para abrir o mapa filtrado
+  function switchTo(id, { night = null, row = null } = {}) {
     if (!byId.has(id)) return;
-    try { sessionStorage.setItem(SWITCH_KEY, id); } catch { /* sem armazenamento: vale o # */ }
-    const hash = id === def.id ? '#entrar' : `#mapa=${id}&entrar`;
+    const pending = night ? [id, night, ...(row != null ? [row] : [])].join('|') : id;
+    try { sessionStorage.setItem(SWITCH_KEY, pending); } catch { /* sem armazenamento: vale o # */ }
+    const parts = [...(id === def.id ? [] : [`mapa=${id}`]), ...(night ? [`noite=${night}`] : []), 'entrar'];
+    const hash = `#${parts.join('&')}`;
     try { history.replaceState(null, '', location.pathname + location.search + hash); } catch { location.hash = hash; }
     location.reload();
   }
@@ -51,5 +62,7 @@ export function createMaps(house, data) {
   // resumo para o seletor: nome e total de lugares de cada mapa
   const summary = list.map((m) => ({ id: m.id, name: m.name, count: compose(m.id).places.length }));
 
-  return { compose, requested, switchTo, summary, defaultId: def.id };
+  const has = (id) => byId.has(id);
+
+  return { compose, requested, switchTo, summary, has, defaultId: def.id };
 }

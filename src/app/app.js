@@ -1,8 +1,9 @@
-// Interface do mapa imersivo: estado, abas, pontos numerados, prévia, painel, lista e vista 360°.
+// Interface do mapa imersivo: estado, abas, agenda e valores da noite, pontos numerados, prévia, painel, lista e vista 360°.
 // O mundo 3D (ou o 2D de reserva) é recebido pronto e usado só pela API descrita em src/world/index.js.
 import { createDescriber, KIND_ORDER, KIND_PLURAL, BAR_COPY } from './describe.js';
 import { CONFIG } from './config.js';
 import { hashTokens } from './mapas.js';
+import { money, longDate, shortDate, dayParts, agendaTitle, kindCapacity, tableRows } from './agenda.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, props = {}, ...kids) => {
@@ -13,8 +14,10 @@ const el = (tag, props = {}, ...kids) => {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function createApp({ world, venue, flat = false, maps = null }) {
-  const { describe, bookingUrl } = createDescriber(venue);
+// agenda: createAgenda(agenda.json) ou null; night: data da noite pedida no link (já conferida em main.js) ou null;
+// row: linha da tabela escolhida antes de uma troca de mapa (o mapa abre filtrado nela)
+export function createApp({ world, venue, flat = false, maps = null, agenda = null, night: linkNight = null, row: linkRow = null }) {
+  const { describe: describePlace, bookingUrl } = createDescriber(venue);
   const places = venue.places;
   const byId = new Map(places.map((p) => [p.id, p]));
   const body = document.body;
@@ -38,7 +41,13 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     roof: false,          // teto retrátil aberto?
     people: true,         // público na pista visível?
     day: false,           // modo dia (claro)?
+    night: null,          // noite ativa ("2027-01-08"): capacidades e valores da tabela dela no mapa
+    only: null,           // filtro por uma linha da tabela da noite: { ids: Set, label: 'Lounges R$ 3.000' }
+    sheet: null,          // data da noite aberta no quadro de valores
   };
+  // noite ativa (objeto da agenda) e a descrição de um lugar com os valores dela
+  const night = () => (state.night && agenda ? agenda.find(state.night) : null);
+  const describe = (p) => describePlace(p, night());
   let flight = 0;         // contador para ignorar voos de câmera que foram substituídos
 
   if (flat) body.dataset.flat = '';
@@ -64,6 +73,7 @@ export function createApp({ world, venue, flat = false, maps = null }) {
   }
   function showHero() {
     setTab('lugares'); setView('hero'); closeList();
+    renderAgenda();
     fly('hero', { hide: true, duration: 2.2 });
     writeHash();
   }
@@ -96,7 +106,8 @@ export function createApp({ world, venue, flat = false, maps = null }) {
   }
 
   // ── filtros ───────────────────────────────────────────────────────────
-  const matches = (p) => (!state.level || p.level === state.level) && (!state.kinds.size || state.kinds.has(p.kind));
+  const matches = (p) => (!state.level || p.level === state.level) && (!state.kinds.size || state.kinds.has(p.kind))
+    && (!state.only || state.only.ids.has(p.id));
   function applyFilter() {
     const keep = places.filter(matches);
     world.setFilter(keep.length === places.length ? null : new Set(keep.map((p) => p.id)));
@@ -104,13 +115,17 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     document.querySelectorAll('#levels button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.level || null) === state.level)));
     document.querySelectorAll('#legend button').forEach((b) => b.setAttribute('aria-pressed', String(state.kinds.has(b.dataset.kind))));
   }
+  // nível, legenda e filtro por valor (linha da tabela da noite) não se somam: um tira o outro, senão o mapa podia
+  // ficar todo apagado (ex.: só os lounges de R$ 3.000 e só as mesas ao mesmo tempo)
   function setLevel(level) {
     state.level = level;
+    if (state.only) { state.only = null; renderOnly(); }
     applyFilter();
     fly(mapShot(), { duration: 1.5 });
   }
   function toggleKind(kind) {
     if (state.kinds.has(kind)) state.kinds.delete(kind); else state.kinds.add(kind);
+    if (state.only) { state.only = null; renderOnly(); }
     applyFilter();
   }
 
@@ -129,7 +144,7 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     const p = byId.get(state.selected);
     if (p) {
       hs.get(p.id).classList.add('sel');
-      if (!matches(p)) { state.level = null; state.kinds.clear(); applyFilter(); }
+      if (!matches(p)) { state.level = null; state.kinds.clear(); state.only = null; renderOnly(); applyFilter(); }
     }
     world.setSelected(state.selected);
     renderPanel();
@@ -165,11 +180,15 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     const p = byId.get(state.selected);
     const panel = $('#panel');
     if (!p) {
+      const n = night();
+      // "o valor" só quando a tabela da noite tem mesas e lounges (sem elas, todos são "consulte a casa")
+      const value = n?.table?.lugares?.length ? 'o valor e ' : '';
       panel.dataset.empty = '';
-      $('#p-kicker').textContent = venue.meta.map;
+      $('#p-kicker').textContent = n ? `${venue.meta.map} · ${shortDate(n)}` : venue.meta.map;
       $('#p-num').textContent = '';
       $('#p-title').textContent = 'Escolha um lugar';
-      $('#p-desc').textContent = flat ? 'Toque em um número do mapa para ver os detalhes.' : 'Toque em um número do mapa para ver a vista do palco.';
+      $('#p-desc').textContent = `Toque em um número do mapa para ver ${value}${flat ? 'os detalhes' : 'a vista do palco'}.`;
+      fillPrice($('#p-price'), null);
       return;
     }
     const d = describe(p);
@@ -178,8 +197,9 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     $('#p-num').textContent = d.number.padStart(2, '0');
     $('#p-title').textContent = d.title;
     $('#p-desc').textContent = d.desc;
+    fillPrice($('#p-price'), d.price);
     if (booking) {
-      $('#p-book').href = bookingUrl(p);
+      $('#p-book').href = bookingUrl(p, night());
       $('#p-book').setAttribute('aria-label', `Reservar ${d.title} pelo WhatsApp`);
     }
     // Em telas de toque não há cartão de prévia: a miniatura da vista vai dentro do painel.
@@ -191,6 +211,16 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     }
   }
 
+  // Linha de valor da noite (painel, vista 360°, prévia): "R$ 3.000 · consome R$ 2.000" ou "consulte a casa".
+  function fillPrice(node, price) {
+    node.textContent = '';
+    node.hidden = !price;
+    if (!price) return;
+    node.dataset.state = price.state;
+    if (price.state === 'ok') node.append(el('b', { textContent: price.value }), ...(price.consume ? [el('span', { textContent: ` · ${price.consume}` })] : []));
+    else node.textContent = price.text;
+  }
+
   // ── pontos numerados ──────────────────────────────────────────────────
   const hotspotsEl = $('#hotspots');
   const hs = new Map();
@@ -198,13 +228,14 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     const d = describe(p);
     const node = el('button', { type: 'button', className: 'hs' }, el('i', { textContent: d.number }));
     node.style.setProperty('--c', d.color);
-    node.setAttribute('aria-label', d.aria);
     node.addEventListener('focus', () => { if (state.view === 'map') setHover(p.id); });
     node.addEventListener('blur', () => { if (state.hover === p.id) setHover(null); });
     node.addEventListener('click', () => select(p.id));   // teclado (Enter/Espaço); o ponteiro passa direto para o mapa
     hotspotsEl.append(node);
     hs.set(p.id, node);
   }
+  // rótulo acessível de cada ponto (muda com a noite: capacidade e valor)
+  function labelHotspots() { for (const p of places) hs.get(p.id).setAttribute('aria-label', describe(p).aria); }
   const screenPos = new Map();   // id -> {x, y} dos pontos visíveis no último frame
   const scaleRef = (() => {      // dois lugares vizinhos para medir px por metro
     const a = byId.get('M55'), b = byId.get('M56');
@@ -253,6 +284,7 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     const d = describe(byId.get(id));
     $('strong', preview).textContent = `${d.number.padStart(2, '0')} · ${d.title}`;
     $('span', preview).textContent = d.desc;
+    fillPrice($('#pv-price'), d.price);
     preview.classList.add('on');
     preview.setAttribute('aria-hidden', 'false');
     const ctx = previewCanvas.getContext('2d');
@@ -435,17 +467,21 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     state.viewer = id;
     state.look = { yaw: 0, pitch: 0, vyaw: 0 };
     hidePreview(true); setHover(null);
-    const d = describe(p);
-    $('#v-kicker').textContent = `${d.kicker} ${d.number}`;
-    $('#v-title').textContent = d.title;
-    $('#v-desc').textContent = d.desc;
-    if (booking) $('#v-book').href = bookingUrl(p);
+    renderViewerFoot(p);
     fitCanvas();
     flight++;
     world.flyTo(`seat:${id}`, { immediate: true });
     applyLook();
     writeHash();
     if (first) $('#v-close').focus({ preventScroll: true });
+  }
+  function renderViewerFoot(p) {
+    const d = describe(p);
+    $('#v-kicker').textContent = `${d.kicker} ${d.number}`;
+    $('#v-title').textContent = d.title;
+    $('#v-desc').textContent = d.desc;
+    fillPrice($('#v-price'), d.price);
+    if (booking) $('#v-book').href = bookingUrl(p, night());
   }
   function closeViewer() {
     if (!state.viewer) return;
@@ -523,10 +559,16 @@ export function createApp({ world, venue, flat = false, maps = null }) {
       const items = places.filter((p) => p.kind === kind && (!q || p.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q) || String(p.number) === q));
       if (!items.length) continue;
       total += items.length;
-      listBody.append(el('h3', { textContent: `${KIND_PLURAL[kind]} · ${venue.categories[kind].capacity} pessoas` }));
+      listBody.append(el('h3', { textContent: `${KIND_PLURAL[kind]} · ${capacityOf(kind)} pessoas` }));
       for (const p of items) {
         const d = describe(p);
         const row = el('button', { type: 'button', className: 'row' }, el('i'), el('span', { textContent: d.title }), el('em', { textContent: d.level }));
+        // com noite: o valor na ponta da linha ("R$ 3.000"; "Consulte" para lugar fora da tabela)
+        if (d.price && (d.price.state === 'ok' || (d.price.state === 'ask' && night().table.lugares.length))) {
+          row.classList.add('priced');
+          row.append(el('b', { textContent: d.price.state === 'ok' ? d.price.value : 'Consulte', className: d.price.state }));
+          row.setAttribute('aria-label', d.aria);
+        }
         row.style.setProperty('--c', d.color);
         row.addEventListener('click', () => { select(p.id, { focus: true }); if (innerWidth < 900) closeList(); });
         listBody.append(row);
@@ -548,6 +590,224 @@ export function createApp({ world, venue, flat = false, maps = null }) {
   $('#close-list').addEventListener('click', closeList);
   $('#list-search').addEventListener('input', (e) => renderList(e.target.value));
 
+  // ── agenda e valores da noite ───────────────────────────────────────────
+  // capacidade de uma categoria: a da tabela da noite ativa (Mesa 5 em vez de 4) ou a do mapa
+  const capacityOf = (kind) => kindCapacity(night(), kind, places, venue.categories[kind].capacity);
+  const mapName = (id) => maps?.summary.find((m) => m.id === id)?.name || venue.meta.map;
+  // a casa com a distribuição de lugares do mapa da noite (cores e números da tabela)
+  const venueOf = (n) => (!maps || n.map === maps.current ? venue : maps.compose(n.map));
+
+  // faixas de números sem quebra no meio: "18 a 20" e "e 18" ficam juntos na mesma linha
+  const keepRanges = (s) => s.replace(/(\d+) a (\d+)/g, '$1\u00a0a\u00a0$2').replace(/ e (\d)/g, ' e\u00a0$1');
+
+  // cartões da abertura: as noites que ainda não passaram, em ordem de data
+  const datesEl = $('#dates');
+  const heroText = $('#hero > p').textContent;   // "Escolha a noite e veja os valores..." (src/index.html)
+  function renderAgenda() {
+    const list = agenda ? agenda.visible() : [];
+    $('#agenda-title').textContent = list.length ? agendaTitle(list) : 'Agenda em breve';
+    // sem noites para escolher, o texto da abertura não fala delas
+    $('#hero > p').textContent = list.length ? heroText : 'Veja o salão de cima, toque em uma mesa ou lounge e confira a vista do local.';
+    $('#agenda').toggleAttribute('data-empty', !list.length);
+    // sem noites, "Ver o mapa" vira o botão principal
+    $('#cta').className = `btn ${list.length ? 'ghost' : 'solid'}`;
+    datesEl.textContent = '';
+    for (const n of list) {
+      const { dow, day, month } = dayParts(n);
+      const card = el('button', { type: 'button', className: 'date' },
+        el('span', { className: 'dtop' }, el('span', { textContent: dow }), ...(n.show ? [el('b', { className: 'tag', textContent: 'Show' })] : [])),
+        el('span', { className: 'dwhen' }, el('span', { className: 'dd', textContent: day }), el('span', { className: 'mon', textContent: month })),
+        el('span', { className: 'ttl', textContent: n.title }));
+      card.dataset.date = n.date;
+      if (n.show) card.dataset.show = '';
+      card.classList.toggle('on', n.date === state.night);
+      card.setAttribute('aria-label', `${longDate(n)}: ${n.show ? `show ${n.show}` : `${n.title}, ${n.subtitle.toLowerCase()}`}${n.date === state.night ? ' (noite escolhida)' : ''}`);
+      card.addEventListener('click', () => openNight(n.date, { from: card }));
+      datesEl.append(card);
+    }
+    const on = datesEl.querySelector('.date.on');
+    if (on) requestAnimationFrame(() => revealCard(on));
+  }
+  // rola a faixa até o cartão (só ela: a página não rola)
+  function revealCard(card) {
+    const x = card.offsetLeft - datesEl.offsetLeft, w = datesEl.clientWidth;
+    if (x < datesEl.scrollLeft || x + card.offsetWidth > datesEl.scrollLeft + w) datesEl.scrollLeft = x - (w - card.offsetWidth) / 2;
+  }
+  // roda do mouse rola a faixa de noites para o lado; setas do teclado passam de uma noite para outra
+  datesEl.addEventListener('wheel', (e) => {
+    if (datesEl.scrollWidth <= datesEl.clientWidth + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    datesEl.scrollLeft += e.deltaY;
+    e.preventDefault();
+  }, { passive: false });
+  datesEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const cards = [...datesEl.children], i = cards.indexOf(document.activeElement);
+    const next = cards[clamp(i + (e.key === 'ArrowRight' ? 1 : -1), 0, cards.length - 1)];
+    if (i > -1 && next) { next.focus({ preventScroll: true }); revealCard(next); e.preventDefault(); }
+  });
+
+  // quadro da noite: data, título, abertura e mapa, entrada, mesas/lounges/suíte (cada linha leva ao mapa filtrado)
+  const sheet = $('#night');
+  const nBody = $('#n-body');
+  let sheetReturn = null;   // botão que abriu o quadro (o foco volta para ele)
+  // degradê embaixo da lista enquanto há mais para rolar (no iPhone a barra de rolagem só aparece durante o gesto)
+  const moreHint = () => nBody.toggleAttribute('data-more', nBody.scrollTop + nBody.clientHeight < nBody.scrollHeight - 4);
+  nBody.addEventListener('scroll', moreHint, { passive: true });
+  addEventListener('resize', () => { if (state.sheet) moreHint(); });
+  function renderSheet(n) {
+    $('#n-date').textContent = longDate(n);
+    $('#n-tag').hidden = !n.show;
+    $('#n-title').textContent = n.title;
+    // quadro reaberto pelo chip, no mapa desta mesma noite: o botão só volta ao mapa
+    $('#n-go').textContent = state.view === 'map' && state.night === n.date ? 'Voltar ao mapa' : 'Ver mapa desta noite';
+    $('#n-meta').textContent = [n.table?.abertura ? `Abertura da casa às ${n.table.abertura}` : n.subtitle, mapName(n.map)].filter(Boolean).join(' · ');
+    $('#n-aviso').textContent = n.table ? agenda.aviso : '';
+    $('#n-aviso').hidden = !n.table;
+    const box = nBody;
+    box.textContent = '';
+    if (!n.table) {
+      box.append(el('div', { className: 'n-soon' }, el('strong', { textContent: 'Valores em breve' }),
+        el('p', { textContent: 'Os valores desta noite ainda não foram divulgados.' })));
+      return;
+    }
+    const entry = n.table.entrada;
+    if (entry?.itens?.length) {
+      const sec = el('section', { className: 'n-sec' }, el('h3', {}, el('span', { textContent: 'Entrada' }), el('em', { textContent: entry.titulo || '' })));
+      for (const it of entry.itens) {
+        sec.append(el('div', { className: 'n-line' }, el('span', { className: 'n-what', textContent: it.rotulo }),
+          el('span', { className: 'n-val n-inline' }, el('b', { textContent: money(it.valor) }), ...(it.consome != null ? [el('small', { textContent: `consome ${money(it.consome)}` })] : []))));
+      }
+      box.append(sec);
+    }
+    const rows = tableRows(n, venueOf(n));
+    // tabela sem mesas/lounges (a casa só mandou a entrada): nenhum preço inventado
+    if (!rows.length) box.append(el('section', { className: 'n-sec' }, el('p', { className: 'n-line n-ask', textContent: 'Mesas, lounges e suíte: consulte a casa' })));
+    else {
+      const sec = el('section', { className: 'n-sec' }, el('h3', {}, el('span', { textContent: 'Mesas, lounges e suíte' }), el('em', { textContent: 'Toque para ver no mapa' })));
+      for (const r of rows) {
+        const b = el('button', { type: 'button', className: 'n-line n-row' }, el('i'),
+          el('span', { className: 'n-what' }, el('strong', { textContent: r.what }), ...(r.numbers ? [el('small', { textContent: keepRanges(r.numbers) })] : [])),
+          el('span', { className: 'n-val' }, el('b', { textContent: r.value }), ...(r.consume ? [el('small', { textContent: r.consume })] : [])));
+        b.style.setProperty('--c', r.color);
+        b.setAttribute('aria-label', `${r.what}${r.numbers ? `, ${r.numbers.toLowerCase()}` : ''}: ${r.value}${r.consume ? `, ${r.consume}` : ''}. Ver no mapa`);
+        b.addEventListener('click', () => enterNight(n.date, r.index));
+        sec.append(b);
+      }
+      box.append(sec);
+    }
+  }
+  function openNight(date, { from = null } = {}) {
+    const n = agenda?.find(date);
+    if (!n) return false;
+    closeMapMenu(); closeList(); hidePreview(true);
+    state.sheet = n.date;
+    renderSheet(n);
+    nBody.scrollTop = 0;
+    sheetReturn = from || (document.activeElement !== body ? document.activeElement : null);
+    sheet.classList.add('on');
+    sheet.setAttribute('aria-hidden', 'false');
+    body.dataset.sheet = '';
+    moreHint();
+    $('#n-close').focus({ preventScroll: true });
+    writeHash();
+    return true;
+  }
+  function closeNight({ restore = true } = {}) {
+    if (!state.sheet) return;
+    const date = state.sheet;
+    state.sheet = null;
+    sheet.classList.remove('on');
+    sheet.setAttribute('aria-hidden', 'true');
+    delete body.dataset.sheet;
+    // o foco volta ao cartão (ou ao chip) que abriu o quadro; se a agenda foi refeita, ao cartão da mesma noite
+    const back = sheetReturn?.isConnected ? sheetReturn : datesEl.querySelector(`[data-date="${date}"]`);
+    sheetReturn = null;
+    if (restore && back && back.offsetParent !== null) { back.focus({ preventScroll: true }); if (datesEl.contains(back)) revealCard(back); }
+    else if (sheet.contains(document.activeElement)) document.activeElement.blur();
+    writeHash();
+  }
+  // foco preso no quadro: Tab e Shift+Tab dão a volta dentro dele
+  function trapFocus(e) {
+    const items = [...sheet.querySelectorAll('button:not([disabled]), a[href]')].filter((b) => b.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1], inside = sheet.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === first)) { last.focus(); e.preventDefault(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === last)) { first.focus(); e.preventDefault(); }
+  }
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) closeNight(); });   // toque fora do cartão
+  $('#n-close').addEventListener('click', () => closeNight());
+  $('#n-go').addEventListener('click', () => { if (state.sheet) enterNight(state.sheet); });
+  document.addEventListener('focusin', (e) => { if (state.sheet && !sheet.contains(e.target)) $('#n-close').focus({ preventScroll: true }); });
+
+  // Noite ativa: muda capacidades e valores em todo o mapa. Só vale uma noite do mapa aberto (outra pede a troca de
+  // mapa, em enterNight). null tira a noite (volta ao mapa sem preço).
+  function setNight(date) {
+    const n = date && agenda ? agenda.find(date) : null;
+    if (n && maps && n.map !== maps.current) return false;
+    const changed = (n ? n.date : null) !== state.night;
+    state.night = n ? n.date : null;
+    if (changed && state.only) { state.only = null; renderOnly(); }   // o filtro por valor era da outra noite
+    renderNightChip(); renderLegend(); applyFilter(); labelHotspots(); renderPanel();
+    if (list.classList.contains('on')) renderList($('#list-search').value);
+    if (state.viewer) renderViewerFoot(byId.get(state.viewer));
+    hidePreview(true);
+    datesEl.querySelectorAll('.date').forEach((c) => c.classList.toggle('on', c.dataset.date === state.night));
+    writeHash();
+    return true;
+  }
+  // "Ver mapa desta noite" (row: linha da tabela para filtrar). Noite de outro mapa: troca o mapa e volta com ela.
+  function enterNight(date, row = null) {
+    const n = agenda?.find(date);
+    if (!n) return;
+    if (maps && n.map !== maps.current) {
+      closeNight({ restore: false });
+      $('#loader-text').textContent = `Montando o ${mapName(n.map)}…`;
+      setView('loading');
+      setTimeout(() => maps.switchTo(n.map, { night: n.date, row }), 60);
+      return;
+    }
+    closeNight({ restore: state.view === 'map' });   // já no mapa (quadro aberto pelo chip): o foco volta ao chip
+    setNight(n.date);
+    const r = row != null ? tableRows(n, venue)[row] : null;
+    if (r) setOnly({ ids: new Set(r.ids), label: r.chip });
+    if (state.view !== 'map') showMap(); else writeHash();
+  }
+  // chip da noite no topo, ao lado do seletor de mapa
+  function renderNightChip() {
+    const n = night();
+    $('#night-chip').hidden = !n;
+    if (!n) return;
+    $('#nc-date').textContent = shortDate(n);
+    $('#nc-long').textContent = ` · ${n.title}`;
+    $('#nc-short').textContent = n.show ? ' · Show' : '';
+    $('#night-open').setAttribute('aria-label', `${longDate(n)}, ${n.title}: ver os valores da noite`);
+    $('#night-open').title = `${longDate(n)} · ${n.title}`;
+  }
+  $('#night-open').addEventListener('click', () => { if (state.night) openNight(state.night, { from: $('#night-open') }); });
+  $('#night-clear').addEventListener('click', () => setNight(null));
+
+  // filtro por uma linha da tabela (só os lugares daquele valor acesos), com chip removível no painel
+  function setOnly(f) {
+    const hadLevel = !!state.level;
+    state.only = f;
+    if (f) { state.level = null; state.kinds.clear(); }
+    renderOnly();
+    applyFilter();
+    // o nível saiu: a câmera deixa o enquadramento dele (os lugares acesos podem estar em outro nível)
+    if (f && hadLevel && state.view === 'map') fly(mapShot(), { duration: 1.5 });
+    const p = byId.get(state.selected);
+    if (p && !matches(p)) select(null);
+  }
+  function renderOnly() {
+    const chip = $('#only-chip');
+    chip.hidden = !state.only;
+    hotspotsEl.toggleAttribute('data-few', !!state.only && state.only.ids.size <= 12);
+    if (!state.only) return;
+    $('span', chip).textContent = state.only.label;
+    chip.setAttribute('aria-label', `Mostrando só ${state.only.label}. Mostrar todos os lugares`);
+  }
+  $('#only-chip').addEventListener('click', () => setOnly(null));
+
   // ── controles fixos ───────────────────────────────────────────────────
   const levelsEl = $('#levels');
   [{ id: '', label: 'Todos' }, ...[...venue.levels].reverse()].forEach((lv) => {
@@ -557,17 +817,23 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     levelsEl.append(b);
   });
   const legendEl = $('#legend');
-  for (const kind of KIND_ORDER) {
-    const cat = venue.categories[kind];
-    const count = places.filter((p) => p.kind === kind).length;
-    if (!cat || !count) continue; // categoria que este mapa não usa (ex.: sofá só no Standard 2 e no Show 3)
-    const b = el('button', { type: 'button' }, el('i'), `${cat.label} ${cat.capacity}`, el('b', { textContent: `×${count}` }));
-    b.style.setProperty('--c', cat.color);
-    b.dataset.kind = kind;
-    b.setAttribute('aria-label', `${cat.label} para ${cat.capacity} pessoas, ${count} no mapa`);
-    b.addEventListener('click', () => toggleKind(kind));
-    legendEl.append(b);
+  function renderLegend() {
+    legendEl.textContent = '';
+    for (const kind of KIND_ORDER) {
+      const cat = venue.categories[kind];
+      const count = places.filter((p) => p.kind === kind).length;
+      if (!cat || !count) continue; // categoria que este mapa não usa (ex.: sofá só no Standard 2 e no Show 3)
+      const cap = capacityOf(kind);
+      const b = el('button', { type: 'button' }, el('i'), `${cat.label} ${cap}`, el('b', { textContent: `×${count}` }));
+      b.style.setProperty('--c', cat.color);
+      b.dataset.kind = kind;
+      b.setAttribute('aria-label', `${cat.label} para ${cap} pessoas, ${count} no mapa`);
+      b.setAttribute('aria-pressed', String(state.kinds.has(kind)));
+      b.addEventListener('click', () => toggleKind(kind));
+      legendEl.append(b);
+    }
   }
+  renderLegend();
   const count = (pred) => places.filter(pred).length;
   const statsEl = $('#stats');
   [[count((p) => p.kind === 'suite'), 'Suíte'], [count((p) => p.kind.startsWith('lounge')), 'Lounges'], [count((p) => p.kind === 'sofa'), 'Sofás'],
@@ -581,12 +847,17 @@ export function createApp({ world, venue, flat = false, maps = null }) {
   $('.brand strong').addEventListener('click', showHero);
   let closeMapMenu = () => false;
   setupMapPicker();
-  $('#cta').addEventListener('click', () => showMap());
+  $('#cta').addEventListener('click', () => { if (state.night) setNight(null); showMap(); });   // mapa sem noite escolhida
   $('#p-view').addEventListener('click', () => { if (state.selected) openViewer(state.selected); });
   $('#p-thumb').addEventListener('click', () => { if (state.selected) openViewer(state.selected); });
   $('#recenter').addEventListener('click', () => { world.mapReset(); fly(mapShot(), { duration: 1.2 }); });
 
   addEventListener('keydown', (e) => {
+    // quadro da noite aberto: Esc fecha, Tab fica dentro dele, os atalhos do mapa (teto, Enter) não valem
+    if (state.sheet) {
+      if (e.key === 'Escape') { closeNight(); e.preventDefault(); } else if (e.key === 'Tab') trapFocus(e);
+      return;
+    }
     if (e.target instanceof HTMLInputElement) { if (e.key === 'Escape') closeList(); return; }
     if (e.key === 'Escape' && closeMapMenu()) return; // o menu de mapas aberto fecha antes de qualquer outra coisa
     if (state.viewer) {
@@ -614,21 +885,30 @@ export function createApp({ world, venue, flat = false, maps = null }) {
 
   // ── link direto: #lugar=L24 (e #lugar=L24&vista para abrir a vista) ────
   // (#mapa=show-3 na frente quando o mapa aberto não é o padrão: o link copiado abre o mesmo mapa)
+  // Noite: #noite=2027-01-08 abre a abertura com o quadro dela; com &entrar, &lugar=, &palco ou &bares, o mapa já com
+  // ela. Por isso, no mapa sem lugar escolhido, a noite vai com &entrar.
   function writeHash() {
+    if (state.view === 'loading') return;   // início ou troca de mapa: o # do link ainda vale
     const parts = [];
     if (maps && maps.current !== maps.defaultId) parts.push(`mapa=${maps.current}`);
-    if (state.view === 'map' && state.selected) parts.push(`lugar=${state.selected}`, ...(state.viewer ? ['vista'] : []));
-    else if (state.view === 'scene') parts.push(state.tab);
+    if (state.view === 'hero') { if (state.sheet) parts.push(`noite=${state.sheet}`); }
+    else {
+      if (state.night) parts.push(`noite=${state.night}`);
+      if (state.view === 'map' && state.selected) parts.push(`lugar=${state.selected}`, ...(state.viewer ? ['vista'] : []));
+      else if (state.view === 'scene') parts.push(state.tab);
+      else if (state.night) parts.push('entrar');
+    }
     const hash = parts.length ? `#${parts.join('&')}` : '';
     if (hash !== location.hash) { try { history.replaceState(null, '', hash || location.pathname + location.search); } catch { /* ambiente sem history */ } }
   }
   function readHash() {
     const t = hashTokens();
+    const night = linkNight && agenda?.find(linkNight) ? linkNight : null;   // noite do link (main.js já conferiu)
     const lugar = t.find((x) => /^lugar=[A-Za-z]\d+$/.test(x))?.slice(6).toUpperCase();
-    if (lugar && byId.has(lugar)) return { place: lugar, viewer: t.includes('vista') };
+    if (lugar && byId.has(lugar)) return { place: lugar, viewer: t.includes('vista'), night };
     const tab = t.find((x) => x === 'palco' || x === 'bares');
-    if (tab) return { tab };
-    return { enter: !!(maps && maps.enter) };
+    if (tab) return { tab, night };
+    return { enter: !!(maps && maps.enter), night };
   }
 
   // ── seletor de mapa (Standard 1, 2, 3, Show 3) ─────────────────────────
@@ -693,7 +973,14 @@ export function createApp({ world, venue, flat = false, maps = null }) {
     world.start();
     try { if (localStorage.getItem('vilajk-dia') === '1') setDay(true, { immediate: true }); } catch { /* sem armazenamento */ }
     { let on = true; try { on = localStorage.getItem('vilajk-pessoas') !== '0'; } catch { /* sem armazenamento */ } setPeople(on); }
+    renderAgenda(); labelHotspots();
     const link = readHash();
+    // noite do link: no mapa (lugar, aba ou &entrar) ela já vem ativa; sozinha, abre o quadro dela na abertura
+    if (link.night && (link.place || link.tab || link.enter)) {
+      setNight(link.night);
+      const r = linkRow != null ? tableRows(night(), venue)[linkRow] : null;
+      if (r) setOnly({ ids: new Set(r.ids), label: r.chip });
+    }
     if (link.place) {
       setRoof(true, { immediate: true });
       showMap({ instant: true });
@@ -712,8 +999,12 @@ export function createApp({ world, venue, flat = false, maps = null }) {
       world.flyTo('hero', { immediate: true });
       // Abertura: o salão aparece fechado e o teto abre sozinho, devagar, revelando o céu.
       setTimeout(() => { if (!roofTouched) setRoof(true, { duration: 9000 }); }, 1500);
+      if (link.night) openNight(link.night); else writeHash();   // limpa do # o que não valeu (noite que já passou etc.)
     }
   }
 
-  return { start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, setDay, setPeople, openList, closeList };
+  return {
+    start, state, select, openViewer, closeViewer, showMap, showHero, showScene, setLevel, toggleKind, setRoof, setDay, setPeople, openList, closeList,
+    openNight, closeNight, setNight, enterNight, setOnly, agenda,
+  };
 }

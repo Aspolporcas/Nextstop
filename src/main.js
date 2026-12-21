@@ -1,10 +1,12 @@
 // Ponto de entrada: monta o mundo 3D (ou o mapa 2D de reserva) e liga a interface.
 import house from './data/venue.json';
 import mapasData from './data/mapas.json';
+import agendaData from './data/agenda.json';
 import { createWorld } from './world/index.js';
 import { createFlatWorld } from './world-flat.js';
 import { createApp } from './app/app.js';
 import { createMaps } from './app/mapas.js';
+import { createAgenda } from './app/agenda.js';
 
 function toast(text, ms = 6000) {
   const node = document.getElementById('toast');
@@ -16,8 +18,11 @@ function toast(text, ms = 6000) {
 async function boot() {
   // mapa pedido no link (#mapa=show-3) ou na troca pelo seletor; a casa é a mesma, muda a distribuição dos lugares
   const maps = createMaps(house, mapasData);
+  const agenda = createAgenda(agendaData, { maps: maps.summary.map((m) => m.id), defaultMap: maps.defaultId });
   const pick = maps.requested();
-  const venue = maps.compose(pick.id);
+  // noite do link (#noite=2027-01-08): vale o mapa dela, mesmo com outro #mapa=; noite que não existe ou já passou é ignorada
+  const night = pick.night ? agenda.current(pick.night) : null;
+  const venue = maps.compose(night ? night.map : pick.id);
   if (pick.enter) document.getElementById('loader-text').textContent = `Montando o ${venue.meta.map}…`;
   const canvas = document.getElementById('gl');
   const force2d = new URLSearchParams(location.search).has('2d');
@@ -33,7 +38,10 @@ async function boot() {
     world = createFlatWorld({ canvas: fresh, venue });
     flat = true;
   }
-  const app = createApp({ world, venue, flat, maps: { ...maps, current: pick.id, enter: pick.enter } });
+  const app = createApp({
+    world, venue, flat, agenda, night: night ? night.date : null, row: night ? pick.row : null,
+    maps: { ...maps, current: venue.meta.mapId, enter: pick.enter },
+  });
   app.start();
   window.__world = world;
   window.__app = app;

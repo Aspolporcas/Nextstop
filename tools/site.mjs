@@ -27,6 +27,11 @@ const FINAL = url && url !== TESTE ? url : '';
 if (!url) url = TESTE;
 
 const NAME = 'Vila JK · Mapa imersivo', SHORT = 'Vila JK', BG = '#05060a';
+// noite de exemplo para os links do LEIA-ME: a primeira com show na agenda (sem agenda, os links de noite não entram)
+let NOITE = '';
+try { const ag = JSON.parse(await readFile(path.join(ROOT, 'src/data/agenda.json'), 'utf8')); NOITE = (ag.noites.find((n) => n.show) || ag.noites[0])?.data || ''; }
+catch { /* sem agenda */ }
+const DM = NOITE ? `${Number(NOITE.slice(8))}/${Number(NOITE.slice(5, 7))}` : '';
 
 let html = await readFile(path.join(ROOT, 'dist/index.html'), 'utf8');
 html = html.replace(/<meta name="claude:search"[^>]*>\n?/, '');
@@ -90,7 +95,7 @@ await browser.close();
 
 await writeFile(path.join(OUT, 'manifest.webmanifest'), JSON.stringify({
   name: NAME, short_name: SHORT, lang: 'pt-BR',
-  description: 'Escolha sua mesa ou lounge e veja, em 3D, a vista de cada local.',
+  description: 'Veja a agenda e os valores da Vila JK e escolha sua mesa ou lounge no mapa 3D.',
   start_url: './', scope: './', display: 'standalone', orientation: 'any',
   background_color: BG, theme_color: BG,
   icons: [
@@ -171,7 +176,8 @@ const passo2 = FINAL ? `2) PRÉVIA DO LINK (WhatsApp, Instagram, Facebook)
    sair do ar.`;
 const LEIA = `VILA JK · MAPA IMERSIVO — pacote para o site
 
-O que é: o mapa 3D da casa (lugares dos 4 mapas, vista 360° de cada local, teto, modo dia/noite).
+O que é: o mapa 3D da casa (agenda do mês com os valores de cada noite, lugares dos 4 mapas, vista 360°
+de cada local, teto, modo dia/noite).
 É um site estático: não precisa de banco de dados, PHP, WordPress nem instalação. O mapa inteiro está
 no index.html (~1 MB); os outros arquivos servem para ele abrir sem internet e virar "app" no celular.
 ${TESTE ? `Versão de teste no ar: ${TESTE}\n` : ''}
@@ -208,14 +214,20 @@ ${passo2}
    Ctrl + roda ou duplo clique.
 
 4) LINKS DIRETOS
-   O jeito mais fácil: abra o mapa, escolha o mapa e o lugar e copie o endereço da barra do navegador.
+   O jeito mais fácil: abra o mapa, escolha a noite, o mapa e o lugar e copie o endereço da barra do
+   navegador.
    ${PAG}#mapa=standard-2   abre no Mapa Standard 2 (também standard-3 e show-3)
    ${PAG}#lugar=L24         abre com o Lounge 24 escolhido (M55 = Mesa 55, S1 = Suíte,
                                          F32 = Sofá 32)
    ${PAG}#lugar=L24&vista   abre direto a vista 360° do Lounge 24
    ${PAG}#mapa=show-3&lugar=M101   os dois juntos
-   Os lugares mudam de um mapa para outro (a Mesa 101 só existe no Show 3; sofás só no Standard 2 e
-   no Show 3). Sem #mapa= vale o Standard 1; um lugar que não existe no mapa abre a tela inicial.
+${NOITE ? `   ${PAG}#noite=${NOITE}   abre a agenda com os valores de ${DM} (para o WhatsApp)
+   ${PAG}#noite=${NOITE}&entrar   abre o mapa dessa noite, com o valor de cada lugar
+   ${PAG}#noite=${NOITE}&lugar=L24   o mapa da noite com o Lounge 24 escolhido e o valor dele
+` : ''}   Os lugares mudam de um mapa para outro (a Mesa 101 só existe no Show 3; sofás só no Standard 2 e
+   no Show 3). Sem #mapa= vale o Standard 1; um lugar que não existe no mapa abre a tela inicial.${NOITE ? `
+   Com #noite= vale o mapa daquela noite. Uma noite que já passou (ou que não está na agenda) é
+   ignorada, e o link abre sem ela.` : ''}
 
 5) ATUALIZAÇÕES
    Quando chegar uma versão nova, substitua os arquivos da pasta${FINAL ? '' : ' e refaça o passo 2'}. Quem já abriu

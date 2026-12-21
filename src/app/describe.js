@@ -1,5 +1,7 @@
-// Textos derivados dos dados do mapa (nada aqui é inventado: tudo sai de venue.json).
+// Textos derivados dos dados do mapa (nada aqui é inventado: tudo sai de venue.json e, com uma noite escolhida, da
+// tabela de valores dela em agenda.json).
 import { CONFIG } from './config.js';
+import { placeTerms } from './agenda.js';
 
 const ARTICLE = { suite: 'a', lounge15: 'o', lounge10: 'o', sofa: 'o', mesa6: 'a', mesa4: 'a' };
 
@@ -31,26 +33,29 @@ export function createDescriber(venue) {
     });
   }
 
-  function describe(p) {
+  // night: noite ativa (agenda.js) ou null. Com ela, a capacidade é a da tabela da noite e entra o valor (price).
+  function describe(p, night = null) {
     const cat = venue.categories[p.kind];
     const pillar = pillarInView(p);
+    const { capacity, price } = placeTerms(night, p);
     return {
       kicker: `${levelLabel[p.level]} · ${cat.label}`,
       title: p.name,
       number: String(p.number),
-      capacity: `Até ${p.capacity} pessoas`,
-      desc: `Até ${p.capacity} pessoas · ${zone(p)}${pillar ? ' · tem um pilar na frente da vista do palco' : ''}`,
+      capacity: `Até ${capacity} pessoas`,
+      desc: `Até ${capacity} pessoas · ${zone(p)}${pillar ? ' · tem um pilar na frente da vista do palco' : ''}`,
+      price, // null sem noite; { state: ok | ask | soon, text, value, consume, aria }
       pillar,
       level: levelLabel[p.level],
       color: cat.color,
-      aria: `${p.name}, até ${p.capacity} pessoas, ${levelLabel[p.level].toLowerCase()}`,
+      aria: `${p.name}, até ${capacity} pessoas, ${levelLabel[p.level].toLowerCase()}${price ? `, ${price.aria}` : ''}`,
     };
   }
 
-  function bookingUrl(p) {
+  function bookingUrl(p, night = null) {
     const text = CONFIG.mensagem
       .replace('{lugar}', `${ARTICLE[p.kind]} ${p.name}`)
-      .replace('{pessoas}', p.capacity);
+      .replace('{pessoas}', placeTerms(night, p).capacity);
     return `https://wa.me/${CONFIG.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
   }
 

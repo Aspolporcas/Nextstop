@@ -2,7 +2,7 @@
 //   node build.mjs                 build de produção
 //   node build.mjs --serve         build + servidor local com rebuild automático (porta 5173)
 //   node build.mjs --entry src/x.js --html src/x.html --out dist/x.html   (páginas avulsas)
-import { build, context } from 'esbuild';
+import { build, context, transform } from 'esbuild';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -33,7 +33,8 @@ const options = {
 async function assemble(js) {
   const [html, css, font, logos] = await Promise.all([
     readFile(htmlPath, 'utf8'),
-    readFile(cssPath, 'utf8').catch(() => ''),
+    // CSS minificado no build de produção, como o JS (no --serve fica legível)
+    readFile(cssPath, 'utf8').catch(() => '').then(async (c) => (serve || !c ? c : (await transform(c, { loader: 'css', minify: true })).code)),
     readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'),
     readFile('src/brand/logo.json', 'utf8').then(JSON.parse).catch(() => ({})),
   ]);
