@@ -166,6 +166,8 @@ export function makeSky(U, CEIL) {
     uniforms: { uTime: U.time, uMoon: { value: moon }, uGain: U.skyK, uDay: U.day, uOut: U.out },
     vertexShader: 'varying vec3 vDir; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; }',
     fragmentShader: `varying vec3 vDir; uniform float uTime; uniform vec3 uMoon; uniform float uGain; uniform float uDay; uniform float uOut;
+      #define UOUT_H vec3(0.22, 0.75, 1.15)
+      #define UOUT_Z vec3(0.12, 0.6, 1.05)
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -195,13 +197,13 @@ export function makeSky(U, CEIL) {
         // modo dia: céu azul-claro com nuvens leves e o sol no lugar da lua (valores contidos: nada estourado)
         if (uDay > 0.001) {
           vec3 dcol = mix(vec3(0.62, 0.78, 0.95), vec3(0.20, 0.42, 0.80), smoothstep(0.0, 0.9, el));
-          // da rua (abertura): azul mais limpo e mais fundo já perto do horizonte, como na maquete
-          dcol = mix(dcol, mix(vec3(0.5, 0.68, 0.92), vec3(0.1, 0.3, 0.78), smoothstep(0.0, 0.45, el)), uOut);
+          // da rua (abertura): o céu liso, ciano, da maquete (#6fb9d6 no horizonte → #50a7cc no alto), sem nuvens nem sol
+          dcol = mix(dcol, mix(UOUT_H, UOUT_Z, smoothstep(0.0, 0.5, el)), uOut);
           float dc = noise(sp * 3.2 + vec2(uTime * 0.006, 0.0)) * 0.55 + noise(sp * 7.5 - vec2(0.0, uTime * 0.009)) * 0.3 + noise(sp * 17.0) * 0.15;
-          dcol = mix(dcol, vec3(1.0, 1.0, 0.98), smoothstep(0.52, 0.78, dc) * 0.85);
-          float sun = smoothstep(0.03, 0.022, ang);
+          dcol = mix(dcol, vec3(1.0, 1.0, 0.98), smoothstep(0.52, 0.78, dc) * 0.85 * (1.0 - uOut));
+          float sun = smoothstep(0.03, 0.022, ang) * (1.0 - uOut);
           dcol = mix(dcol, vec3(1.9, 1.75, 1.4), sun);
-          dcol += vec3(1.0, 0.9, 0.7) * (0.22 * exp(-ang * 9.0) + 0.5 * exp(-ang * 40.0)) * (1.0 - sun);
+          dcol += vec3(1.0, 0.9, 0.7) * (0.22 * exp(-ang * 9.0) + 0.5 * exp(-ang * 40.0)) * (1.0 - sun) * (1.0 - uOut);
           col = mix(col, dcol * 0.9, uDay);
         }
         gl_FragColor = vec4(clamp(col * uGain, 0.0, 16.0), 1.0);
