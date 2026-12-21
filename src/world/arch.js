@@ -8,6 +8,7 @@ import { buildBares } from './bares.js';
 
 export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
 export const CUT = 3.7;       // altura do corte tipo maquete na vista de cima
+export const GROUND_Y = -1.2; // chão da cidade, fora do prédio (rua e calçada da fachada ficam logo acima: fachada.js)
 // Marcas no uv do material brilhante (M.gloss não usa textura; fora de 0..1 nenhuma outra peça cai aí), lidas em materials.js:
 export const CHECKER_UV = [2, 0]; // casas brancas do xadrez do palco (esmaecem no mapa)
 export const INOX_UV = [3, 0];    // tubos de inox do corrimão (à noite pegam um brilho da cor da cena, como no vídeo v4_1)
@@ -521,7 +522,7 @@ export function buildArch(venue, M) {
     for (let i = 0; i < p.count; i++) { const [u, v] = lmUV(p.getX(i), p.getZ(i)); uv.setXY(i, u, v); }
   }
   // o chão externo fica no nível da rua (fachada.js): de cima não muda nada; de fora não aparece acima da calçada
-  ground.position.y = -1.2; ground.updateMatrix(); ground.frustumCulled = false; ground.matrixAutoUpdate = false; group.add(ground); out.ground = ground;
+  ground.position.y = GROUND_Y; ground.updateMatrix(); ground.frustumCulled = false; ground.matrixAutoUpdate = false; group.add(ground); out.ground = ground;
   group.add(ceilG, rig);
   out.meshes = meshes;
   };

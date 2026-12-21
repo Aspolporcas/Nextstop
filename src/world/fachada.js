@@ -1,20 +1,24 @@
 // Fachada externa e entorno (maquete do arquiteto): parede grafite com a cornija de LED vermelho no alto, bloco do logo
 // que avança, portas pretas duplas (puxadores brancos em "⊔"), patamar elevado com canteiros e escadas de corrimão laranja,
-// árvore grande, calçada, rua e, ao fundo, prédios de vidro e os vizinhos de cada lado.
+// árvore grande, calçada, rua e, ao fundo, prédios de vidro e o anexo de telhado inclinado à direita.
 // Tudo é montado num referencial LOCAL da fachada — u ao longo dela (esquerda → direita de quem olha da rua), y para cima,
 // w para fora (em direção à rua; w = 0 é a face da parede) — e levado ao mundo por frameFachada(). Para trocar o lado da
 // rua basta mudar FACHADA.LADO: a parede vai para além da parte mais saliente daquele lado (nichos inclusive) e o
 // desenho (LAYOUT) se estica no comprimento dele.
-// Custo: 4 draw calls próprias (corpo, folhagem, prédios, LEDs). Na vista de cima a árvore some (folhas caem uma a uma,
-// o tronco recolhe) e os prédios afundam no chão, pelo corte (uCut); rua e calçada esmaecem para o fundo do mapa (uMapMix).
+// A fachada é térrea e baixa como na maquete (TOPO < pé-direito do salão). Vista de fora, o salão fica escondido (index.js)
+// ou cortado rente ao topo dela, e a cúpula desce junto e pousa logo atrás da cornija (materials.js, uDomeDrop).
+// Custo: 4 draw calls próprias (corpo, folhagem, prédios, LEDs), nenhuma no mapa. Na ida para a vista de cima a árvore
+// recolhe (folhas caem uma a uma, galhos voltam para o pé), os prédios e a fachada afundam no chão e tudo esmaece para o
+// fundo do mapa (uCut/uMapMix): nada daqui tapa os lugares e no mapa nada é desenhado.
 import * as THREE from 'three';
 import { Geo, rgb, rng, clamp } from './util.js';
 import { drawLogo, LOGOS } from '../brand/logo.js';
+import { GROUND_Y } from './arch.js';
 
 export const FACHADA = {
   LADO: 'sul',       // lado do prédio que dá para a rua: 'sul' (z+, embaixo no mapa), 'norte', 'leste' ou 'oeste'
   RECUO: 0.45,       // folga entre a parte mais saliente do prédio (no sul, o nicho do bar do fundo) e a parede (m)
-  TOPO: 9.2,         // topo da cornija = pé-direito do salão: a fachada esconde o interior e a cúpula aparece por cima
+  TOPO: 6.0,         // topo da cornija (~2,2 × a altura das portas, como na maquete); a cúpula aparece logo atrás dela
   CORNIJA: 0.5,      // altura da aba da cornija
   ABA: 1.35,         // quanto a cornija avança além da parede
   BLOCO: 0.9,        // quanto o bloco do logo avança
@@ -23,7 +27,8 @@ export const FACHADA = {
   RUA_Y: -1.1,       // nível da rua (meio-fio de 15 cm)
   CALCADA: 4.0,      // largura da calçada da frente
   RUA: 14.0,         // largura da rua
-  CHAO_Y: -1.2,      // chão da cidade (arch.js baixa o plano do chão externo para cá)
+  CHAO_Y: GROUND_Y,  // chão da cidade (o plano do chão externo de arch.js)
+  PORTA: 2.7,        // altura das portas
 };
 
 // Desenho ao longo da fachada, em metros a partir da ponta esquerda, para o comprimento do lado sul (67,35 m); em outro
@@ -31,8 +36,8 @@ export const FACHADA = {
 export const LAYOUT = {
   L: 67.35,
   bloco: [27.0, 35.4],                 // bloco do logo (avança FACHADA.BLOCO)
-  logo: [27.75, 32.35, 4.6],           // VILA JK no bloco: u0, u1 e altura do centro
-  arvore: [37.7, 2.35],                // tronco da árvore: u e w (no canteiro da frente)
+  logo: [27.6, 30.2, 2.95],            // VILA JK no bloco (pequeno, à esquerda, na altura do alto das portas): u0, u1, altura
+  arvore: [37.7, 2.35],                // tronco da árvore: u e w (no canteiro da frente; a luz do pé, em camera.js, acompanha)
   portas: [[8.0, 2], [23.3, 3], [47.4, 2], [59.6, 2]],
   escadas: [[8.0, 4.4, false], [23.3, 5.2, true], [47.4, 4.6, true], [59.6, 3.8, false]],
   guarda: [[0.5, 5.4], [10.6, 20.3], [62.0, 66.6]], // guarda-corpo laranja atrás do canteiro
@@ -65,8 +70,29 @@ export function frameFachada(venue, lado = FACHADA.LADO) {
   u0 -= 0.4; u1 += 0.4;
   const k = (u1 - u0) / LAYOUT.L;
   const matrix = new THREE.Matrix4().set(R[0], 0, O[0], O[0] * w0, 0, 1, 0, 0, R[1], 0, O[1], O[1] * w0, 0, 0, 0, 1);
+  // frente do prédio vista da rua: para cada u, o w (local, negativo) da parede do salão ou do nicho mais saliente. Em trechos
+  // de 0,25 m, juntando os iguais: [ua, ub, w]. O vão entre a fachada e o salão (piso, laje e retornos) vai só até ali.
+  const toL = ([x, z]) => [x * R[0] + z * R[1], x * O[0] + z * O[1] - w0];
+  const edges = venue.outline.map((p, i, a) => [toL(p), toL(a[(i + 1) % a.length])]);
+  const rects = [...venue.bars, ...venue.exits].map((r) => { const c = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([sx, sz]) => toL([r.x + sx * r.w, r.z + sz * r.d])); return [Math.min(...c.map((q) => q[0])), Math.max(...c.map((q) => q[0])), Math.max(...c.map((q) => q[1]))]; });
+  const frontAt = (u) => {
+    let w = -Infinity;
+    for (const [a, b] of edges) { const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]); if (hi - lo > 1e-6 && u >= lo && u <= hi) w = Math.max(w, a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0])); }
+    for (const [ra, rb, rw] of rects) if (u >= ra && u <= rb) w = Math.max(w, rw);
+    return w;
+  };
+  const front = [];
+  { const ST = 0.25, n = Math.ceil((u1 - u0) / ST), ws = [];
+    for (let i = 0; i < n; i++) ws.push(frontAt(u0 + (i + 0.5) * ST));
+    // pontas (além do prédio): o valor válido mais perto
+    const fst = ws.findIndex(isFinite), lst = ws.length - 1 - [...ws].reverse().findIndex(isFinite);
+    for (let i = 0; i < n; i++) if (!isFinite(ws[i])) ws[i] = ws[i < fst ? fst : lst];
+    for (let i = 0; i < n; i++) {
+      const ua = u0 + i * ST, ub = Math.min(u1, ua + ST), prev = front[front.length - 1];
+      if (prev && Math.abs(prev[2] - ws[i]) < 0.01) prev[1] = ub; else front.push([ua, ub, ws[i]]);
+    } }
   return {
-    lado, O, R, w0, u0, u1, k, matrix,
+    lado, O, R, w0, u0, u1, k, matrix, front,
     at: (s) => u0 + s * k,                                                     // posição do LAYOUT → u
     P: (u, y, w) => new V3(R[0] * u + O[0] * (w0 + w), y, R[1] * u + O[1] * (w0 + w)), // local → mundo
     local: (p) => ({ u: p.x * R[0] + p.z * R[1], w: p.x * O[0] + p.z * O[1] - w0, y: p.y }),
@@ -297,6 +323,19 @@ function towerGeo() {
 const FRAME_GLSL = `
   uniform vec4 uFr; uniform float uFw;
   vec2 locUW(vec3 p){ return vec2(dot(p.xz, uFr.xy), dot(p.xz, uFr.zw) - uFw); }`;
+// ida para a vista de cima: a fachada (tudo acima do patamar) afunda no chão mais depressa do que o plano de corte desce,
+// então ela nunca é cortada (nada de tampa nem de laje sumindo de uma vez) e no mapa sobra só um risco que esmaece
+const SINK_GLSL = `
+  float facSink(float cut){ return mix(1.0, 0.06, smoothstep(0.45, 0.85, cut)); }
+  float towerSink(float cut){ return 1.0 - smoothstep(0.03, 0.55, cut); }`;
+// fundo do mapa, igual ao do chão externo (materials.js, M.ground): halo da base da maquete à noite, papel de dia
+const MAPBG_GLSL = `
+  vec3 mapBg(vec3 p, sampler2D nz, float day, vec3 paper){
+    float gg = smoothstep(1.0, 0.2, length((p.xz - vec2(-1.0, 0.5)) / vec2(60.0, 44.0)));
+    vec2 gr = abs(fract(p.xz / 5.0) - 0.5); float gl = smoothstep(0.486, 0.5, max(gr.x, gr.y));
+    float gn = texture2D(nz, p.xz * 0.045).g;
+    return mix(gg * (vec3(0.02, 0.032, 0.042) * (0.7 + 0.6 * gn) + vec3(0.014, 0.024, 0.03) * gl), paper, day);
+  }`;
 // sombra suave da copa (elipsoide uTreeC/uTreeR, mundo) sobre um ponto, ao longo do sol; manchada pelo ruído (vãos entre folhas)
 const TREE_SHADOW_GLSL = `
   uniform vec3 uTreeC; uniform vec3 uTreeR; uniform vec3 uSunW;
@@ -318,35 +357,45 @@ function bodyMaterial(U, F, T, tree) {
     Object.assign(s.uniforms, {
       uDay: U.day, uMapMix: U.mapMix, uCut: U.cut, uNoise: U.noise, uPaper: U.paper, uAtlas: { value: T.logo },
       uFr: { value: new THREE.Vector4(F.R[0], F.R[1], F.O[0], F.O[1]) }, uFw: { value: F.w0 },
-      uTreeC: { value: tree.c }, uTreeR: { value: tree.r }, uSunW: { value: F.sun }, uTreeBase: { value: tree.base.y },
-      uFac: { value: new THREE.Vector4(FACHADA.TOPO - FACHADA.CORNIJA, FACHADA.ABA, FACHADA.BLOCO, 0) },
-      uBlock: { value: new THREE.Vector2(F.bloco[0], F.bloco[1]) },
+      uTreeC: { value: tree.c }, uTreeR: { value: tree.r }, uSunW: { value: F.sun }, uTreeBase: { value: tree.base.y }, uTreeBaseW: { value: tree.base },
+      uFac: { value: new THREE.Vector4(FACHADA.TOPO - FACHADA.CORNIJA, FACHADA.ABA, FACHADA.BLOCO, FACHADA.PATAMAR) },
+      uBlock: { value: new THREE.Vector2(F.bloco[0], F.bloco[1]) }, uSpan: { value: new THREE.Vector2(F.u0, F.u1) },
     });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aExtra; varying vec3 vWp; varying vec2 vK; varying vec2 vLuv; uniform float uCut; uniform float uTreeBase;')
+      .replace('#include <common>', `#include <common>
+        attribute vec2 aExtra; varying vec3 vWp; varying vec2 vK; varying vec2 vLuv; uniform float uCut; uniform vec3 uTreeBaseW;
+        ${SINK_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vK = aExtra; vLuv = uv;
-        // madeira da árvore (grupo 1): recolhe para o canteiro na ida para a vista de cima
-        if (aExtra.x > 9.5) transformed.y = uTreeBase + (transformed.y - uTreeBase) * (1.0 - smoothstep(0.22, 0.62, uCut));
+        // ida para a vista de cima: a madeira da árvore (grupo 1) recolhe inteira para o pé (em 3D: no mapa não sobra risco
+        // deitado); o resto acima do patamar afunda. O corpo já está em coordenadas de mundo.
+        if (aExtra.x > 9.5) transformed = mix(transformed, uTreeBaseW, smoothstep(0.22, 0.62, uCut));
+        else if (transformed.y > 0.0) transformed.y *= facSink(uCut);
         vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
+      .replace('#include <clipping_planes_fragment>', '') // não é cortada: afunda (o plano de corte de fora fica rente ao topo dela)
       .replace('#include <common>', `#include <common>
         varying vec3 vWp; varying vec2 vK; varying vec2 vLuv; uniform float uDay; uniform float uMapMix; uniform sampler2D uNoise; uniform sampler2D uAtlas; uniform vec3 uPaper;
-        uniform vec4 uFac; uniform vec2 uBlock; uniform float uTreeBase;
+        uniform vec4 uFac; uniform vec2 uBlock; uniform vec2 uSpan; uniform float uTreeBase;
         ${FRAME_GLSL}
         ${TREE_SHADOW_GLSL}
+        ${MAPBG_GLSL}
         float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float kindIs(float k){ return 1.0 - step(0.5, abs(mod(vK.x, 10.0) - k)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 fUW = locUW(vWp); float fKind = mod(vK.x, 10.0);
         float fN = texture2D(uNoise, vec2(fUW.x, vWp.y + fUW.y) * 0.11).g, fN2 = texture2D(uNoise, vec2(fUW.x, fUW.y + vWp.y) * 0.9).g;
         diffuseColor.rgb *= 0.9 + 0.2 * fN;
-        // calçada: placas de 0,6 m com junta e tom de cada placa
-        if (kindIs(2.0) > 0.5) { vec2 t = fUW / 0.6, j = abs(fract(t) - 0.5); float jn = smoothstep(0.47, 0.5, max(j.x, j.y));
-          diffuseColor.rgb *= (0.86 + 0.22 * hash2(floor(t))) * (1.0 - 0.45 * jn) * (0.9 + 0.2 * fN2); }
-        // patamar: pedra em placas de 1,2 × 0,6 m
-        if (kindIs(9.0) > 0.5) { vec2 t = fUW / vec2(1.2, 0.6), j = abs(fract(t) - 0.5); float jn = smoothstep(0.475, 0.5, max(j.x, j.y));
-          diffuseColor.rgb *= (0.85 + 0.25 * hash2(floor(t))) * (1.0 - 0.5 * jn); }
+        // calçada: placas de 0,6 m com junta e tom de cada placa. Junta antisserrilhada (fwidth) e apagada quando fica
+        // menor que ~1 px (de longe virava fileiras de pontinhos); junto ao muro do patamar, sombra de contato
+        if (kindIs(2.0) > 0.5) { vec2 t = fUW / 0.6, j = abs(fract(t) - 0.5); float a = fwidth(t.x) + fwidth(t.y);
+          float jn = smoothstep(0.47 - a, 0.5 - a, max(j.x, j.y)) * (1.0 - smoothstep(0.15, 0.4, a));
+          float d = fUW.y - uFac.w, ao = 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.9, d)) * step(-0.01, d) * step(uSpan.x, fUW.x) * step(fUW.x, uSpan.y);
+          diffuseColor.rgb *= (0.86 + 0.22 * hash2(floor(t))) * (1.0 - 0.45 * jn) * (0.9 + 0.2 * fN2) * ao; }
+        // patamar: pedra em placas de 1,2 × 0,6 m (junta como a da calçada); escurece junto à parede
+        if (kindIs(9.0) > 0.5) { vec2 t = fUW / vec2(1.2, 0.6), j = abs(fract(t) - 0.5); float a = fwidth(t.x) + fwidth(t.y);
+          float jn = smoothstep(0.475 - a, 0.5 - a, max(j.x, j.y)) * (1.0 - smoothstep(0.15, 0.4, a));
+          diffuseColor.rgb *= (0.85 + 0.25 * hash2(floor(t))) * (1.0 - 0.5 * jn) * mix(0.6, 1.0, smoothstep(0.0, 0.7, fUW.y)); }
         // asfalto: grão fino e manchas
         if (kindIs(3.0) > 0.5) diffuseColor.rgb *= (0.72 + 0.5 * fN2) * (0.85 + 0.3 * texture2D(uNoise, fUW * 0.031).g);
         // casca: listras verticais
@@ -386,20 +435,22 @@ function bodyMaterial(U, F, T, tree) {
           e += diffuseColor.rgb * vec3(0.07, 0.075, 0.09);                                                   // brilho difuso da cidade
           // bloco do logo: luz rasante de cima (sob a aba), o VILA JK escuro se lê sobre o cinza claro
           float onBlock = step(0.4, facing) * step(uFac.z - 0.05, fUW.y) * step(fUW.y, uFac.z + 0.05) * step(uBlock.x, fUW.x) * step(fUW.x, uBlock.y);
-          e += onBlock * diffuseColor.rgb * vec3(1.0, 0.86, 0.7) * 0.6 * exp(-(uFac.x - vWp.y) / 3.2);
+          e += onBlock * diffuseColor.rgb * vec3(1.0, 0.86, 0.7) * 0.25 * exp(-(uFac.x - vWp.y) / 1.6); // rasante: some para baixo
           float soffit = step(up, -0.5) * step(abs(vWp.y - uFac.x), 0.06);
           e += vec3(1.0, 0.1, 0.035) * soffit * (0.05 + 0.5 * smoothstep(0.0, uFac.y, fUW.y));
           e += vec3(1.0, 0.07, 0.02) * 0.012 * step(0.5, up) * (1.0 - smoothstep(3.0, 9.0, fUW.y)) * smoothstep(1.0, 3.0, fUW.y); // reflexo na calçada
           e += vec3(1.0, 0.6, 0.3) * vK.y * 0.22;                                                           // LED dos degraus
           e += kindIs(4.0) * vec3(1.0, 0.25, 0.04) * (0.07 + 0.3 * vK.y);                                  // corrimão laranja
-          e += kindIs(1.0) * vec3(0.03, 0.018, 0.009) * (0.3 + 0.7 * smoothstep(0.2, 2.8, vWp.y));           // portas: luz quente lá dentro
+          e += kindIs(1.0) * vec3(0.008, 0.005, 0.003) * (0.3 + 0.7 * smoothstep(0.2, 2.6, vWp.y));         // portas: vidro preto, só um reflexo quente
           e += kindIs(5.0) * vec3(1.0, 0.55, 0.25) * 0.05 * exp(-(vWp.y - uTreeBase) / 3.5);             // tronco: luz subindo
           totalEmissiveRadiance += e * (1.0 - uDay) * (1.0 - 0.6 * uMapMix);
         }`)
       .replace('#include <opaque_fragment>', `
-        // vista de cima: rua e calçada viram o fundo do mapa (escuro à noite, papel de dia)
-        { float g = kindIs(2.0) + kindIs(3.0) + kindIs(7.0) + kindIs(9.0); vec3 bg = mix(vec3(0.006, 0.009, 0.012), uPaper * 0.94, uDay);
-          outgoingLight = mix(outgoingLight, bg, uMapMix * mix(0.35, 0.9, clamp(g, 0.0, 1.0))); }
+        // vista de cima: chão (rua, calçada, terra, patamar) vira o fundo do mapa — o mesmo do chão externo, sem costura — e o
+        // resto esmaece até sumir nele no fim do voo (no mapa o corpo nem é desenhado: apply)
+        { float g = clamp(kindIs(2.0) + kindIs(3.0) + kindIs(7.0) + kindIs(9.0), 0.0, 1.0);
+          float k = uMapMix * mix(mix(0.35, 1.0, g), 1.0, smoothstep(0.6, 0.97, uMapMix));
+          outgoingLight = mix(outgoingLight, mapBg(vWp, uNoise, uDay, uPaper), k); }
         if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);
         outgoingLight = clamp(outgoingLight, vec3(0.0), vec3(8.0));
         #include <opaque_fragment>`);
@@ -409,7 +460,8 @@ function bodyMaterial(U, F, T, tree) {
 }
 
 function foliageMaterial(U, F, tex, tree) {
-  const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
+  // alpha-to-coverage: com MSAA (degraus cheios) a borda dos cartões sai suave contra o céu; sem MSAA vira alpha test 0,5
+  const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
   m.envMapIntensity = 0.2;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDay: U.day, uMapMix: U.mapMix, uCut: U.cut, uTime: U.time, uNoise: U.noise,
@@ -425,10 +477,13 @@ function foliageMaterial(U, F, tex, tree) {
           float k = 1.0 - smoothstep(0.08 + 0.3 * aR.x, 0.16 + 0.3 * aR.x, uCut);
           transformed = aC + (transformed - aC) * k;
         } else {
+          // touceiras: balanço leve; na ida para a vista de cima encolhem para o centro
           transformed.x += sin(uTime * 1.3 + aR.x * 9.0 + aC.z) * 0.05 * max(0.0, position.y - aC.y);
+          transformed = aC + (transformed - aC) * (1.0 - smoothstep(0.35, 0.8, uCut));
         }
         vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
     s.fragmentShader = s.fragmentShader
+      .replace('#include <clipping_planes_fragment>', '') // não é cortada: a copa recolhe
       .replace('#include <common>', `#include <common>
         varying vec3 vWp; varying float vGrp; uniform float uDay; uniform float uMapMix; uniform sampler2D uNoise;
         ${TREE_SHADOW_GLSL}`)
@@ -461,16 +516,23 @@ function foliageMaterial(U, F, tex, tree) {
   return m;
 }
 
-// LEDs: de noite acesos (bloom); de dia a faixa é pintura vermelha (o LED apagado some na luz do dia)
+// LEDs: de noite acesos (bloom); de dia a faixa é pintura vermelha (o LED apagado some na luz do dia). Na ida para a vista
+// de cima afundam junto com a fachada (e as luzes de obstáculo com os prédios) e apagam antes de sumir (apply).
 function ledMaterial(U) {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uDay = U.day;
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay;')
+    s.uniforms.uDay = U.day; s.uniforms.uCut = U.cut;
+    const CH = FACHADA.CHAO_Y.toFixed(2);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uCut;\n${SINK_GLSL}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if (transformed.y > 20.0) transformed.y = ${CH} + (transformed.y - (${CH})) * towerSink(uCut); // topo dos prédios
+        else if (transformed.y > 0.0) transformed.y *= facSink(uCut);`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay; uniform float uCut;')
+      .replace('#include <clipping_planes_fragment>', '')
       .replace('#include <color_fragment>', `#include <color_fragment>
         { float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
           vec3 paint = diffuseColor.rgb / max(mx, 1e-3) * vec3(0.62, 0.5, 0.5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, paint, uDay * 0.85); }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, paint, uDay * 0.85) * (1.0 - smoothstep(0.3, 0.58, uCut)); }`);
   };
   m.customProgramCacheKey = () => 'fachada-led';
   return m;
@@ -499,7 +561,7 @@ function towerMaterial(U, F) {
           vec2 g = vec2(vQ.x / vT.w, vQ.y / vT.z), cid = floor(g), f = fract(g), fw = fwidth(g);
           float aa = smoothstep(0.25, 0.7, max(fw.x, fw.y)); // janela menor que ~2 px: usa a média (sem cintilar)
           // máscara de vidro: montante fino e laje (faixa) entre andares; estilo 1 tem faixas largas, 2 montantes largos
-          float mw = style > 1.5 ? 0.16 : 0.05, sw = style > 0.5 && style < 1.5 ? 0.36 : 0.12;
+          float mw = style > 1.5 ? 0.16 : 0.09, sw = style > 0.5 && style < 1.5 ? 0.36 : 0.12;
           vec2 e = max(fw, vec2(1e-4));
           float gx = smoothstep(mw - e.x, mw + e.x, f.x) * smoothstep(mw - e.x, mw + e.x, 1.0 - f.x);
           float gy = smoothstep(sw - e.y, sw + e.y, f.y);
@@ -517,21 +579,25 @@ function towerMaterial(U, F) {
           vec3 frameD = (style > 1.5 ? vec3(0.42, 0.43, 0.45) : vec3(0.55, 0.57, 0.6)) * (0.42 + 0.6 * lamb);
           vec3 dayC = mix(frameD, glassD, glassM);
           vec3 plaster = vec3(0.2, 0.2, 0.2) * (0.45 + 0.75 * lamb);
-          if (style > 2.5) { // reboco (vizinhos): janelas pequenas e escuras
-            float wn = step(0.35, f.x) * step(f.x, 0.65) * step(0.3, f.y) * step(f.y, 0.75) * step(1.0, cid.y);
+          float plain = step(4.5, style); // estilo 5: reboco liso, sem janela (o anexo, como na maquete)
+          if (style > 2.5) { // reboco: janelas pequenas e escuras (casas de máquinas)
+            float wn = step(0.35, f.x) * step(f.x, 0.65) * step(0.3, f.y) * step(f.y, 0.75) * step(1.0, cid.y) * (1.0 - plain);
             dayC = mix(plaster, vec3(0.06, 0.07, 0.08), wn * (1.0 - aa) * 0.85);
           }
           dayC = mix(dayC, vec3(0.38, 0.38, 0.37) * (0.55 + 0.5 * lamb), roof);
-          // ---- noite: fachada escura, janelas acesas esparsas (algumas faixas de andares inteiros), quentes e frias
-          float h1 = th(cid * vec2(1.0, 1.0) + seed * 13.1), fl = th(vec2(cid.y, seed));
-          float lit = step(0.87 - 0.3 * step(0.9, fl), h1) * step(0.5, cid.y);
-          vec3 wc = mix(vec3(1.0, 0.72, 0.42), vec3(0.72, 0.85, 1.0), step(0.55, th(cid * 1.7 + seed)));
-          float li = 0.22 + 0.45 * th(cid * 3.1 + seed);
-          vec3 glassN = vec3(0.004, 0.006, 0.009) + wc * li * lit;
-          vec3 avgN = vec3(0.004, 0.006, 0.009) + vec3(0.85, 0.75, 0.6) * 0.42 * 0.24;
+          // ---- noite: escritório de vidro — andares acesos em faixas (blocos de 5 janelas, ~70% delas acesas) e poucas
+          // janelas avulsas; o vidro reflete de leve o céu (mais na borda, fresnel), o que separa um prédio do outro
+          float h1 = th(cid * vec2(1.0, 1.0) + seed * 13.1), fl = th(vec2(cid.y, seed)), blk = th(vec2(floor(cid.x / 5.0) + seed * 5.0, cid.y));
+          float lit = max(step(0.93, h1), step(0.8, fl) * step(0.3, blk) * step(0.15, h1)) * step(0.5, cid.y);
+          vec3 wc = mix(vec3(1.0, 0.72, 0.42), vec3(0.72, 0.85, 1.0), step(0.55, th(vec2(cid.y, seed * 3.7) + floor(cid.x / 5.0))));
+          float li = 0.22 + 0.4 * th(cid * 3.1 + seed);
+          vec3 skyN = vec3(0.03, 0.04, 0.062) * (0.35 + 0.65 * smoothstep(-0.1, 0.7, re));
+          float fr = 0.25 + 0.75 * pow(1.0 - max(dot(N, Vd), 0.0), 3.0);
+          vec3 glassN = vec3(0.004, 0.006, 0.009) + skyN * fr + wc * li * lit;
+          vec3 avgN = vec3(0.004, 0.006, 0.009) + skyN * fr + vec3(0.85, 0.75, 0.6) * 0.42 * 0.18;
           glassN = mix(glassN, avgN, aa);
-          vec3 nightC = mix(vec3(0.006, 0.007, 0.009), glassN, glassM);
-          if (style > 2.5) nightC = vec3(0.006, 0.006, 0.007) + vec3(1.0, 0.7, 0.4) * 0.25 * step(0.35, f.x) * step(f.x, 0.65) * step(0.3, f.y) * step(f.y, 0.75) * step(0.9, h1) * (1.0 - aa);
+          vec3 nightC = mix(vec3(0.007, 0.008, 0.01) + skyN * 0.35 * fr, glassN, glassM);
+          if (style > 2.5) nightC = vec3(0.006, 0.006, 0.007) + vec3(1.0, 0.7, 0.4) * 0.25 * step(0.35, f.x) * step(f.x, 0.65) * step(0.3, f.y) * step(f.y, 0.75) * step(0.9, h1) * (1.0 - aa) * (1.0 - plain);
           nightC = mix(nightC, vec3(0.005), roof);
           diffuseColor.rgb = mix(nightC, dayC, uDay);
         }`);
@@ -541,7 +607,7 @@ function towerMaterial(U, F) {
 }
 
 // ------------------------------------------------------------------ montagem
-export function buildFachada(venue, arch, M, U) {
+export function buildFachada(venue, U) {
   const F = frameFachada(venue);
   F.sun = F.dir(SUN_LOCAL.x, SUN_LOCAL.y, SUN_LOCAL.z);
   const k = F.k, at = F.at, T = FACHADA.TOPO, yb = T - FACHADA.CORNIJA, CY = FACHADA.CALCADA_Y, RY = FACHADA.RUA_Y;
@@ -553,7 +619,7 @@ export function buildFachada(venue, arch, M, U) {
   F.bloco = [at(LAYOUT.bloco[0]), at(LAYOUT.bloco[1])];
 
   // ---------------- portas: recortes na parede, nicho de 25 cm, vidro preto, montantes e puxadores brancos "⊔"
-  const DW = 2.1, DH = 3.0, DR = 0.25;
+  const DW = 2.1, DH = FACHADA.PORTA, DR = 0.25;
   const holes = LAYOUT.portas.map(([s, n]) => { const c = at(s), wd = n * DW + (n - 1) * 0.22; return { u0: c - wd / 2, u1: c + wd / 2, y0: 0, y1: DH, n, c }; });
   for (const h of holes) {
     kind(K.matte);
@@ -577,8 +643,8 @@ export function buildFachada(venue, arch, M, U) {
     }
   }
 
-  // ---------------- parede (grafite), bloco do logo, retornos nas pontas e a espessura (tampa no corte do mapa)
-  const [b0, b1] = F.bloco, BW = FACHADA.BLOCO, CUTY = 3.7 - 0.012;
+  // ---------------- parede (grafite), bloco do logo, retornos nas pontas, vão até o salão e cornija
+  const [b0, b1] = F.bloco, BW = FACHADA.BLOCO;
   kind(K.matte);
   wallHoles(G, u0, b0, 0, -0.05, yb, holes, C.wall);
   wallHoles(G, b1, u1, 0, -0.05, yb, holes, C.wall);
@@ -590,15 +656,19 @@ export function buildFachada(venue, arch, M, U) {
     G.wall([l0, BW], [l1, BW], y1, yb, true, C.block); G.wall([l0, BW], [l1, BW], -0.05, y0, true, C.block);
     kind(K.logo); G.wall([l0, BW], [l1, BW], y0, y1, true, C.block, 0, 1, 0, 1); kind(K.matte);
   }
-  // retornos nas pontas (a esquerda olha para −u, a direita para +u), até o vão entre a fachada e o salão
-  G.wall([u0, -9], [u0, 0], CY - 0.02, yb, true, C.wall); G.wall([u1, 0], [u1, -9], CY - 0.02, yb, true, C.wall);
-  G.flat([[u0, -0.35], [u1, -0.35], [u1, 0], [u0, 0]], CUTY, true, C.cornice);             // espessura da parede (aparece no corte)
-  G.flat([[b0, 0], [b1, 0], [b1, BW], [b0, BW]], CUTY, true, C.cornice);
-  kind(K.soil); G.flat([[u0, -9], [u1, -9], [u1, -0.35], [u0, -0.35]], -0.03, true, C.cornice); kind(K.matte); // piso do vão entre a fachada e o salão
-  // cornija: aba de 50 cm que avança 1,35 m; frente com a faixa de LED (malha L); por cima, telhado escuro
+  // vão entre a fachada e o salão: piso, laje no topo e retornos nas pontas vão só até a frente do prédio (F.front), um
+  // palmo para dentro da parede dele — nada passa por cima do salão (no voo a laje não cobre os lugares da faixa sul)
+  const wIn = (w) => w - 0.12;
+  const wL = wIn(F.front[0][2]), wR = wIn(F.front[F.front.length - 1][2]);
+  G.wall([u0, wL], [u0, 0], CY - 0.02, yb, true, C.wall); G.wall([u1, 0], [u1, wR], CY - 0.02, yb, true, C.wall); // retornos (−u e +u)
+  G.wall([u0, wL], [u0, -0.8], yb, T, true, C.cornice); G.wall([u1, -0.8], [u1, wR], yb, T, true, C.cornice);
+  for (const [fa, fb, fw] of F.front) {
+    const wb = wIn(fw); if (wb > -0.4) continue;
+    kind(K.soil); G.flat([[fa, wb], [fb, wb], [fb, -0.35], [fa, -0.35]], -0.03, true, C.cornice); kind(K.matte); // piso do vão
+    if (wb < -0.85) G.flat([[fa, wb], [fb, wb], [fb, -0.8], [fa, -0.8]], T, true, C.cornice);                  // laje (vista do alto)
+  }
+  // cornija: aba de 50 cm que avança 1,35 m; frente com a faixa de LED (malha L)
   boxR(G, u0 - 0.25, u1 + 0.25, yb, T, -0.8, FACHADA.ABA, C.cornice);
-  G.flat([[u0, -9], [u1, -9], [u1, -0.8], [u0, -0.8]], T, true, C.cornice);                 // laje sobre o vão (vista do alto, no voo)
-  G.wall([u0, -9], [u0, -0.8], yb, T, true, C.cornice); G.wall([u1, -0.8], [u1, -9], yb, T, true, C.cornice);
   L.wall([u0 - 0.25, FACHADA.ABA + 0.006], [u1 + 0.25, FACHADA.ABA + 0.006], yb + 0.07, T - 0.06, true, mul(RED, 1.45));
   L.wall([u0 - 0.25, FACHADA.ABA + 0.009], [u1 + 0.25, FACHADA.ABA + 0.009], yb + 0.21, yb + 0.26, true, mul([1.0, 0.16, 0.07], 2.3)); // miolo mais quente
   L.flat([[u0 - 0.25, FACHADA.ABA - 0.08], [u1 + 0.25, FACHADA.ABA - 0.08], [u1 + 0.25, FACHADA.ABA], [u0 - 0.25, FACHADA.ABA]], yb - 0.004, false, mul(RED, 2.0)); // filete embaixo da aba
@@ -623,10 +693,11 @@ export function buildFachada(venue, arch, M, U) {
     for (const [ca, cb] of cuts) { G.wall([ua, PD], [ca, PD], CY - 0.02, 0, true, C.planter); ua = cb; }
     G.wall([ua, PD], [u1, PD], CY - 0.02, 0, true, C.planter);
     G.wall([u0, 0], [u0, PD], CY - 0.02, 0, true, C.planter); G.wall([u1, PD], [u1, 0], CY - 0.02, 0, true, C.planter); }
-  // canteiros na borda (concreto escuro, 60 cm acima do patamar), com terra e touceiras; o da árvore é mais fundo
+  // canteiros na borda, rentes ao patamar (a frente é o próprio muro de arrimo), cheios de folhagem que transborda; o
+  // guarda-corpo laranja fica inteiro à vista por cima
   const leaves = leafGeo();
   const [tu, tw] = [at(LAYOUT.arvore[0]), LAYOUT.arvore[1]];
-  const PL0 = 1.8, PH = 0.6, RIM = 0.12;
+  const PL0 = 1.8, PH = 0.1, RIM = 0.12, SOIL = PH - 0.03;
   const planters = []; { let ua = u0; for (const [ca, cb] of cuts) { planters.push([ua, ca]); ua = cb; } planters.push([ua, u1]); }
   for (const [pa, pb] of planters) {
     if (pb - pa < 0.5) continue;
@@ -635,12 +706,12 @@ export function buildFachada(venue, arch, M, U) {
     G.wall([pa, PL0], [pa, PD], 0, PH, true, C.planter); G.wall([pb, PD], [pb, PL0], 0, PH, true, C.planter);
     for (const [a, b] of [[[pa, PL0], [pb, PL0 + RIM]], [[pa, PD - RIM], [pb, PD]], [[pa, PL0], [pa + RIM, PD]], [[pb - RIM, PL0], [pb, PD]]])
       G.flat([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]], PH, true, C.planter);
-    kind(K.soil); G.flat([[pa + RIM, PL0 + RIM], [pb - RIM, PL0 + RIM], [pb - RIM, PD - RIM], [pa + RIM, PD - RIM]], PH - 0.08, true, C.soil);
-    // touceiras em quincôncio
-    for (let u = pa + 0.3; u < pb - 0.2; u += 0.36) for (let r = 0; r < 3; r++) {
-      const w = PL0 + 0.3 + r * 0.3 + (rnd() - 0.5) * 0.12, uu = u + (r % 2) * 0.18 + (rnd() - 0.5) * 0.15;
-      if (uu > pb - 0.2 || Math.abs(uu - tu) < 0.5 && Math.abs(w - tw) < 0.5) continue;
-      leaves.tuft(new V3(uu, PH - 0.14, w), 0.6 + rnd() * 0.35, 0.5 + rnd() * 0.4, rnd);
+    kind(K.soil); G.flat([[pa + RIM, PL0 + RIM], [pb - RIM, PL0 + RIM], [pb - RIM, PD - RIM], [pa + RIM, PD - RIM]], SOIL, true, C.soil);
+    // touceiras em quincôncio, altas e cheias; a fileira da frente se debruça sobre o muro
+    for (let u = pa + 0.25; u < pb - 0.15; u += 0.28) for (let r = 0; r < 3; r++) {
+      const w = PL0 + 0.3 + r * 0.32 + (rnd() - 0.5) * 0.12, uu = u + (r % 2) * 0.14 + (rnd() - 0.5) * 0.12;
+      if (uu > pb - 0.15 || Math.abs(uu - tu) < 0.5 && Math.abs(w - tw) < 0.5) continue;
+      leaves.tuft(new V3(uu, SOIL - 0.06, w), 0.8 + rnd() * 0.4, 0.6 + rnd() * 0.35 - (r === 0 ? 0.1 : 0), rnd);
     }
   }
   // escadas: degraus maciços com focinho laranja e LED embaixo dele; corrimãos laterais e duplo no meio
@@ -685,7 +756,7 @@ export function buildFachada(venue, arch, M, U) {
   // ---------------- calçada, meio-fio, rua com faixas, calçada do outro lado e lotes vizinhos
   const XA = u0 - 220, XB = u1 + 220, W1 = PD + FACHADA.CALCADA, W2 = W1 + FACHADA.RUA;
   kind(K.paving); G.flat([[XA, PD], [XB, PD], [XB, W1], [XA, W1]], CY, true, C.paving);
-  G.flat([[XA, -60], [u0, -60], [u0, PD], [XA, PD]], CY, true, C.paving); G.flat([[u1, -60], [XB, -60], [XB, PD], [u1, PD]], CY, true, C.paving);
+  G.flat([[XA, -30], [u0, -30], [u0, PD], [XA, PD]], CY, true, C.paving); G.flat([[u1, -30], [XB, -30], [XB, PD], [u1, PD]], CY, true, C.paving);
   G.flat([[XA, W2], [XB, W2], [XB, W2 + 9], [XA, W2 + 9]], CY, true, C.paving);
   kind(K.matte);
   for (const w of [W1, W2]) { // meio-fio (face e quina)
@@ -699,19 +770,22 @@ export function buildFachada(venue, arch, M, U) {
   for (let u = XA; u < XB; u += 9) G.flat([[u, (W1 + W2) / 2 - 0.07], [u + 3.5, (W1 + W2) / 2 - 0.07], [u + 3.5, (W1 + W2) / 2 + 0.07], [u, (W1 + W2) / 2 + 0.07]], RY + 0.004, true, C.lane);
 
   // ---------------- árvore (no canteiro, à direita do bloco do logo)
-  const base = new V3(tu, PH - 0.1, tw);
+  const base = new V3(tu, SOIL - 0.02, tw);
   const tree = buildTree({ _v: (x, y, z, nx, ny, nz) => { kind(K.bark, 0, 1); G._v(x, y, z, nx, ny, nz, 0, 0, C.bark); } }, leaves, F, base, rng(5));
   // luz quente no pé: dois projetores (pontos acesos) apontados para cima
-  for (const du of [-0.55, 0.6]) L.flat([[tu + du - 0.07, tw + 0.45], [tu + du + 0.07, tw + 0.45], [tu + du + 0.07, tw + 0.59], [tu + du - 0.07, tw + 0.59]], PH - 0.05, true, mul(WARM, 3.0));
+  for (const du of [-0.55, 0.6]) L.flat([[tu + du - 0.07, tw + 0.45], [tu + du + 0.07, tw + 0.45], [tu + du + 0.07, tw + 0.59], [tu + du - 0.07, tw + 0.59]], SOIL + 0.012, true, mul(WARM, 3.0));
   // elipsoide da copa e pé da árvore no mundo
   const treeW = { c: tree.c.clone().applyMatrix4(F.matrix), r: new V3(), base: base.clone().applyMatrix4(F.matrix) };
   { const rl = tree.r; treeW.r.set(Math.abs(F.R[0]) * rl.x + Math.abs(F.O[0]) * rl.z, rl.y, Math.abs(F.R[1]) * rl.x + Math.abs(F.O[1]) * rl.z); }
 
-  // ---------------- prédios: vizinhos (reboco, um deles com telhado inclinado) e torres de vidro ao fundo
+  // ---------------- prédios: o anexo da direita (volume cinza mais alto, telhado inclinado) e torres de vidro ao fundo. Na
+  // maquete não há vizinho à esquerda.
   const TG = towerGeo(), CH = FACHADA.CHAO_Y, r2 = rng(91);
-  TG.box(u1 + 8.4, -14, 15.4, 25, CH, 12.4, 0, [0.31, 3, 3.2, 2.0]);                    // vizinho da direita: volume cinza mais alto
-  TG.gable(u1 + 8.4, -14, 15.4, 25, 12.4, 3.0, 0, [0.31, 3, 3.2, 2.0]);
-  TG.box(u0 - 12.5, -16, 23, 28, CH, 10.6, 0, [0.77, 3, 3.1, 2.4]);                     // vizinho da esquerda
+  // anexo: na maquete, reboco cinza escuro liso (estilo 5, sem janela); a parede passa ~1,2 × a altura da fachada (do
+  // chão) e a cumeeira ~1,5 × (mais alto, ele tapava o lado leste do salão na vista dos bares no celular)
+  const AY = FACHADA.TOPO + 1.2;
+  TG.box(u1 + 8.4, -14, 15.4, 25, CH, AY, 0, [0.31, 5, 3.2, 2.0]);
+  TG.gable(u1 + 8.4, -14, 15.4, 25, AY, 2.4, 0, [0.31, 5, 3.2, 2.0]);
   const towers = [
     // [u, w, largura, fundo, altura, estilo] em relação ao centro da fachada; os primeiros aparecem acima dela na abertura
     [-8, -98, 30, 26, 118, 0], [-46, -150, 36, 30, 152, 1], [34, -128, 28, 26, 96, 2], [-78, -92, 30, 28, 72, 1], [66, -78, 26, 30, 58, 0],
@@ -741,17 +815,15 @@ export function buildFachada(venue, arch, M, U) {
   const body = mk(gBody, mat.body), leafM = mk(leaves.build(F.matrix), mat.leaf), towersM = mk(TG.build(F.matrix), mat.tower), led = mk(gLed, mat.led);
   const group = new THREE.Group(); group.add(body, leafM, towersM, led);
 
-  // luz quente que sobe na árvore (a 4ª luz da cena, fillL, vai para cá na abertura)
-  F.uplight = F.P(tu, PH + 0.5, tw + 1.1);
-  F.tree = treeW; F.hero = { tu, tw };
-
   return {
-    group, frame: F, meshes: { body, leaf: leafM, towers: towersM, led }, textures: tex,
-    // a cada vista: dentro do salão (teto fechado) nada daqui aparece; na vista de cima a árvore e os prédios somem
-    apply(cam, { inside = false, roofOpen = 0, cut = 0 } = {}) {
-      const through = !inside || roofOpen > 0.01;
-      body.visible = !inside; led.visible = !inside && cut < 0.6; // no mapa os LEDs que sobram do corte viram riscos soltos
-      leafM.visible = through;
+    group,
+    // a cada vista: dentro do salão (teto fechado) nada daqui aparece; na ida para a vista de cima cada malha some quando já
+    // não mostra nada (LEDs apagados e prédios afundados em 0,6; copa recolhida e corpo esmaecido no fundo no fim): no mapa,
+    // nenhuma draw call
+    apply({ inside = false, roofOpen = 0, cut = 0 } = {}) {
+      const through = !inside || roofOpen > 0.01, map = cut > 0.99;
+      body.visible = !inside && !map; led.visible = !inside && cut < 0.6;
+      leafM.visible = through && !map;
       towersM.visible = through && cut < 0.6;
     },
     dispose() { for (const t of Object.values(tex)) t.dispose(); for (const m of Object.values(mat)) m.dispose(); },

@@ -142,20 +142,24 @@ export function makeMaterials(T, U) {
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
   // cúpula do teto retrátil: a metade móvel (aExtra.x = 1) gira no vértice em torno do eixo do círculo
   // (uRoofRot = centro x, z, cos, sen); fitas de LED pela cor do vértice (aExtra.y)
-  // Vista da rua (uOut = 1): a flecha cresce (ROOF.OUT_RISE) para a cúpula aparecer por cima da fachada, e a face de fora
-  // (o verso das faces, que olham para dentro) é branca-gelo, como na maquete.
+  // Vista de fora (uOut): a face de fora (o verso das faces, que olham para dentro) é branca-gelo, como na maquete, e a de
+  // dentro, vista pela abertura, pega o brilho da cena de luz do salão. A fachada é mais baixa que o salão: vista de fora a
+  // cúpula desce (uDomeDrop, index.js) e pousa no corte do salão, logo atrás da cornija. Ela se corta só pelo corte de
+  // maquete (uClipN), não pelo plano do salão (que de fora fica rente ao topo da fachada).
   M.roof = std({ vertexColors: true, roughness: 0.62, metalness: 0.35, side: THREE.DoubleSide });
   M.roof.onBeforeCompile = (s) => {
-    s.uniforms.uRoofRot = U.roofRot; s.uniforms.uOut = U.out; s.uniforms.uCut = U.cut;
-    const yB = (CEIL + ROOF.LEAF_Y).toFixed(3), K = ROOF.OUT_RISE.toFixed(3);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; uniform float uOut; uniform float uCut; varying float vGlow; varying float vRise; varying float vOutN;\nfloat riseK(){ return 1.0 + ${K} * uOut * (1.0 - smoothstep(0.0, 0.3, uCut)); }\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);\nobjectNormal.y /= riseK(); objectNormal = normalize(objectNormal);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(objectNormal * vec3(1.0, riseK(), 1.0)), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y = ${yB} + max(transformed.y - ${yB}, 0.0) * riseK() + min(transformed.y - ${yB}, 0.0);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; uniform float uOut;')
+    Object.assign(s.uniforms, { uRoofRot: U.roofRot, uOut: U.out, uDomeDrop: U.domeDrop, uClipN: U.clipN, uSceneA: U.sceneA, uSceneB: U.sceneB });
+    const yB = (CEIL + ROOF.LEAF_Y).toFixed(3);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; uniform float uDomeDrop; varying float vGlow; varying float vRise; varying float vOutN; varying float vWy;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\nif (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(objectNormal), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y -= uDomeDrop;\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; varying float vWy; uniform float uOut; uniform float uClipN; uniform vec3 uSceneA; uniform vec3 uSceneB;')
+      .replace('#include <clipping_planes_fragment>', 'if (vWy > uClipN) discard;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, uOut); // branco por fora (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.66, 0.7), vec3(0.82, 0.85, 0.88), vRise), oW);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.45, oW);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, oW);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);')
+      // por dentro, vista de fora pela abertura: o salão (escondido) "acende" a cúpula com a cor da cena, mais embaixo
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(0.22, 1.0, vGlow);\nif (gl_FrontFacing) totalEmissiveRadiance += (1.0 - oW) * uOut * mix(uSceneA, uSceneB, vRise) * mix(0.16, 0.05, vRise) * (1.0 - 0.75 * uDay);')
       // face de fora: de noite um branco frio e baixo (luar), mais claro no alto; de dia, luz do céu
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         if (oW > 0.001) { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float upk = 0.55 + 0.45 * abs(dot(normal, dUp));

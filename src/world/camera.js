@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, easeInOut, damp, bounds, smoothstep } from './util.js';
 import { frameFachada, FACHADA, LAYOUT } from './fachada.js';
+import { CEIL } from './arch.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
@@ -12,10 +13,16 @@ const MAP_FOV = 26, MAP_TILT = 17 * DEG; // inclinação em relação à vertica
 // desk: computador e tablet deitado (fachada à direita e no alto, texto embaixo à esquerda); short: celular deitado;
 // port: celular em pé (fachada e cúpula na metade de cima, agenda na de baixo).
 export const HERO = {
-  desk: { cam: [40.85, 3.6, 32], tgt: [21.5, 6.8, 0], fov: 42, drift: 0.45 },
-  short: { cam: [40.85, 3.4, 30], tgt: [21.5, 5.4, 0], fov: 40, drift: 0.4 },
-  port: { cam: [42.85, 2.4, 34], tgt: [26.85, -2.5, 0], fov: 72, drift: 0.3 },
-  light: { s: 37.9, y: 1.3, w: 3.1, k: 30 }, // luz quente no pé da árvore (dentro do canteiro), subindo pela copa
+  // computador: de frente e um pouco da direita; cúpula à esquerda do bloco, árvore a ~2/3 da largura, a escada central
+  // à direita do título e a da direita da árvore ainda no quadro
+  desk: { cam: [47, 2.6, 40], tgt: [30.5, 4.4, 0], fov: 34, drift: 0.45 },
+  // celular deitado: a cúpula logo abaixo das abas, a árvore no vão entre o título e os botões da direita
+  short: { cam: [46, 2.2, 38], tgt: [29.5, 4.0, 0], fov: 42, drift: 0.4 },
+  // celular em pé: só o trecho da cúpula, do bloco e da árvore (os 67 m inteiros ficariam pequenos), com a calçada perto do
+  // meio da tela; a cúpula inteira fica à esquerda e abaixo do botão do teto, a árvore na borda direita
+  port: { cam: [30, 1.7, 46], tgt: [26.8, -0.6, 0], fov: 60, minH: 28, drift: 0.3 },
+  // luz quente na borda do canteiro, à frente do tronco (LAYOUT.arvore + ds/dw), mirando a copa; só de noite (index.js)
+  light: { ds: 0, y: 0.75, dw: 1.95, k: 12 },
 };
 
 export class Rig {
@@ -65,8 +72,9 @@ export class Rig {
       // Celular deitado (tela baixa): a mira sobe para o céu da metade aberta não ficar atrás das abas.
       const short = !P && this.h < 520, h = P ? HERO.port : short ? HERO.short : HERO.desk, F = this.F, L = HERO.light;
       const at = (q) => F.P(F.at(q[0]), q[1], q[2]);
-      const fov = P ? this.vfov(h.fov, 34, 80) : h.fov;
-      return this.lookPose(at(h.cam), at(h.tgt), fov, { drift: h.drift, mapMix: 0, corner: 0.7, out: 1, light: { pos: F.P(F.at(L.s), L.y, L.w), k: L.k } });
+      const fov = P ? this.vfov(h.fov, h.minH || 34, 80) : h.fov;
+      const lp = F.P(F.at(LAYOUT.arvore[0] + L.ds), L.y, LAYOUT.arvore[1] + L.dw);
+      return this.lookPose(at(h.cam), at(h.tgt), fov, { drift: h.drift, mapMix: 0, corner: 0.7, out: 1, light: { pos: lp, k: L.k } });
     }
     if (shot === 'stage') {
       return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
@@ -123,8 +131,9 @@ export class Rig {
       if (p.length !== 3 || t.length !== 3 || [...p, ...t].some((n) => !isFinite(n))) return null;
       const fov = f ? f[0] : 60, pos = V(p[0], p[1], p[2]), tgt = V(t[0], t[1], t[2]);
       if (!(fov >= 5 && fov <= 150) || pos.distanceToSquared(tgt) < 1e-6) return null;
-      // câmera na rua (na frente da fachada e baixa): vale o visual de fora, como na abertura
-      const l = this.F.local(pos), out = l.w > 0.5 && pos.y < FACHADA.TOPO + 25 ? 1 : 0;
+      // câmera na rua (na frente da fachada e abaixo da cornija, de onde não se vê por cima dela): visual de fora, como na
+      // abertura; mais alto, vale o de dentro (o salão inteiro à vista)
+      const l = this.F.local(pos), out = l.w > 0.5 && pos.y < FACHADA.TOPO - 0.5 ? 1 : 0;
       return this.lookPose(pos, tgt, fov, { drift: 0, mapMix: 0, out });
     }
     return null;
@@ -263,9 +272,10 @@ export class Rig {
     const lowBoth = Math.max(from.pos.y, pose.pos.y) < 9;
     if (lowBoth && d > 6) mid.y = Math.max(mid.y, Math.min(7.6, Math.max(from.pos.y, pose.pos.y) + d * 0.22)) + 1.2;
     else if (!lowBoth) mid.y = Math.max(mid.y, lerp(from.pos.y, pose.pos.y, 0.5) + Math.min(10, d * 0.08));
-    // da rua para dentro do salão (ou o contrário) por baixo: a curva passa por cima da cornija, sobre a entrada mais perto
-    // do meio do caminho (longe da copa da árvore). Ponto W na linha da fachada; com o controle em 2W − (P0+P2)/2 a curva
-    // cruza W em t = 0,5.
+    // da rua para dentro do salão (ou o contrário) por baixo: a curva passa por cima do prédio, sobre a entrada mais perto do
+    // meio do caminho (longe da copa da árvore). Ponto W um pouco à frente da fachada e acima do forro: a câmera passa
+    // olhando por cima da cornija (não para ela) e entra no salão por cima (o corte de fora sobe com ela: index.js). Com o
+    // controle em 2W − (P0+P2)/2 a curva passa por W em t = 0,5.
     let cross = false;
     { const F = this.F, la = F.local(from.pos), lb = F.local(pose.pos);
       if ((la.w > 0) !== (lb.w > 0)) {
@@ -274,7 +284,7 @@ export class Rig {
           const um = lerp(la.u, lb.u, 0.5);
           let uw = um, best = Infinity;
           for (const [sd] of LAYOUT.portas) { const u = F.at(sd); if (Math.abs(u - um) < best) { best = Math.abs(u - um); uw = u; } }
-          const W = F.P(uw, FACHADA.TOPO + 2.5, 0);
+          const W = F.P(uw, Math.max(FACHADA.TOPO, CEIL) + 3.0, 4.0);
           mid.copy(W).multiplyScalar(2).addScaledVector(from.pos, -0.5).addScaledVector(pose.pos, -0.5); cross = true;
         }
       } }
@@ -317,7 +327,8 @@ export class Rig {
       const eq = easeInOut(clamp(f.t * 1.12, 0, 1));
       if (f.t >= 1) cam.quaternion.copy(f.to.quat);
       else {
-        _tg.copy(f.from.target).lerp(f.to.target, eq); _up.set(0, 1, 0).applyQuaternion(f.to.quat).multiplyScalar(eq).addScaledVector(f.from.up, 1 - eq);
+        // atravessando a fachada, a mira vai antes para o destino (a câmera olha para onde vai, não para a cornija)
+        _tg.copy(f.from.target).lerp(f.to.target, f.cross ? Math.pow(eq, 0.6) : eq); _up.set(0, 1, 0).applyQuaternion(f.to.quat).multiplyScalar(eq).addScaledVector(f.from.up, 1 - eq);
         if (_up.lengthSq() < 1e-6) _up.set(0, 1, 0);
         cam.up.copy(_up.normalize()); cam.lookAt(_tg); cam.up.set(0, 1, 0);
         this.focusDist = cam.position.distanceTo(_tg);

@@ -12,7 +12,7 @@ import { Rig } from './camera.js';
 import { ROOF, roofTurn, makeSky } from './roof.js';
 import { buildPalco } from './palco.js';
 import { buildPublico } from './publico.js';
-import { buildFachada } from './fachada.js';
+import { buildFachada, FACHADA } from './fachada.js';
 
 export async function createWorld({ canvas, venue } = {}) {
   if (!canvas || !venue || !Array.isArray(venue.places)) throw new Error('createWorld: informe { canvas, venue }.');
@@ -46,8 +46,9 @@ export async function createWorld({ canvas, venue } = {}) {
     // cena de luz (fitas do teto, lasers, lentes das cabeças móveis e feixes): tom principal (A) e secundário (B).
     // Atualizados uma vez por quadro em stepScene(); os shaders só leem (nada de custo por objeto na CPU).
     sceneA: { value: new THREE.Color(0xff3cd2) }, sceneB: { value: new THREE.Color(0xc040ff) },
-    // câmera do lado de fora (abertura na rua: 1; no salão e no mapa: 0) e corte de maquete (0..1), para a fachada e a cúpula
-    out: { value: 0 }, cut: { value: 0 },
+    // câmera do lado de fora (abertura na rua: 1; no salão e no mapa: 0) e corte de maquete (0..1), para a fachada e a cúpula;
+    // altura do corte de maquete (a cúpula se corta por ele, não pelo plano do salão) e quanto a cúpula desce vista de fora
+    out: { value: 0 }, cut: { value: 0 }, clipN: { value: 1000 }, domeDrop: { value: 0 },
   };
 
   // ------------------------------------------------------------ cena
@@ -77,7 +78,7 @@ export async function createWorld({ canvas, venue } = {}) {
   const sky = makeSky(U, CEIL); scene.add(sky); // céu: pelo furo do teto e, na abertura, sobre a cidade
   // fachada, rua e prédios em volta (fachada.js). A cúpula e o chão externo saem do grupo do salão: na abertura (câmera na
   // rua) o salão inteiro fica escondido — não aparece atrás da fachada e não custa nada —, mas eles continuam à vista.
-  const fac = buildFachada(venue, arch, M, U); scene.add(fac.group);
+  const fac = buildFachada(venue, U); scene.add(fac.group);
   const domeG = new THREE.Group(); domeG.add(arch.meshes.leaves); scene.add(domeG);
   scene.add(arch.ground);
 
@@ -178,20 +179,35 @@ export async function createWorld({ canvas, venue } = {}) {
 
   // ------------------------------------------------------------ estado visual por vista
   const tmp = new THREE.Vector3(), c0 = new THREE.Color(), c1 = new THREE.Color(), c2 = new THREE.Color();
-  let showAll = false; // primeiro quadro: tudo à vista para compilar os shaders do salão mesmo abrindo na rua
+  let showAll = false; // compilação inicial: tudo à vista para compilar os shaders do salão mesmo abrindo na rua
+  const DOME_Y = CEIL + ROOF.LEAF_Y; // apoio da cúpula (por dentro)
   function applyView(cam, mapMix, cut, pose, corner = 0, out = 0) {
     const seat = pose && pose.seat; U.corner.value = corner;
     U.mapMix.value = mapMix; U.out.value = out; U.cut.value = cut;
     const day = daySt.value; U.day.value = day;
-    const cutT = smoothstep(0.1, 0.92, cut);
-    clipPlane.constant = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT);
+    const cutT = smoothstep(0.1, 0.92, cut), clipN = cutT <= 0 ? 1000 : lerp(CEIL + 6, CUT, cutT); // corte de maquete
+    // Vista de fora, a fachada é mais baixa que o salão: o salão é cortado rente ao topo dela (de fora nada dele aparece por
+    // cima da cornija) e a cúpula desce e pousa no corte. Com a câmera já sobre o prédio e descendo para dentro, o corte sobe
+    // com ela e termina acima do forro antes de ela passar do pé-direito (o forro entra de lado, sem piscar).
+    let clipS = clipN;
+    const lw = rig.F.local(cam.position).w; // distância da câmera à linha da fachada (> 0: na frente, na rua)
+    if (out > 0.001 && !showAll) {
+      const inK = smoothstep(0, -3, lw) * smoothstep(CEIL + 4.5, CEIL - 0.1, cam.position.y);
+      clipS = Math.min(clipN, lerp(FACHADA.TOPO, CEIL + 0.4, inK) + 0.01);
+    }
+    clipPlane.constant = clipS; U.clipN.value = clipN;
+    // a cúpula pousa um pouco acima do corte (0,45 m): o apoio continua escondido atrás da cornija nas vistas da rua
+    // (linha de visada ≈ 6,9 m no ponto mais próximo do aro) e a calota aparece mais por cima da faixa, como na maquete
+    const drop = Math.max(0, CEIL - 0.45 - clipS); U.domeDrop.value = drop;
     const above = cam.position.y > CEIL - 0.1, rigOn = !above && cut < 0.5;
     // câmera na rua: o salão fica escondido (só a cúpula aparece por cima da fachada)
     const street = out > 0.999 && !showAll;
     arch.group.visible = P.group.visible = pub.group.visible = screen.visible = !street;
     arch.rig.visible = rigOn; arch.ceilG.visible = !above; // treliças, forro e teto fixo
-    domeG.visible = (rigOn || out > 0.01) && cut < 0.5; sky.visible = rigOn || out > 0.001;
-    fac.apply(cam, { inside: !above && arch.inside(cam.position.x, cam.position.z), roofOpen: roofSt.open, cut });
+    domeG.visible = (rigOn || out > 0.01) && clipN > DOME_Y - drop; sky.visible = rigOn || out > 0.001; // cúpula: até o corte passar do apoio
+    // de dentro (ou de trás da linha da fachada, abaixo do forro: a vista dos bares, de fora pelo leste) nada de fora aparece,
+    // a não ser pelo teto aberto
+    fac.apply({ inside: !above && (arch.inside(cam.position.x, cam.position.z) || lw < -0.5), roofOpen: roofSt.open, cut });
     beams.visible = !street && cut < 0.6 && daySt.value < 0.97; U.beamK.value = (1 - smoothstep(0.1, 0.6, cut)) * (1 - 0.93 * daySt.value);
     pub.apply(cam, mapMix, cut, pose);
     const capO = smoothstep(0.7, 1, cut) * 0.95; M.cap.opacity = capO; arch.meshes.cap.visible = capO > 0.01;
@@ -210,7 +226,7 @@ export async function createWorld({ canvas, venue } = {}) {
     cam.getWorldDirection(tmp); tmp.y = 0; if (tmp.lengthSq() < 1e-4) tmp.set(-1, 0, 0); tmp.normalize();
     // 4ª luz: no assento é um pendente quente logo acima de quem olha; nas tomadas gerais, luz de serviço alta no meio da pista
     if (seat) { fillL.position.copy(cam.position).addScaledVector(tmp, 0.4); fillL.position.y += 1.6; fillL.intensity = 7; fillL.distance = 10; }
-    else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k * (pose.out ? 1 - 0.85 * day : 1); fillL.distance = 22; }
+    else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k * (pose.out ? 1 - day : 1); fillL.distance = 22; } // na rua: só de noite
     else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
     // as luzes do salão não atravessam a fachada (luz pontual não tem sombra): apagam com a câmera na rua
     const io = 1 - out;
@@ -289,7 +305,7 @@ export async function createWorld({ canvas, venue } = {}) {
       if (disposed) return; world.stop(); disposed = true; listeners.clear(); rig.cancel(); roofSt.moving = false; roofSt.target = roofSt.open; settleRoof(); daySt.moving = false; daySt.target = daySt.value; settleDay(); // resolve o voo e o movimento do teto pendentes
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
       for (const k in T) { const t = T[k]; if (t && t.dispose) t.dispose(); else if (t) Object.values(t).forEach((x) => x.dispose && x.dispose()); }
-      envRT.dispose(); post.dispose(); refl.dispose(); U.state.value && U.state.value.dispose(); renderer.dispose();
+      fac.dispose(); envRT.dispose(); post.dispose(); refl.dispose(); U.state.value && U.state.value.dispose(); renderer.dispose();
     },
     onFrame(fn) { if (typeof fn !== 'function') return () => {}; listeners.add(fn); return () => listeners.delete(fn); },
     flyTo(shot, opts) {
@@ -429,7 +445,10 @@ export async function createWorld({ canvas, venue } = {}) {
   applySize();
   shotChanged();
   rig.update(0, 0); P.update(1); animate(0);
-  showAll = true; renderMain(); showAll = false; // compila os shaders de tudo (o salão também, mesmo abrindo na rua)
-  renderMain(); // primeiro quadro
+  // compila os shaders de tudo (o salão também, mesmo abrindo na rua) sem desenhar um quadro a mais; depois o primeiro quadro
+  // (num alvo de cor, como no quadro de verdade: a chave do programa depende disso)
+  showAll = true; applyView(rig.cam, rig.mapMix, rig.cut, rig.pose, rig.corner, rig.out);
+  renderer.setRenderTarget(post.targets('main', pxW, pxH).scene); renderer.compile(scene, rig.cam); renderer.setRenderTarget(null); showAll = false;
+  renderMain();
   return world;
 }

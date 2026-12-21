@@ -24,7 +24,6 @@ export const ROOF = {
   MOON_AZ_DEG: 128,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero
   MOON_EL_DEG: 17,      // elevação da lua
   CEIL_MARGIN: 0.3,     // quanto o teto fixo passa da caixa do prédio (nichos inclusive); a fachada fica a 0,45 m dela
-  OUT_RISE: 1.0,        // vista da rua, a flecha da cúpula cresce (1 + OUT_RISE·uOut): a fachada de 9,2 m a esconderia
 };
 const WARM = rgb(0xffa458);
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];

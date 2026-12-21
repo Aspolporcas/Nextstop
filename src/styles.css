@@ -151,6 +151,8 @@ body:not([data-view="hero"]):not([data-view="scene"]) #people, body[data-nopeopl
 body[data-noroof] #people { top: var(--btn-top); }
 body[data-noroof] #v-people { top: 76px; }
 body[data-viewer] #people { filter: blur(14px); opacity: .45; pointer-events: none; }
+/* abertura: a câmera está na rua e o público fica lá dentro, então o botão não teria efeito (e cobriria a cúpula) */
+body[data-view="hero"] #people { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* ── modo dia / noite ────────────────────────────────────────────────── */
 #daylight { position: fixed; z-index: 10; right: var(--pad); bottom: calc(14px + var(--safe-b)); }
