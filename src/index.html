@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05060a">
 <title>Vila JK · Mapa imersivo</title>
-<meta name="description" content="Escolha sua mesa ou lounge na Vila JK e veja, em 3D, a vista de cada local.">
+<meta name="description" content="Veja a agenda e os valores da Vila JK e escolha sua mesa ou lounge no mapa 3D.">
 <!-- prévia do link (WhatsApp, Instagram etc.): tools/site.mjs --url põe o endereço completo da imagem no pacote do site -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Vila JK">
 <meta property="og:title" content="Vila JK · Mapa imersivo">
-<meta property="og:description" content="Escolha sua mesa ou lounge e veja, em 3D, a vista de cada local.">
+<meta property="og:description" content="Veja a agenda e os valores da Vila JK e escolha sua mesa ou lounge no mapa 3D.">
 <meta property="og:image" content="preview.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="pt_BR">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="claude:search" content="Mapa imersivo em 3D de uma casa de shows. A pessoa vê o salão de cima, toca em uma mesa ou lounge numerado, confere a vista 360° do palco daquele lugar e abre ou fecha o teto retrátil. Visual escuro, estilo casa noturna, com painéis de vidro. Também chamado de mapa de lugares, mapa de mesas ou planta interativa.">
+<meta name="claude:search" content="Mapa imersivo em 3D de uma casa de shows. A pessoa escolhe a noite na agenda do mês e vê os valores (entrada, mesas, lounges, suíte), depois vê o salão de cima, toca em uma mesa ou lounge numerado, confere a vista 360° do palco daquele lugar e abre ou fecha o teto retrátil. Visual escuro, estilo casa noturna, com painéis de vidro. Também chamado de mapa de lugares, mapa de mesas ou planta interativa.">
 <!--ICON-->
 <!--STYLE-->
 </head>
@@ -33,10 +33,19 @@
 <header id="top">
   <div class="brand">
     <strong aria-label="Vila JK"><!--LOGO:wordmark--></strong>
-    <button type="button" id="map-pick" class="map-pick" aria-haspopup="menu" aria-expanded="false" aria-controls="map-menu" title="Trocar o mapa (distribuição dos lugares)">
-      <span id="map-name">Mapa Standard 1</span>
-      <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+    <div class="brand-row">
+      <button type="button" id="map-pick" class="map-pick" aria-haspopup="menu" aria-expanded="false" aria-controls="map-menu" title="Trocar o mapa (distribuição dos lugares)">
+        <span id="map-name">Mapa Standard 1</span>
+        <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <!-- noite escolhida na agenda: toque reabre os valores dela; ✕ volta ao mapa sem noite -->
+      <div class="night-chip" id="night-chip" hidden>
+        <button type="button" id="night-open"><span id="nc-date"></span><span class="nc-long" id="nc-long"></span><span class="nc-short" id="nc-short"></span></button>
+        <button type="button" id="night-clear" aria-label="Tirar a noite do mapa" title="Tirar a noite (mapa sem valores)">
+          <svg viewBox="0 0 12 12" width="9" height="9" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
     <div id="map-menu" class="map-menu" role="menu" aria-label="Mapas da casa" hidden></div>
   </div>
   <nav class="tabs" aria-label="Seções">
@@ -67,9 +76,13 @@
 
 <section id="hero" aria-labelledby="hero-title">
   <h1 id="hero-title" aria-label="Vila JK"><!--LOGO:wordmark--></h1>
-  <p>Escolha seu lugar para a noite. Veja o salão de cima, toque em uma mesa ou lounge e confira a vista do local.</p>
+  <p>Escolha a noite e veja os valores. Depois, toque em uma mesa ou lounge no mapa e confira a vista do local.</p>
+  <div class="agenda" id="agenda" role="group" aria-labelledby="agenda-title">
+    <h2 class="agenda-title" id="agenda-title">Agenda</h2>
+    <div class="dates" id="dates"></div>
+  </div>
   <div class="hero-row">
-    <button type="button" class="btn solid" id="cta">Escolher lugar</button>
+    <button type="button" class="btn ghost" id="cta">Ver o mapa</button>
     <dl class="stats" id="stats"></dl>
   </div>
 </section>
@@ -79,12 +92,17 @@
   <div class="preview-text">
     <strong></strong>
     <span></span>
+    <p class="price" id="pv-price" hidden></p>
     <em>Clique para abrir · vista 360°</em>
   </div>
 </aside>
 
 <section id="panel" aria-live="polite">
-  <button type="button" class="link" id="open-list">← Lista de lugares</button>
+  <div class="panel-head">
+    <button type="button" class="link" id="open-list" aria-label="Lista de lugares">← Lista<span class="ol-more"> de lugares</span></button>
+    <!-- filtro por uma linha da tabela da noite ("Lounges R$ 3.000"): toque mostra todos os lugares de novo -->
+    <button type="button" class="chip only" id="only-chip" hidden><span></span><svg viewBox="0 0 12 12" width="9" height="9" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
   <div class="panel-body">
     <div class="panel-info">
       <div class="kicker" id="p-kicker"></div>
@@ -96,6 +114,7 @@
         </div>
         <button type="button" id="p-thumb" aria-label="Ver a vista deste lugar"><canvas width="320" height="200"></canvas></button>
       </div>
+      <p class="price" id="p-price" hidden></p>
     </div>
     <div class="panel-actions" id="p-actions">
       <button type="button" class="btn solid" id="p-view">Ver daqui</button>
@@ -145,8 +164,26 @@
         <div class="kicker" id="v-kicker"></div>
         <h2 id="v-title"></h2>
         <p id="v-desc"></p>
+        <p class="price" id="v-price" hidden></p>
       </div>
       <a class="btn solid" id="v-book" target="_blank" rel="noopener">Reservar</a>
+    </div>
+  </div>
+</section>
+
+<!-- quadro da noite: valores (entrada, mesas, lounges, suíte) e o botão para o mapa dela -->
+<section id="night" role="dialog" aria-modal="true" aria-labelledby="n-date n-title" aria-describedby="n-meta" aria-hidden="true">
+  <div class="night-card">
+    <div class="night-head">
+      <div class="night-when"><span id="n-date"></span><b class="tag" id="n-tag">Show</b></div>
+      <h2 id="n-title"></h2>
+      <p id="n-meta"></p>
+      <button type="button" class="round" id="n-close" aria-label="Fechar">✕</button>
+    </div>
+    <div class="night-body" id="n-body"></div>
+    <div class="night-foot">
+      <p id="n-aviso"></p>
+      <button type="button" class="btn solid" id="n-go">Ver mapa desta noite</button>
     </div>
   </div>
 </section>

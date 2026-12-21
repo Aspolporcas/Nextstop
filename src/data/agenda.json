@@ -1,0 +1,50 @@
+{
+  "aviso": "Os valores informados podem sofrer alterações sem aviso prévio.",
+  "normal": { "titulo": "Noite Vila JK", "subtitulo": "Programação normal da casa" },
+  "tabelas": {
+    "normal-jan-2027": {
+      "abertura": "22:00",
+      "entrada": {
+        "titulo": "Valor com nome na lista",
+        "itens": [
+          { "rotulo": "Homem", "valor": 250, "consome": 150 },
+          { "rotulo": "Mulher", "valor": 100, "consome": 50 }
+        ]
+      },
+      "lugares": []
+    },
+    "show-jan-2027": {
+      "abertura": "22:00",
+      "entrada": {
+        "titulo": "Valor com nome na lista",
+        "itens": [
+          { "rotulo": "Homem", "valor": 250, "consome": 150 },
+          { "rotulo": "Mulher", "valor": 100, "consome": 50 }
+        ]
+      },
+      "lugares": [
+        { "rotulo": "Mesa", "pessoas": 5, "tipo": "mesa4", "valor": 1500, "consome": 1000 },
+        { "rotulo": "Mesa", "pessoas": 8, "tipo": "mesa6", "valor": 2000, "consome": 1200 },
+        { "rotulo": "Lounge", "pessoas": 10, "lugares": ["L23", "L24", "L25", "L26", "L27", "L28", "L29", "L30", "L31"], "valor": 3000, "consome": 2000 },
+        { "rotulo": "Lounge", "pessoas": 10, "lugares": ["L10", "L11", "L12", "L13", "L21", "L22"], "valor": 4000, "consome": 3000 },
+        { "rotulo": "Lounge", "pessoas": 10, "lugares": ["L3", "L4", "L5", "L6", "L7", "L8", "L9", "L14", "L15", "L16", "L18", "L19", "L20"], "valor": 5000, "consome": 4000 },
+        { "rotulo": "Lounge", "pessoas": 15, "lugares": ["L2", "L17"], "valor": 7500, "consome": 6000 },
+        { "rotulo": "Suíte", "pessoas": 20, "lugares": ["S1"], "valor": 10000, "consome": 8000 }
+      ]
+    }
+  },
+  "noites": [
+    { "data": "2027-01-01", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-02", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-08", "mapa": "standard-1", "show": "DJ GBR + Jonas Medeiros", "tabela": "show-jan-2027" },
+    { "data": "2027-01-09", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-13", "mapa": "standard-1", "show": "Funk Funk", "tabela": "show-jan-2027" },
+    { "data": "2027-01-15", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-16", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-22", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-23", "mapa": "standard-3", "tabela": "normal-jan-2027" },
+    { "data": "2027-01-24", "mapa": "standard-1", "show": "Jeito Moleque + MC Davi", "tabela": "show-jan-2027" },
+    { "data": "2027-01-29", "mapa": "standard-1", "show": "DJ Petroski + Phelipe Soares", "tabela": "show-jan-2027" },
+    { "data": "2027-01-30", "mapa": "standard-3", "tabela": "normal-jan-2027" }
+  ]
+}
