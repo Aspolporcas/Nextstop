@@ -4,6 +4,7 @@ import { clamp, lerp, smoothstep, easeInOut, damp, bounds } from './util.js';
 import { frameFachada, FACHADA, LAYOUT } from './fachada.js';
 import { CEIL, CUT } from './arch.js';
 import { ROOF } from './roof.js';
+import { TELAO } from './palco.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
@@ -369,12 +370,18 @@ export class Rig {
           const T = LAYOUT.tufos.map(([x, y, w, r]) => [F.ux(x), y, w, r]);
           const inC = (p, m = 1.6) => { const l = F.local(p); return T.some(([u, y, w, r]) => (l.u - u) ** 2 + (p.y - y) ** 2 + (l.w - w) ** 2 < (r + m) ** 2); };
           const hits = (W) => { const m = ctl(W);
-            for (let i = 1; i < 60; i++) { const t = i / 60, e = easeInOut(t), a = 1 - e; q.set(0, 0, 0).addScaledVector(from.pos, a * a).addScaledVector(m, 2 * a * e).addScaledVector(pose.pos, e * e);
+            for (let i = 1; i < 150; i++) { const t = i / 150, e = easeInOut(t), a = 1 - e; q.set(0, 0, 0).addScaledVector(from.pos, a * a).addScaledVector(m, 2 * a * e).addScaledVector(pose.pos, e * e);
               if (inC(q)) return true;
               tg.copy(from.target).lerp(pose.target || pose.pos, Math.pow(easeInOut(clamp(t * 1.12, 0, 1)), 0.6)); dir.subVectors(tg, q);
               const L = dir.length(); if (L < 1e-3) continue; dir.multiplyScalar(1 / L);
-              for (let k = 1.5; k <= Math.min(6, L); k += 1.5) if (inC(s.copy(q).addScaledVector(dir, k), 1.0)) return true; }
-            return false; };
+              for (let k = 1.5; k <= Math.min(6, L); k += 1.5) if (inC(s.copy(q).addScaledVector(dir, k), 1.0)) return true;
+              // descendo para o salão: longe do telão de 4 faces (pendurado logo abaixo do forro rebaixado; a menos de ~6 m ele
+              // enche a tela, já que a câmera olha para o destino, além dele)
+              if (q.y < CEIL + 3 && nearTelao(q)) return true; }
+            // e sem atravessar a parede do tambor do teto retrátil (com o forro a 6,4 m, a descida passa na altura dele)
+            return this.nearDrum(from, m, pose, 0.5); };
+          const nearTelao = (p, mg = 6.0) => Math.hypot(Math.max(0, Math.abs(p.x - TELAO.x) - TELAO.t), Math.max(0, Math.abs(p.z - TELAO.z) - TELAO.t),
+            p.y < TELAO.y0 ? TELAO.y0 - p.y : p.y > TELAO.y1 ? p.y - TELAO.y1 : 0) < mg;
           const us = LAYOUT.portas.map(([a, b]) => F.ux((a + b) / 2)).sort((p, r) => Math.abs(p - um) - Math.abs(r - um));
           // primeiro as portas a até 8 m do meio do caminho, subindo W por cima da copa se preciso (uma porta longe faz a
           // câmera cruzar o salão de viés, rente às paredes e aos painéis do alto); só depois as outras portas
@@ -382,7 +389,9 @@ export class Rig {
           const ub = LAYOUT.portas.map(([a]) => F.ux(a)).sort((p, r) => Math.abs(p - um) - Math.abs(r - um))[0];
           const near = us.filter((u) => Math.abs(u - um) < 8), ys = [yW]; for (let y = Math.max(yW, cp[5]) + 1.5; y <= cp[5] + 9; y += 1.5) ys.push(y);
           let W = null;
-          for (const [L, ww] of [[[ub], 4.0], [near, WW], [us, WW]]) { for (const u of L) { for (const y of ys) { const c = F.P(u, y, ww); if (!hits(c)) { W = c; break; } } if (W) break; } if (W) break; }
+          // por último, W mais perto da parede ou já sobre o salão (a descida fica mais em pé, longe do tambor e do telão)
+          const lin = la.w < lb.w ? la : lb, tiers = [[[ub], 4.0], [near, WW], [us, WW], ...[2.0, 0, -3, -6].map((ww) => [us, ww]), ...[0, -3, lin.w / 2, lin.w].map((ww) => [[lin.u, um], ww])];
+          for (const [L, ww] of tiers) { for (const u of L) { for (const y of ys) { const c = F.P(u, y, ww); if (!hits(c)) { W = c; break; } } if (W) break; } if (W) break; }
           if (!W) W = F.P(us[0], Math.max(yW, cp[5] + 9), WW);
           mid.copy(ctl(W)); cross = true;
         }
@@ -391,9 +400,9 @@ export class Rig {
     this.fly = { from, to: pose, mid, t: 0, dur: duration, resolve, fresh: true, cross };
     return { promise };
   }
-  // a Bézier from → mid → to passa a menos de 0,35 m do tambor do teto retrátil (cornija até o apoio da cúpula) num
+  // a Bézier from → mid → to passa a menos de mg (0,35 m) do tambor do teto retrátil (cornija até o apoio da cúpula) num
   // trecho em que ele é desenhado (câmera abaixo de CEIL − 0,1 e o corte de maquete acima do pé dele)?
-  nearDrum(from, mid, to) {
+  nearDrum(from, mid, to, mg = 0.35) {
     const R = this.venue.ring, rIn = R.rIn - 0.1, rOut = R.rOut + 0.1, yB = CEIL - ROOF.COLLAR_DROP, yT = CEIL + ROOF.LEAF_Y;
     for (let i = 1; i < 2048; i++) { // (passo fino: perto das pontas a câmera sobe ou desce depressa)
       const e = i / 2048, a = 1 - e, y = a * a * from.pos.y + 2 * a * e * mid.y + e * e * to.pos.y;
@@ -402,7 +411,7 @@ export class Rig {
       if (cutT > 0 && lerp(CEIL + 6, CUT, cutT) < yB) continue;
       const x = a * a * from.pos.x + 2 * a * e * mid.x + e * e * to.pos.x, z = a * a * from.pos.z + 2 * a * e * mid.z + e * e * to.pos.z;
       const r = Math.hypot(x - R.x, z - R.z), dr = r < rIn ? rIn - r : r > rOut ? r - rOut : 0, dy = y < yB ? yB - y : 0;
-      if (Math.hypot(dr, dy) < 0.35) return true;
+      if (Math.hypot(dr, dy) < mg) return true;
     }
     return false;
   }

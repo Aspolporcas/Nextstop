@@ -204,7 +204,7 @@ export async function createWorld({ canvas, venue } = {}) {
     const crossing = !!(rig.fly && rig.fly.cross), gate = crossing ? Math.max(out, smoothstep(-3, 0, lw)) : out;
     const inK = smoothstep(0, -3, lw) * smoothstep(CEIL + 4.5, CEIL - 0.1, cam.position.y);
     if (gate > 0.001 && !showAll) clipS = Math.min(clipN, lerp(CEIL + 6, lerp(FACHADA.TOPO, CEIL + 0.4, inK) + 0.01, gate));
-    clipPlane.constant = clipS; U.clipN.value = clipN;
+    clipPlane.constant = clipS;
     // vista da rua a cúpula é a esfera da maquete (posição e raio medidos, materials.js); entrando no salão ela volta, aos
     // poucos e pela posição da câmera, a ser a casca real. A parte que ainda é a casca real desce com o corte do salão.
     // Só vira a esfera da maquete depois que a câmera passa para a frente da linha da fachada (lw > 0): atrás dela (dentro
@@ -212,12 +212,18 @@ export async function createWorld({ canvas, venue } = {}) {
     // esfera vista por dentro (um hemisfério preto). No voo de/para a rua a troca vai de 0,5 m atrás a 6 m à frente da fachada.
     const domeK = showAll ? 0 : gate * (1 - inK) * smoothstep(-0.5, 6.0, lw); U.domeK.value = domeK;
     const drop = Math.max(0, CEIL - 0.45 - clipS); U.domeDrop.value = drop;
+    // voo da rua para uma vista do salão sem atravessar a fachada (abertura → bares, mapa, níveis): no fim dele a cúpula não
+    // aparece (a câmera fica acima do forro, sem teto). Em vez de sumir de uma vez quando o "lado de fora" acaba, ela é
+    // fatiada de cima para baixo (só ela: U.clipN só vale para a cúpula) enquanto o lado de fora vai de 0,4 a 0,06
+    const fl0 = rig.fly, sweep = !showAll && !!fl0 && !crossing && Math.max(fl0.from.out || 0, fl0.to.out || 0) > 0.5;
+    const domeBase = lerp(DOME_Y - drop, 0, domeK), domeTop = lerp(DOME_Y + ROOF.RISE + ROOF.NEST + 0.3 - drop, U.domeC.value.y + U.domeC.value.w + 0.1, domeK);
+    const clipD = sweep ? Math.min(clipN, lerp(domeTop, domeBase - 0.4, smoothstep(0.4, 0.06, out))) : clipN; U.clipN.value = clipD;
     const above = cam.position.y > CEIL - 0.1, rigOn = !above && cut < 0.5;
     // câmera na rua: o salão fica escondido (só a cúpula aparece por cima da fachada)
     const street = out > 0.999 && !showAll;
     arch.group.visible = P.group.visible = pub.group.visible = screen.visible = !street;
     arch.rig.visible = rigOn; arch.ceilG.visible = !above; // treliças, forro e teto fixo
-    domeG.visible = (rigOn || out > 0.01 || (crossing && lw > -0.5)) && clipN > lerp(DOME_Y - drop, 0, domeK); sky.visible = rigOn || out > 0.001; // cúpula: até o corte passar do apoio
+    domeG.visible = (rigOn || out > 0.01 || (crossing && lw > -0.5)) && clipD > domeBase; sky.visible = rigOn || out > 0.001; // cúpula: até o corte passar do apoio
     // de dentro (ou de trás da linha da fachada, abaixo do forro: a vista dos bares, de fora pelo leste) nada de fora aparece,
     // a não ser pelo teto aberto
     // rua (0..1): volumes altos da rua (anexo, oitão, torres por cima do salão) só existem com a câmera na frente da fachada

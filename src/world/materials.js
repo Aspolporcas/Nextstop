@@ -1,7 +1,7 @@
 // Materiais PBR e os remendos de shader (reflexo planar do piso, estado por lugar, vidro com transmissão falsa).
 import * as THREE from 'three';
 import { LM } from './textures.js';
-import { MOON_GLSL, ROOF } from './roof.js';
+import { MOON_GLSL, ROOF, DOME_PECA } from './roof.js';
 import { CEIL } from './arch.js';
 import { makeWood, makeRug } from './moveis-tex.js';
 
@@ -144,7 +144,7 @@ export function makeMaterials(T, U) {
   M.gloss.customProgramCacheKey = () => 'gloss-xadrez';
   M.ceil = new THREE.MeshLambertMaterial({ color: 0x050607, vertexColors: true }); // sem especular: a luz de serviço rente ao teto abria um clarão marrom // teto fixo + aro de aço fosco (mais claro pela cor do vértice)
   // cúpula do teto retrátil: a metade móvel (aExtra.x = 1) gira no vértice em torno do eixo do círculo
-  // (uRoofRot = centro x, z, cos, sen); fitas de LED pela cor do vértice (aExtra.y)
+  // (uRoofRot = centro x, z, cos, sen); fitas de LED por aExtra.y (mod DOME_PECA; >= DOME_PECA = peça que não é casca)
   // Vista de fora (uOut): a face de fora (o verso das faces, que olham para dentro) é branca-gelo, como na maquete, e a de
   // dentro, vista pela abertura, pega o brilho da cena de luz do salão. A fachada é mais baixa que o salão: vista de fora a
   // cúpula desce (uDomeDrop, index.js) e pousa no corte do salão, logo atrás da cornija. Ela se corta só pelo corte de
@@ -171,16 +171,15 @@ export function makeMaterials(T, U) {
           float ysh = uDomeS.y + sqrt(max(Rsh * Rsh - r * r, 0.0)), rRim = sqrt(max(Rt * Rt - uDomeC.y * uDomeC.y, 0.0)), rp = r / aa * rRim;
           dMap = vec3(uDomeC.x + e2.x * rp, uDomeC.y + sqrt(max(Rt * Rt - rp * rp, 0.0)) + (position.y - ysh), uDomeC.z + e2.y * rp);
           objectNormal = normalize(mix(objectNormal, nC, uDomeK));
-          // nervuras, vigas, trilho e fita (tudo que não é casca: cor mais clara que a do painel) recuam para dentro: de fora
-          // a esfera fica lisa como na maquete, sem as faces das nervuras aflorando entre os vértices da casca
-          #ifdef USE_COLOR
-          dMap -= normalize(dMap - uDomeC.xyz) * 0.3 * step(0.03, color.r);
-          #endif
+          // cinta, vigas, aba, trilho e fita (tudo que não é casca: aExtra.y >= DOME_PECA, marcado em buildDome) recuam para
+          // dentro: de fora a esfera fica lisa como na maquete, sem as faces das vigas aflorando entre os vértices da casca.
+          // A casca não recua (ela é a esfera da maquete).
+          dMap -= normalize(dMap - uDomeC.xyz) * 0.3 * step(${(DOME_PECA - 0.5).toFixed(1)}, aExtra.y);
           float dA = (asin(clamp(rp / Rt, -1.0, 1.0)) - asin(clamp(r / Rsh, -1.0, 1.0))) * uDomeK, ca = cos(dA), sa = sin(dA);
           vec3 E = vec3(e2.x, 0.0, e2.y); float ne = dot(objectNormal, E), ny = objectNormal.y;
           objectNormal = objectNormal - E * ne - vec3(0.0, ny, 0.0) + E * (ne * ca + ny * sa) + vec3(0.0, ny * ca - ne * sa, 0.0);
         }`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(dN0), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y -= uDomeDrop;\ntransformed = mix(transformed, dMap, uDomeK);\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = mod(aExtra.y, ${DOME_PECA.toFixed(1)}); vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(dN0), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y -= uDomeDrop;\ntransformed = mix(transformed, dMap, uDomeK);\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; varying float vWy; uniform float uOut; uniform float uDomeK; uniform float uClipN; uniform vec3 uSceneA; uniform vec3 uSceneB;')
       .replace('#include <clipping_planes_fragment>', 'if (vWy > uClipN) discard;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, max(uOut, uDomeK)); // branco por fora (também quando já é a esfera da maquete, vista da frente da fachada, mesmo antes de o voo trocar o lado de fora) (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.64, 0.66, 0.69), vec3(0.83, 0.845, 0.86), vRise), oW);')

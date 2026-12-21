@@ -170,7 +170,11 @@ export function aroPatch(mat, U, ring, CEIL) {
 }
 
 // Cúpula em duas metades: uma malha só. aExtra.x = 1 na metade móvel (o shader gira esses vértices em torno do eixo
-// vertical do círculo, ver uRoofRot); aExtra.y = 1 na fita de LED. As faces olham para dentro (para quem está embaixo).
+// vertical do círculo, ver uRoofRot); aExtra.y = 1 na fita de LED, + PECA (2) em tudo que não é casca (cinta, vigas, aba,
+// fita e trilho): vista da rua essas peças recuam para dentro da esfera (materials.js, M.roof). A marca é pela peça, não
+// pela cor: por dentro casca e vigas têm o mesmo tom. As faces olham para dentro (para quem está embaixo).
+export const DOME_PECA = 2;
+const PECA = DOME_PECA;
 export function buildDome(ring, CEIL) {
   const F = roofFrame(ring), { s } = F, G = new Geo(true);
   const a = F.RL, yB = CEIL + ROOF.LEAF_Y, h = ROOF.RISE;
@@ -197,7 +201,7 @@ export function buildDome(ring, CEIL) {
     _n.set(n[0], n[1], n[2]); _n.addScaledVector(_x, -_n.dot(_x)).normalize(); _z.crossVectors(_x, _n);
     _m.makeBasis(_x, _n, _z).scale(_s.set(L, th, w));
     _m.setPosition((p0[0] + p1[0]) / 2 + _n.x * th / 2, (p0[1] + p1[1]) / 2 + _n.y * th / 2, (p0[2] + p1[2]) / 2 + _n.z * th / 2);
-    G.add(BOX, _m, col);
+    const e = G.ex; G.ex = [e[0], e[1] + PECA]; G.add(BOX, _m, col); G.ex = e;
   };
   const NA = 28, NR = 9, NE = 36;
   const half = (R, rMax, sd, moving) => {
@@ -233,7 +237,9 @@ export function buildDome(ring, CEIL) {
     const u0 = -a2 + (2 * a2 * i) / NE, u1 = -a2 + (2 * a2 * (i + 1)) / NE;
     const w0 = F.W(u0, 0), w1 = F.W(u1, 0), r0 = Math.abs(u0), r1 = Math.abs(u1);
     const A0 = [w0[0], flangeBot(r0), w0[1]], B0 = [w1[0], flangeBot(r1), w1[1]], A1 = [w0[0], yAt(R2, r0), w0[1]], B1 = [w1[0], yAt(R2, r1), w1[1]];
+    G.ex = [1, PECA];
     for (const sg of [1, -1]) { const n = [F.ev[0] * sg, 0, F.ev[1] * sg]; tri(A0, B0, B1, n, n, n, C_BEAM); tri(A0, B1, A1, n, n, n, C_BEAM); }
+    G.ex = [1, 0];
     if (r0 <= a && r1 <= a) { G.ex = [1, 1]; bar3([A0[0], A0[1] + 0.03, A0[2]], [B0[0], B0[1] + 0.03, B0[2]], [0, -1, 0], 0.03, 0.07, mul(WARM, ROOF.LED_K)); G.ex = [1, 0]; }
   }
   // trilho circular no apoio (fixo), onde as duas cascas assentam
