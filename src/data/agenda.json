@@ -34,7 +34,6 @@
     }
   },
   "noites": [
-    { "data": "2027-01-01", "mapa": "standard-3", "tabela": "normal-jan-2027" },
     { "data": "2027-01-02", "mapa": "standard-3", "tabela": "normal-jan-2027" },
     { "data": "2027-01-08", "mapa": "standard-1", "show": "DJ GBR + Jonas Medeiros", "tabela": "show-jan-2027" },
     { "data": "2027-01-09", "mapa": "standard-3", "tabela": "normal-jan-2027" },
