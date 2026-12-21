@@ -155,15 +155,19 @@ export function makeMaterials(T, U) {
     // (y = 0), sempre escondido atrás da fachada. As normais giram junto. Não depende do pé-direito (CEIL) nem da flecha.
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aExtra; uniform vec4 uRoofRot; uniform float uDomeDrop; uniform float uDomeK; uniform vec4 uDomeC; uniform vec4 uDomeS; varying float vGlow; varying float vRise; varying float vOutN; varying float vWy;\nvec2 roofRot(vec2 p){ return vec2(uRoofRot.z * p.x - uRoofRot.w * p.y, uRoofRot.w * p.x + uRoofRot.z * p.y); }`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 nC = objectNormal;
         if (aExtra.x > 0.5) objectNormal.xz = roofRot(objectNormal.xz);
         vec3 dN0 = objectNormal, dP = position;
         if (aExtra.x > 0.5) dP.xz = uRoofRot.xy + roofRot(dP.xz - uRoofRot.xy);
         vec3 dMap = dP;
         if (uDomeK > 0.0005) {
-          float mv = step(0.5, aExtra.x), Rsh = uDomeS.x + mv * ${ROOF.NEST.toFixed(3)}, aa = mix(uDomeS.z, uDomeS.w, mv), Rt = uDomeC.w - (1.0 - mv) * ${ROOF.NEST.toFixed(3)};
-          vec2 dq = dP.xz - uRoofRot.xy; float r = length(dq); vec2 e2 = r > 1e-4 ? dq / r : vec2(1.0, 0.0);
+          // da rua a cúpula é a da maquete: FECHADA (a metade móvel volta ao lugar: posição e normal sem o giro, mesmo com o
+          // teto aberto lá dentro) e as duas metades na MESMA esfera (a fixa só 3 cm para dentro, sem degrau no topo)
+          float mv = step(0.5, aExtra.x), Rsh = uDomeS.x + mv * ${ROOF.NEST.toFixed(3)}, aa = mix(uDomeS.z, uDomeS.w, mv), Rt = uDomeC.w - (1.0 - mv) * 0.03;
+          vec2 dq = position.xz - uRoofRot.xy; float r = length(dq); vec2 e2 = r > 1e-4 ? dq / r : vec2(1.0, 0.0);
           float ysh = uDomeS.y + sqrt(max(Rsh * Rsh - r * r, 0.0)), rRim = sqrt(max(Rt * Rt - uDomeC.y * uDomeC.y, 0.0)), rp = r / aa * rRim;
-          dMap = vec3(uDomeC.x + e2.x * rp, uDomeC.y + sqrt(max(Rt * Rt - rp * rp, 0.0)) + (dP.y - ysh), uDomeC.z + e2.y * rp);
+          dMap = vec3(uDomeC.x + e2.x * rp, uDomeC.y + sqrt(max(Rt * Rt - rp * rp, 0.0)) + (position.y - ysh), uDomeC.z + e2.y * rp);
+          objectNormal = normalize(mix(objectNormal, nC, uDomeK));
           // nervuras, vigas, trilho e fita (tudo que não é casca: cor mais clara que a do painel) recuam para dentro: de fora
           // a esfera fica lisa como na maquete, sem as faces das nervuras aflorando entre os vértices da casca
           #ifdef USE_COLOR
@@ -174,9 +178,9 @@ export function makeMaterials(T, U) {
           objectNormal = objectNormal - E * ne - vec3(0.0, ny, 0.0) + E * (ne * ca + ny * sa) + vec3(0.0, ny * ca - ne * sa, 0.0);
         }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aExtra.x > 0.5) transformed.xz = uRoofRot.xy + roofRot(transformed.xz - uRoofRot.xy);\nvGlow = aExtra.y; vRise = clamp((transformed.y - ${yB}) / ${ROOF.RISE.toFixed(2)}, 0.0, 1.0);\nvOutN = dot(normalize(dN0), normalize(transformed - vec3(uRoofRot.x, ${yB} - 22.0, uRoofRot.y)));\ntransformed.y -= uDomeDrop;\ntransformed = mix(transformed, dMap, uDomeK);\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; varying float vWy; uniform float uOut; uniform float uClipN; uniform vec3 uSceneA; uniform vec3 uSceneB;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow; varying float vRise; varying float vOutN; varying float vWy; uniform float uOut; uniform float uDomeK; uniform float uClipN; uniform vec3 uSceneA; uniform vec3 uSceneB;')
       .replace('#include <clipping_planes_fragment>', 'if (vWy > uClipN) discard;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, uOut); // branco por fora (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.62, 0.66, 0.7), vec3(0.82, 0.85, 0.88), vRise), oW);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat oW = (gl_FrontFacing ? step(0.25, vOutN) : 1.0) * smoothstep(0.0, 0.6, max(uOut, uDomeK)); // branco por fora (também quando já é a esfera da maquete, vista da frente da fachada, mesmo antes de o voo trocar o lado de fora) (a face de fora das nervuras também: nada de risco); por dentro continua escura\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.64, 0.66, 0.69), vec3(0.83, 0.845, 0.86), vRise), oW);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.45, oW);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.0, oW);')
       // por dentro, vista de fora pela abertura: o salão (escondido) "acende" a cúpula com a cor da cena, mais embaixo
@@ -184,7 +188,7 @@ export function makeMaterials(T, U) {
       // face de fora: de noite um branco frio e baixo (luar), mais claro no alto; de dia, luz do céu
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         if (oW > 0.001) { vec3 dUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float upk = 0.55 + 0.45 * abs(dot(normal, dUp));
-          totalEmissiveRadiance = mix(totalEmissiveRadiance, diffuseColor.rgb * (mix(vec3(0.09, 0.1, 0.12) * (0.55 + 0.7 * vRise), vec3(2.1, 2.12, 2.16), uDay) * upk), oW); }`);
+          totalEmissiveRadiance = mix(totalEmissiveRadiance, diffuseColor.rgb * (mix(vec3(0.09, 0.1, 0.12) * (0.55 + 0.7 * vRise), vec3(3.55, 3.45, 3.6), uDay) * upk), oW); }`);
   };
   M.roof.customProgramCacheKey = () => 'roof-out';
   M.emis = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });

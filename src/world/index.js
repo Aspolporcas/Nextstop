@@ -204,7 +204,10 @@ export async function createWorld({ canvas, venue } = {}) {
     clipPlane.constant = clipS; U.clipN.value = clipN;
     // vista da rua a cúpula é a esfera da maquete (posição e raio medidos, materials.js); entrando no salão ela volta, aos
     // poucos e pela posição da câmera, a ser a casca real. A parte que ainda é a casca real desce com o corte do salão.
-    const domeK = showAll ? 0 : gate * (1 - inK); U.domeK.value = domeK;
+    // Só vira a esfera da maquete depois que a câmera passa para a frente da linha da fachada (lw > 0): atrás dela (dentro
+    // do tambor, no alto da vista dos bares ou no voo que sai do salão) a cúpula continua a casca real, sem o salto para a
+    // esfera vista por dentro (um hemisfério preto). No voo de/para a rua a troca vai de 0,5 m atrás a 6 m à frente da fachada.
+    const domeK = showAll ? 0 : gate * (1 - inK) * smoothstep(-0.5, 6.0, lw); U.domeK.value = domeK;
     const drop = Math.max(0, CEIL - 0.45 - clipS); U.domeDrop.value = drop;
     const above = cam.position.y > CEIL - 0.1, rigOn = !above && cut < 0.5;
     // câmera na rua: o salão fica escondido (só a cúpula aparece por cima da fachada)

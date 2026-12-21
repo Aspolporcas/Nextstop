@@ -16,10 +16,14 @@ const MAP_FOV = 26, MAP_TILT = 17 * DEG; // inclinação em relação à vertica
 // retângulo livre rect(W, H) — entre a barra de cima e o bloco do título/agenda, medidos nas telas de 360 a 1440 px —,
 // centrada nele e o maior possível.
 // desk: computador e tablet deitado; short: celular deitado; port: celular em pé.
+// Os três partem do quadro f_01 da maquete (x −11,07, d 18,93, 1,2 m, yaw 17,4°: a fachada de viés, como no vídeo) e recuam
+// pela mesma linha de visada só o necessário para o conjunto caber no retângulo livre sem passar do campo horizontal da
+// maquete (back, 90°: f = 424 px em 848 px).
+const F01 = { x: -11.07, d: 18.93, yaw: 17.4, back: 90 };
 export const HERO = {
-  desk: { x: -5, h: 1.2, d: 56, yaw: 7, drift: 0.12, rect: (W, H) => [0.035 * W, 182, 0.965 * W, H - 474] },
-  short: { x: 0, h: 1.2, d: 52, yaw: 8, drift: 0.08, rect: (W, H) => [0.24 * W, 121, 0.975 * W, H - 210] },
-  port: { x: -10, h: 1.6, d: 44, yaw: 5, drift: 0.08, rect: (W, H) => [0.04 * W, 182, 0.96 * W, H - (H < 780 ? 366 : 446)] },
+  desk: { ...F01, h: 1.2, drift: 0.12, rect: (W, H) => [0.035 * W, 182, 0.965 * W, H - 474] },
+  short: { ...F01, h: 1.2, drift: 0.08, rect: (W, H) => [0.24 * W, 126, 0.975 * W, H - 210] },
+  port: { ...F01, h: 1.6, drift: 0.08, rect: (W, H) => [0.04 * W, 182, 0.96 * W, H - (H < 780 ? 366 : 446)] },
   // luz quente na borda do canteiro, à frente do tronco (LAYOUT.arvore + dx/dw), mirando a copa; só de noite (index.js)
   light: { dx: 0, y: 0.75, dw: 1.95, k: 12 },
 };
@@ -83,7 +87,7 @@ export class Rig {
       const short = !P && this.h < 520, h = P ? HERO.port : short ? HERO.short : HERO.desk, F = this.F, L = HERO.light;
       const fit = this.heroFit(h), yw = fit.yaw * DEG;
       // nivelada; a mira fica 8 m para dentro da parede (no salão): no voo de volta, a câmera sai olhando para a fachada
-      const D = (h.d + 8) / Math.cos(yw), pos = F.X(h.x, h.h, h.d), tgt = F.X(h.x + Math.sin(yw) * D, h.h, h.d - Math.cos(yw) * D);
+      const D = (fit.d + 8) / Math.cos(yw), pos = F.X(fit.x, h.h, fit.d), tgt = F.X(fit.x + Math.sin(yw) * D, h.h, fit.d - Math.cos(yw) * D);
       const lp = F.X(LAYOUT.arvore[0] + L.dx, L.y, LAYOUT.arvore[1] + L.dw);
       return this.lookPose(pos, tgt, fit.fov, { drift: h.drift, mapMix: 0, corner: 0.7, out: 1, light: { pos: lp, k: L.k }, shift: fit.shift });
     }
@@ -156,34 +160,40 @@ export class Rig {
   // centro óptico que põem HERO_PTS e o contorno da cúpula dentro de h.rect(W, H), o maior possível (fórmula fechada)
   heroFit(h) {
     const W = this.w, H = this.h, [x0, y0, x1, y1] = h.rect(W, H);
-    const fit = (yawDeg) => {
+    const fit = (yawDeg, hx, hd) => {
       const yw = yawDeg * DEG, cs = Math.cos(yw), sn = Math.sin(yw);
       let qx0 = Infinity, qx1 = -Infinity, qy0 = Infinity, qy1 = -Infinity;
-      const add = (x, y, d) => { const rx = x - h.x, ry = y - h.h, rz = d - h.d, z = rx * sn - rz * cs; if (z < 0.5) return;
+      const add = (x, y, d) => { const rx = x - hx, ry = y - h.h, rz = d - hd, z = rx * sn - rz * cs; if (z < 0.5) return;
         const qx = (rx * cs + rz * sn) / z, qy = ry / z; qx0 = Math.min(qx0, qx); qx1 = Math.max(qx1, qx); qy0 = Math.min(qy0, qy); qy1 = Math.max(qy1, qy); };
       for (const p of HERO_PTS) add(p[0], p[1], p[2]);
       // ponta esquerda real da marquise (a fachada vai até a ponta do prédio, F.u0): inteira na tela, nunca cortada na borda
       { const xL = this.F.u0 - this.F.ux(0) - 0.3, T = FACHADA.TOPO, A = FACHADA.ABA;
         for (let i = 0; i <= 4; i++) { const x = xL + (-25 - xL) * i / 4; add(x, T, A); add(x, T - FACHADA.FAIXA, A); add(x, FACHADA.CALCADA_Y, FACHADA.PATAMAR + 2); } }
       // contorno da cúpula (esfera da maquete) acima da faixa: círculo de tangência visto da câmera
-      { const C = FACHADA.CUPULA, c = V(LAYOUT.ANCORA - h.x, C.Y - h.h, C.W - h.d), L = c.length(), v = c.clone().divideScalar(L);
+      { const C = FACHADA.CUPULA, c = V(LAYOUT.ANCORA - hx, C.Y - h.h, C.W - hd), L = c.length(), v = c.clone().divideScalar(L);
         const rs = C.R * Math.sqrt(L * L - C.R * C.R) / L, cc = v.clone().multiplyScalar(L - C.R * C.R / L);
         const a = v.clone().cross(V(0, 1, 0)).normalize(), b = a.clone().cross(v);
         for (let i = 0; i < 48; i++) { const t = (i / 48) * Math.PI * 2, p = cc.clone().addScaledVector(a, rs * Math.cos(t)).addScaledVector(b, rs * Math.sin(t));
-          if (p.y + h.h > FACHADA.TOPO) add(p.x + h.x, p.y + h.h, p.z + h.d); } }
+          if (p.y + h.h > FACHADA.TOPO) add(p.x + hx, p.y + h.h, p.z + hd); } }
       const fx = Math.min((W / 2 - x0) / Math.max(-qx0, 1e-4), (x1 - W / 2) / Math.max(qx1, 1e-4)), fy = (y1 - y0) / Math.max(qy1 - qy0, 1e-4);
       const f = Math.max(1, Math.min(fx, fy)), cy = y0 + f * qy1 + 0.5 * ((y1 - y0) - f * (qy1 - qy0));
       return { f, cy, qx0, qx1 };
     };
-    // a câmera continua no ponto medido e nivelada; só o yaw se ajusta para o conjunto ficar no meio do retângulo livre
+    // a câmera fica na linha de visada medida e nivelada; o yaw se ajusta para o conjunto ficar no meio do retângulo livre
     // (com a ponta esquerda real da fachada, o meio do conjunto não é o do yaw medido), o que deixa a fachada maior
-    let yaw = h.yaw, r = fit(yaw);
-    for (let k = 0; k < 6; k++) {
-      const want = ((x0 + x1) / 2 - W / 2) / r.f, mid = (r.qx0 + r.qx1) / 2;
-      if (Math.abs(mid - want) < 1e-4) break;
-      yaw = clamp(yaw + (Math.atan(mid) - Math.atan(want)) / DEG, h.yaw - 25, h.yaw + 25); r = fit(yaw);
-    }
-    return { fov: clamp(2 * Math.atan(H / 2 / r.f) / DEG, 10, 130), shift: clamp(r.cy / H, 0.05, 0.95), yaw };
+    const solve = (hx, hd) => {
+      let yaw = h.yaw, r = fit(yaw, hx, hd);
+      for (let k = 0; k < 6; k++) {
+        const want = ((x0 + x1) / 2 - W / 2) / r.f, mid = (r.qx0 + r.qx1) / 2;
+        if (Math.abs(mid - want) < 1e-4) break;
+        yaw = clamp(yaw + (Math.atan(mid) - Math.atan(want)) / DEG, h.yaw - 25, h.yaw + 25); r = fit(yaw, hx, hd);
+      }
+      return { r, yaw, x: hx, d: hd };
+    };
+    // recuo pela linha de visada do quadro da maquete (h.yaw), de 0,5 em 0,5 m, até o campo horizontal caber em h.back
+    const yb = h.yaw * DEG; let o = solve(h.x, h.d);
+    for (let s = 0.5; s <= 90 && 2 * Math.atan(W / 2 / o.r.f) > h.back * DEG; s += 0.5) o = solve(h.x - Math.sin(yb) * s, h.d + Math.cos(yb) * s);
+    return { fov: clamp(2 * Math.atan(H / 2 / o.r.f) / DEG, 10, 130), shift: clamp(o.r.cy / H, 0.05, 0.95), yaw: o.yaw, x: o.x, d: o.d };
   }
 
   // ---------- mapa: câmera de cima levemente inclinada, mesma orientação do impresso (palco à esquerda, norte em cima)
