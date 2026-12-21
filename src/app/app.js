@@ -181,7 +181,7 @@ export function createApp({ world, venue, flat = false, maps = null, agenda = nu
     const panel = $('#panel');
     if (!p) {
       const n = night();
-      // "o valor" só quando a tabela da noite tem mesas e lounges (noite normal: todos são "consulte a casa")
+      // "o valor" só quando a tabela da noite tem mesas e lounges (sem elas, todos são "consulte a casa")
       const value = n?.table?.lugares?.length ? 'o valor e ' : '';
       panel.dataset.empty = '';
       $('#p-kicker').textContent = n ? `${venue.meta.map} · ${shortDate(n)}` : venue.meta.map;
@@ -680,7 +680,7 @@ export function createApp({ world, venue, flat = false, maps = null, agenda = nu
       box.append(sec);
     }
     const rows = tableRows(n, venueOf(n));
-    // tabela sem mesas/lounges (noites normais: a casa só mandou a entrada): nenhum preço inventado
+    // tabela sem mesas/lounges (a casa só mandou a entrada): nenhum preço inventado
     if (!rows.length) box.append(el('section', { className: 'n-sec' }, el('p', { className: 'n-line n-ask', textContent: 'Mesas, lounges e suíte: consulte a casa' })));
     else {
       const sec = el('section', { className: 'n-sec' }, el('h3', {}, el('span', { textContent: 'Mesas, lounges e suíte' }), el('em', { textContent: 'Toque para ver no mapa' })));

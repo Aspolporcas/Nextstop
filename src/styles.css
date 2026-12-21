@@ -236,7 +236,7 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 .mon { font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .ttl {
   margin-top: 9px; font-size: 11.5px; line-height: 1.3; font-weight: 500; color: rgba(255, 255, 255, .62);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; /* "Vila das Antigas: João Lucas e Leandro" inteiro */
 }
 /* show: vidro um pouco mais claro, borda mais acesa e a marca SHOW */
 .date[data-show] { border-color: rgba(255, 255, 255, .32); background: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(13, 16, 24, .62) 62%); }

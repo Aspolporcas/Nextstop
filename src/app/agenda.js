@@ -1,8 +1,9 @@
 // Agenda da casa (src/data/agenda.json): as noites em que a casa abre, os valores de cada noite e o mapa de lugares
 // que ela usa.
 //
-// Noite sem "show" é noite normal da casa (título de "normal"). Noite sem "tabela" ainda não tem valores: a tela mostra
-// "Valores em breve". Quando os valores chegarem, entram como mais uma tabela e a noite ganha "tabela"; nada aqui muda.
+// Noite sem "show" é noite normal da casa: o título é a "atracao" da noite (sem o selo "Show") ou, sem ela, o título de
+// "normal". Noite sem "tabela" ainda não tem valores: a tela mostra "Valores em breve". Quando os valores chegarem,
+// entram como mais uma tabela e a noite ganha "tabela"; nada aqui muda.
 // Uma noite fica na agenda até as 06:00 do dia seguinte, no horário de São Paulo.
 
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -134,7 +135,7 @@ export function createAgenda(data, { maps = null, defaultMap = null } = {}) {
       return {
         date: n.data, ...parseDate(n.data),
         map: maps && defaultMap && !maps.includes(n.mapa) ? defaultMap : n.mapa || defaultMap,
-        show, title: show || normal.titulo, subtitle: show ? '' : normal.subtitulo,
+        show, title: show || n.atracao || normal.titulo, subtitle: show ? '' : normal.subtitulo,
         table: (n.tabela && tabelas[n.tabela]) || null,
         until: `${nextDay(n.data)}T${VIRADA}`, // some da agenda a partir daqui (relógio de São Paulo)
       };
