@@ -6,7 +6,7 @@ import { LEATHER, LEATHER_GREEN } from './materials.js';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
-const BASE_H = 0.06;
+export const BASE_H = 0.06;
 // Vista 360° de um lugar: as mesas soltas (e o que está em cima delas, a base luminosa e o halo no piso) de OUTROS lugares
 // a menos de HIDE_NEAR.r metros do olho e dentro do cone até o palco (ângulo que o palco ocupa visto do olho, com folga de
 // `pad` e no máximo `half` para cada lado) somem, como o público colado na câmera (publico.js) e a mesa do próprio lugar.
