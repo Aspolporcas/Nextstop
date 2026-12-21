@@ -6,7 +6,8 @@ import { lmUV } from './textures.js';
 import { buildFixedRoof, buildAroChord, buildDome, ROOF } from './roof.js';
 import { buildBares } from './bares.js';
 
-export const CEIL = 9.2;      // pé-direito do salão (suposição — o mapa é 2D)
+export const CEIL = 6.4;      // pé-direito do salão: forro preto liso na altura do topo do tambor do teto retrátil (maquete,
+                              // medido por calibração de câmera: pé do tambor a ~5,35 m, vermelho até ~6,75 m; antes 9,2)
 export const CUT = 3.7;       // altura do corte tipo maquete na vista de cima
 // Marcas no uv do material brilhante (M.gloss não usa textura; fora de 0..1 nenhuma outra peça cai aí), lidas em materials.js:
 export const CHECKER_UV = [2, 0]; // casas brancas do xadrez do palco (esmaecem no mapa)
@@ -304,24 +305,32 @@ export function buildArch(venue, M) {
       G.emis.wall(e0, e1, 0.03, 0.07, false, mul(TEAL, 1.6));
     }
     const zc = (z0 + z1) / 2, zw = z1 - z0;
-    // moldura do telão e coxias
-    const sy0 = h + 0.75, sy1 = 7.55, szA = z0 + 0.9, szB = z1 - 0.9, sx = xBack + 0.22;
-    G.dark.box(sx - 0.08, (sy0 + sy1) / 2, zc, 0.12, sy1 - sy0 + 0.3, szB - szA + 0.3, C_DARK);
-    const wingTop = 8.05; // as coxias ficam sob o furo do teto: param abaixo dele
+    // moldura do telão e coxias. Telão da maquete: proporção 2:1 (7,0 × 3,4 m) com o topo encostado logo abaixo do pé do
+    // tambor do teto retrátil (yAro = CEIL − COLLAR_DROP; nesse azimute o tambor passa ~0,6 m atrás da parede do fundo).
+    // A moldura preta desce até o tablado (o telão fica apoiado nele): a base da imagem a h + 0,3 sai de trás da cabine
+    // do DJ vista da pista
+    const yAro = CEIL - ROOF.COLLAR_DROP, SCR_W = 7.0, SCR_H = 3.4;
+    const sy1 = yAro - 0.15, sy0 = sy1 - SCR_H, szA = zc - SCR_W / 2, szB = zc + SCR_W / 2, sx = xBack + 0.22;
+    G.dark.box(sx - 0.08, (h + sy1 + 0.1) / 2, zc, 0.12, sy1 + 0.1 - h, szB - szA + 0.3, C_DARK);
+    const wingTop = yAro - 0.1; // as coxias cruzam o anel do teto retrátil: param logo abaixo do pé do tambor
     G.dark.box(xBack + 1.3, (h + wingTop) / 2, z0 + 0.1, 2.6, wingTop - h, 0.2, rgb(0x08080a));
     G.dark.box(xBack + 1.3, (h + wingTop) / 2, z1 - 0.1, 2.6, wingTop - h, 0.2, rgb(0x08080a));
     for (const zz of [z0 + 0.1, z1 - 0.1]) G.dark.flat(rectPoly(xBack + 1.3, zz, 2.58, 0.18), CUT - 0.02, true, rgb(0x15171b)); // tampas que o corte de maquete revela
     anchors.screen = { x: sx, y0: sy0, y1: sy1, z0: szA, z1: szB };
     anchors.stage = new THREE.Vector3(stage.focus[0] - 2.2, h + 2.9, stage.focus[1]);
-    // cabine do DJ
-    const bx = xBack + 4.4;
-    G.dark.add(CBOX, mat4(bx, h + 0.2, zc, 2.4, 0.4, 5.4), C_DARK2);
-    G.dark.add(CBOX, mat4(bx + 0.55, h + 0.95, zc, 0.9, 1.1, 3.6), C_DARK);
-    G.gloss.box(bx + 0.55, h + 1.52, zc, 1.0, 0.05, 3.7, rgb(0x0a0a0c));
-    anchors.dj = { x: bx + 1.0, y0: h + 0.4, y1: h + 1.5, z: zc, w: 3.6 }; // frente da cabine: painel amarelo com o logotipo (teto.js)
-    for (const dz of [-0.9, 0, 0.9]) G.dark.add(CBOX, mat4(bx + 0.5, h + 1.6, zc + dz, 0.5, 0.1, 0.55), rgb(0x1a1b1f));
-    // pórtico de luz do palco (apoiado no chão: o teto acima do palco é a abertura retrátil, não há onde pendurar)
-    const tx = xFront - 1.3, ty = 7.55;
+    // cabine do DJ (mesma posição). Na maquete ela fica na pista e o painel amarelo tapa só o pé do telão; aqui ela fica no
+    // tablado, 5,2 m à frente do telão: tudo o que sobe acima do tablado tapa, vista da pista, a mesma altura do telão e
+    // mais um pouco. Por isso é baixa: praticável de DJ_RIS, tampo a DJ_TOP do tablado e frente de DJ_W (painel ≈ 0,7 da
+    // largura do telão, como na maquete)
+    const bx = xBack + 4.4, DJ_RIS = 0.1, DJ_TOP = 1.0, DJ_W = 5.0;
+    G.dark.add(CBOX, mat4(bx, h + DJ_RIS / 2, zc, 2.4, DJ_RIS, DJ_W + 0.4), C_DARK2);
+    G.dark.add(CBOX, mat4(bx + 0.55, h + (DJ_RIS + DJ_TOP - 0.05) / 2, zc, 0.9, DJ_TOP - 0.05 - DJ_RIS, DJ_W), C_DARK);
+    G.gloss.box(bx + 0.55, h + DJ_TOP - 0.025, zc, 1.0, 0.05, DJ_W + 0.1, rgb(0x0a0a0c));
+    anchors.dj = { x: bx + 1.0, y0: h + DJ_RIS + 0.05, y1: h + DJ_TOP - 0.1, z: zc, w: DJ_W - 0.06 }; // frente da cabine: painel amarelo com o logotipo (teto.js)
+    for (const dz of [-0.9, 0, 0.9]) G.dark.add(CBOX, mat4(bx + 0.5, h + DJ_TOP + 0.04, zc + dz, 0.5, 0.08, 0.55), rgb(0x1a1b1f));
+    // pórtico de luz do palco (apoiado no chão: o teto acima do palco é a abertura retrátil, não há onde pendurar). Fica
+    // inteiro dentro do anel, com o topo da treliça (ty + 0,5) logo abaixo do pé do tambor, emoldurando o telão
+    const tx = xFront - 1.3, ty = yAro - 0.55;
     truss(G.rigMetal, [tx, ty, z0 - 0.6], [tx, ty, z1 + 0.6], 0.5, rgb(0x3a3d43));
     for (const zz of [z0 - 0.55, z1 + 0.55]) { const fy = floorAt(tx, zz); for (const ox of [-0.16, 0.16]) beamBetween(G.rigMetal, [tx + ox, fy, zz], [tx + ox, ty + 0.5, zz], 0.07, C_BLACKM); for (let yy = fy + 0.6; yy < ty; yy += 1.2) beamBetween(G.rigMetal, [tx - 0.16, yy, zz], [tx + 0.16, yy + 0.6, zz], 0.035, C_BLACKM); }
     // poucas cabeças móveis, coloridas e suaves (magenta / ciano / âmbar): nada de branco
@@ -331,8 +340,11 @@ export function buildArch(venue, M) {
       const z = z0 + 1.2 + ((zw - 2.4) * k) / (nH - 1), hc = HEADS[k];
       const f = (k - (nH - 1) / 2) / ((nH - 1) / 2);
       // corpo/lente das cabeças: desenhados em palco.js (anchors.stageRig.heads)
-      heads.push({ x: tx, y: ty - 0.7, z, color: hc, dir: [0.82, -0.4, f * 0.46] });
-      if (k % 3 !== 1) beams.push({ origin: [tx, ty - 0.7, z], dir: [0.82, -0.4, f * 0.46], len: 22, radius: 1.35, color: hc, k: 0.2,
+      // presas na corda de CIMA, por dentro da treliça (y = centro da cabeça, ty + 0,2): a cabeça inteira fica entre as
+      // duas cordas e nada pende abaixo da de baixo (que da pista fica acima da linha de visada até o topo do telão; do
+      // mezanino, na altura dela)
+      heads.push({ x: tx, y: ty + 0.2, z, color: hc, dir: [0.82, -0.4, f * 0.46] });
+      if (k % 3 !== 1) beams.push({ origin: [tx, ty + 0.2, z], dir: [0.82, -0.4, f * 0.46], len: 22, radius: 1.35, color: hc, k: 0.2,
         sway: { ax: 0.1, ay: 0.14, az: 0.26, sp: 0.09 + 0.011 * k, ph: k * 1.7 } });
     }
     // contraluz atrás da cabine: dois feixes magenta subindo (com o teto aberto, somem no céu)
@@ -353,7 +365,7 @@ export function buildArch(venue, M) {
   }
   // ------------------------------------------------------------------ blocos (apoio, bastidor)
   for (const b of venue.blocks) {
-    const h0 = LH[b.level], top = b.level === 'pista' ? 5.2 : h0 + 2.7;
+    const h0 = LH[b.level], top = b.level === 'pista' ? CEIL - ROOF.COLLAR_DROP - 0.2 : h0 + 2.7; // o bastidor fica sob o anel: abaixo do pé do tambor
     G.dark.add(CBOX, mat4(b.x, (h0 + top) / 2, b.z, b.w, top - h0, b.d), rgb(0x101114));
     { // filete quente em volta (só o perímetro: uma caixa cheia aparecia como laje clara quando o corte de maquete abria o bloco)
       const r = rectPoly(b.x, b.z, b.w + 0.03, b.d + 0.03);

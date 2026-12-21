@@ -11,6 +11,8 @@
 // Chame buildPalco(venue, arch, U, T) ANTES de arch.finalize().
 import * as THREE from 'three';
 import { rgb } from './util.js';
+import { CEIL } from './arch.js';
+import { TETO } from './teto.js';
 
 const C_BODY = rgb(0x0c0c0e), C_GRILL = rgb(0x1b1c20), C_PIPE = rgb(0x26282c);
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -19,7 +21,11 @@ const DISC = new THREE.CircleGeometry(1, 14);
 
 // telão central (posição em planta, base, altura, meia-largura embaixo/em cima)
 // Cliente: o telão de 4 faces fica pendurado em cima do bar central, no forro rebaixado com os desenhos de LED em volta.
-export const TELAO = { x: 14.7, z: 5.08, y0: 6.0, y1: 8.3, b: 1.7, t: 2.3 };
+// Com o pé-direito da maquete (6,4 m) ele fica entre o pórtico preto do bar (3,1 m) e o 2º degrau do forro rebaixado da
+// ilha (CEIL − STEP2 = 5,7 m), com 20 cm de folga: de 3,25 a 5,5 m (antes 6,0 a 8,3 m; mesma largura). As 8 TVs do bar
+// formam um anel logo abaixo dele (publico.js).
+const TELAO_Y1 = CEIL - TETO.STEP2 - 0.2;
+export const TELAO = { x: 14.7, z: 5.08, y0: TELAO_Y1 - 2.25, y1: TELAO_Y1, b: 1.7, t: 2.3 };
 
 const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 function bar(geo, a, b, t, col) { // barra de seção quadrada entre dois pontos
@@ -77,7 +83,7 @@ export function buildPalco(venue, arch, U, T) {
       ledBar(cn(b + 0.02, sx, sz, y0), cn(t + 0.02, sx, sz, y1), 0.028, FX_RIM);
       ledBar(cn(b + 0.02, sx, sz, y0), cn(b + 0.02, nx, nz, y0), 0.028, FX_RIM);
       ledBar(cn(t + 0.02, sx, sz, y1), cn(t + 0.02, nx, nz, y1), 0.028, FX_RIM);
-      bar(CM, cn(t * 0.8, sx, sz, y1), cn(t * 0.55, sx, sz, 8.85), 0.025, C_PIPE); // cabos até o fundo do forro rebaixado da ilha (CEIL − 0,35, ver teto.js)
+      bar(CM, cn(t * 0.8, sx, sz, y1), cn(t * 0.55, sx, sz, CEIL - TETO.STEP2 + 0.02), 0.025, C_PIPE); // cabos até o fundo do 2º degrau do forro rebaixado da ilha (teto.js)
     }
     arch.anchors.telao = new THREE.Vector3(x, (y0 + y1) / 2, z);
   }
@@ -98,7 +104,7 @@ export function buildPalco(venue, arch, U, T) {
       const zOut = zEnd + sgn * 1.7;
       bar(G.rigMetal, [tx, ty + 0.5, zEnd], [tx, ty + 0.5, zOut], 0.07, C_PIPE);
       bar(G.rigMetal, [tx, ty, zEnd], [tx, ty, zOut], 0.07, C_PIPE);
-      for (const [dz, dx, y, s] of [[-0.1, 0.2, 5.6, 0.62]]) { // só um cubo suspenso de cada lado (o par)
+      for (const [dz, dx, y, s] of [[-0.1, 0.2, ty - 0.45, 0.62]]) { // só um cubo suspenso de cada lado (o par), logo abaixo do braço: base a ~4,0 m (2,8 m acima do piso do camarote / 3,2 m do deck do L17 embaixo), acima do olho dos lugares do mezanino ao lado do palco (S1, 3,65 m)
         const cz = zOut - sgn * 0.6 + dz * sgn;
         bar(G.rigMetal, [tx + dx, ty, cz], [tx + dx, y + s / 2, cz], 0.02, C_PIPE);
         cube(tx + dx, y, cz, s);
@@ -108,25 +114,28 @@ export function buildPalco(venue, arch, U, T) {
     // ---------------------------------------------------------------- 3. cabeças móveis pretas (corpo + lente)
     const up = new THREE.Vector3(0, 1, 0);
     for (const hd of S.heads) {
-      const y = ty; // base presa na corda de baixo do pórtico
-      box(G.rigMetal, hd.x, y - 0.06, hd.z, 0.42, 0.12, 0.34, C_BODY);            // base
-      box(G.rigMetal, hd.x, y - 0.14, hd.z, 0.08, 0.06, 0.08, C_PIPE);            // pivô
-      box(G.rigMetal, hd.x, y - 0.2, hd.z, 0.1, 0.05, 0.5, C_BODY);               // garfo
-      for (const s of [-1, 1]) box(G.rigMetal, hd.x, y - 0.42, hd.z + s * 0.23, 0.08, 0.44, 0.05, C_BODY);
-      // cabeça: cilindro apontado para a direção de base do feixe
+      // base presa na corda de cima do pórtico (ty + 0,5) e a cabeça entre as cordas: o conjunto vai de ty + 0,5 até
+      // ~ty, sem passar da corda de baixo (centro da cabeça em hd.y, origem do feixe em arch.js)
+      const y = ty + 0.5, yh = hd.y;
+      box(G.rigMetal, hd.x, y - 0.03, hd.z, 0.36, 0.06, 0.28, C_BODY);             // base (grampo na corda)
+      box(G.rigMetal, hd.x, y - 0.08, hd.z, 0.1, 0.03, 0.42, C_BODY);              // garfo
+      for (const s of [-1, 1]) box(G.rigMetal, hd.x, (y - 0.095 + yh - 0.02) / 2, hd.z + s * 0.19, 0.07, y - 0.095 - yh + 0.02, 0.04, C_BODY);
+      // cabeça: cilindro apontado para a direção de base do feixe (vai de ~ty até ~ty + 0,41)
       const d = new THREE.Vector3(...hd.dir).normalize(), q = new THREE.Quaternion().setFromUnitVectors(up, d);
-      const c = new THREE.Vector3(hd.x, y - 0.55, hd.z);
-      G.rigMetal.add(CYL, new THREE.Matrix4().compose(c, q, new THREE.Vector3(0.19, 0.46, 0.19)), C_BODY);
-      const lp = c.clone().addScaledVector(d, 0.235), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
+      const c = new THREE.Vector3(hd.x, yh, hd.z);
+      G.rigMetal.add(CYL, new THREE.Matrix4().compose(c, q, new THREE.Vector3(0.15, 0.34, 0.15)), C_BODY);
+      const lp = c.clone().addScaledVector(d, 0.175), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
       // lente na cor da cena (tom A/B alternado), sem miolo branco; uma em cada três fica apagada (só o corpo preto à mostra)
       const hk = S.heads.indexOf(hd), off = hk % 3 === 1;
-      if (off) G.rigMetal.add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.13, 0.13, 1)), [0.035, 0.035, 0.04]);
-      else ledDisc(lp.toArray(), d.toArray(), 0.13, [2, hk % 2, 1.2]);
+      if (off) G.rigMetal.add(DISC, new THREE.Matrix4().compose(lp, lq, new THREE.Vector3(0.12, 0.12, 1)), [0.035, 0.035, 0.04]);
+      else ledDisc(lp.toArray(), d.toArray(), 0.12, [2, hk % 2, 1.2]);
     }
 
     // ---------------------------------------------------------------- line arrays grandes (curva em J), um de cada lado
     for (const zz of [z0 - 0.15, z1 + 0.15]) {
-      const xa = tx + 0.55, N = 9, top = ty - 0.15;
+      // 4 caixas (o pórtico desceu com o forro): a curva termina a ~3,2 m da pista. Os dois ficam sobre a borda do camarote
+      // (norte, piso 1,2 m; murinho 2,25 m) e do deck do L17 (sul, 0,85 m): ~2 m livres acima do piso do camarote
+      const xa = tx + 0.55, N = 4, top = ty - 0.15;
       bar(G.rigMetal, [xa - 0.1, top + 0.18, zz], [xa + 0.1, top + 0.18, zz], 0.12, C_PIPE);             // barra de suspensão
       for (const s of [-1, 1]) bar(G.rigMetal, [xa, top + 0.18, zz + s * 0.45], [tx, ty, zz + s * 0.45], 0.02, C_PIPE); // correntes
       let y = top, x = xa, ang = 0;

@@ -401,15 +401,16 @@ export function buildBares(venue, ctx) {
         water(F, -L * 0.3, 0.3, 0.92, 2, 6); water(F, L * 0.25, -0.3, 0.92, 2, 7);
         cups(F, -L * 0.45, -L * 0.05, -0.3, 0.92, 6); cups(F, L * 0.05, L * 0.42, 0.3, 0.92, 5);
       }
-      // pórtico preto (sem moldura dourada nem pendentes)
-      const yc = h0 + 3.55, fr = [[b.x - (b.w - 0.9) / 2, b.z - (b.d - 0.9) / 2], [b.x + (b.w - 0.9) / 2, b.z - (b.d - 0.9) / 2], [b.x + (b.w - 0.9) / 2, b.z + (b.d - 0.9) / 2], [b.x - (b.w - 0.9) / 2, b.z + (b.d - 0.9) / 2]];
+      // pórtico preto (sem moldura dourada nem pendentes). Com o pé-direito de 6,4 m ele fica logo abaixo do telão de
+      // 4 faces (palco.js, base a 3,25 m); as TVs formam um anel logo abaixo do telão, dentro da planta dele (publico.js)
+      const yc = h0 + 3.1, fr = [[b.x - (b.w - 0.9) / 2, b.z - (b.d - 0.9) / 2], [b.x + (b.w - 0.9) / 2, b.z - (b.d - 0.9) / 2], [b.x + (b.w - 0.9) / 2, b.z + (b.d - 0.9) / 2], [b.x - (b.w - 0.9) / 2, b.z + (b.d - 0.9) / 2]];
       for (let i = 0; i < 4; i++) {
         const p = fr[i], q = fr[(i + 1) % 4];
         beamBetween(G.metal, [p[0], yc, p[1]], [q[0], yc, q[1]], 0.16, C_BLACKM);
         beamBetween(G.metal, [p[0], yc, p[1]], [p[0], CEIL, p[1]], 0.03, C_BLACKM);
       }
       anchors[b.id] = new V3(b.x, h0 + 3.0, b.z);
-      anchors[b.id + ':info'] = { island: true, x: b.x, z: b.z, w: b.w, d: b.d, h: h0 };
+      anchors[b.id + ':info'] = { island: true, x: b.x, z: b.z, w: b.w, d: b.d, h: h0, portico: yc };
       continue;
     }
     // ---------------- bar de parede: descobre de que lado está o fundo (fora do contorno)
@@ -517,7 +518,7 @@ export function buildBares(venue, ctx) {
   // [x, z na face da parede, normal para dentro (nx, nz), piso local]
   B.ex = [0.9, 0];
   const neon = (x, z, nx, nz, h0, y, w) => face(B, [x + nx * 0.04, h0 + y, z + nz * 0.04], [nx, 0, nz], w, w * ((RG.neon[3] - RG.neon[1]) / (RG.neon[2] - RG.neon[0])), [2.3, 2.3, 2.3], UVN);
-  neon(5.2, -21.95, 0, 1, LH.mezanino, 3.62, 1.35);   // mezanino: parede do fundo, ao lado do bar (acima do volume do fumódromo)
+  neon(5.2, -21.95, 0, 1, LH.mezanino, Math.min(3.62, CEIL - LH.mezanino - 0.57), 1.35); // mezanino: parede do fundo, ao lado do bar (acima do volume do fumódromo, abaixo do forro)
   neon(25.7, -8.4, 0, 1, LH.pista, 3.55, 1.6);        // pista leste: parede norte, de frente para o bar central
   // pares de telas verticais "VODKA & RED BULL" (moldura preta fina), no alto da parede como no vídeo v3_31: base a
   // ~2 m do piso local; yMax = teto do que está atrás (a tela e a moldura param abaixo dele)

@@ -1,11 +1,14 @@
 // Câmera: definição dos shots, voo cinematográfico (Bézier na posição + mira interpolada), navegação do mapa e olhar do assento.
 import * as THREE from 'three';
-import { clamp, lerp, easeInOut, damp, bounds } from './util.js';
+import { clamp, lerp, smoothstep, easeInOut, damp, bounds } from './util.js';
+import { CEIL, CUT } from './arch.js';
+import { ROOF } from './roof.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const DEG = Math.PI / 180;
 const _tg = new THREE.Vector3(), _up = new THREE.Vector3();
 const MAP_FOV = 26, MAP_TILT = 17 * DEG; // inclinação em relação à vertical
+const FLY_TOP = CEIL - ROOF.COLLAR_DROP - 0.35; // teto dos voos entre tomadas do salão (5,0 m com o forro a 6,4 m)
 
 export class Rig {
   constructor(venue, arch, places) {
@@ -55,8 +58,10 @@ export class Rig {
         : this.lookPose(V(5.2, 2.4, -5.8), V(-23, short ? 7.5 : 5.0, 4.4), 50, { drift: 1, mapMix: 0, corner: 0.7 });
     }
     if (shot === 'stage') {
-      return P ? this.lookPose(V(-4.5, 2.0, fz + 2.2), V(-28, 5.4, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
-        : this.lookPose(V(-7.2, 1.75, fz + 2.4), V(-28, 4.6, fz - 0.2), 52, { drift: 0.35, mapMix: 0 });
+      // telão (1,8–5,2 m) logo abaixo do tambor vermelho (5,35–6,74 m) e a cúpula por cima: a câmera fica um pouco acima das
+      // cabeças do público e mira o meio do telão (com o forro a 9,2 m ela ficava a 1,75 m e mirava 4,6–5,4 m)
+      return P ? this.lookPose(V(-4.5, 2.4, fz + 2.2), V(-28, 3.9, fz), this.vfov(52, 40, 74), { drift: 0.35, mapMix: 0 })
+        : this.lookPose(V(-7.2, 2.4, fz + 2.4), V(-28, 3.6, fz - 0.2), 46, { drift: 0.35, mapMix: 0 });
     }
     if (shot === 'bars') {
       // plano de conjunto visto do leste, baixo (~21°), enquadrando os três bares na área livre da tela
@@ -80,7 +85,9 @@ export class Rig {
       }
       const [fx, fzz] = info.f, [tx, tz] = info.t, d = P ? 6.4 : 4.3, side = info.len * (P ? 0.36 : 0.4);
       if (info.sign) { // bar ao lado do palco: mais recuado e olhando mais alto, para o letreiro do teto caber no quadro (como na foto do cliente)
-        const dd = P ? 11.5 : 7.6, ps = V(info.x + fx * dd + tx * info.len * 0.46, info.h + 1.5, info.z + fzz * dd + tz * info.len * 0.46);
+        // no celular em pé, a 11,5 m a câmera caía atrás do murinho do lounge ao lado do palco (só se via a parede): fica
+        // a 9,7 m e um pouco mais alta, por cima das mesas, ainda bem abaixo do pé do tambor
+        const dd = P ? 9.7 : 7.6, ps = V(info.x + fx * dd + tx * info.len * 0.46, info.h + (P ? 2.6 : 1.5), info.z + fzz * dd + tz * info.len * 0.46);
         return this.lookPose(ps, V(info.x - tx * info.len * 0.05, info.h + 2.25, info.z - tz * info.len * 0.05), this.vfov(50, 44, 74), { drift: 0.25, mapMix: 0,
           light: { pos: V(info.x + fx * 2.6, info.h + 2.7, info.z + fzz * 2.6), k: 40 } });
       }
@@ -242,14 +249,43 @@ export class Rig {
     const cq = this.cam.quaternion, fwd = V(0, 0, -1).applyQuaternion(cq);
     const from = { pos: this.cam.position.clone(), target: this.cam.position.clone().addScaledVector(fwd, this.focusDist || 20), up: V(0, 1, 0).applyQuaternion(cq),
       fov: this.cam.fov, mapMix: this.mapMix, cut: this.cut, corner: this.corner };
-    // ponto de controle: sobe para cortar por cima quando o trajeto é longo e baixo
-    const mid = from.pos.clone().lerp(pose.pos, 0.5), d = from.pos.distanceTo(pose.pos);
-    const lowBoth = Math.max(from.pos.y, pose.pos.y) < 9;
-    if (lowBoth && d > 6) mid.y = Math.max(mid.y, Math.min(7.6, Math.max(from.pos.y, pose.pos.y) + d * 0.22)) + 1.2;
-    else if (!lowBoth) mid.y = Math.max(mid.y, lerp(from.pos.y, pose.pos.y, 0.5) + Math.min(10, d * 0.08));
+    // ponto de controle: sobe para cortar por cima quando o trajeto é longo e baixo. Entre duas tomadas dentro do salão o
+    // arco não passa de FLY_TOP (abaixo do pé do tambor do teto retrátil e dos degraus do forro rebaixado). Na Bézier
+    // quadrática y0 → m → y1 o ponto mais alto é (y0·y1 − m²) / (y0 + y1 − 2m); ele fica ≤ T com m ≤ T + √((T − y0)(T − y1))
+    // (com y0 = y1 dá o meio da curva; com alturas diferentes o pico sai do meio e fica mais alto que nele)
+    const mid = from.pos.clone().lerp(pose.pos, 0.5), d = from.pos.distanceTo(pose.pos), y0 = from.pos.y, y1 = pose.pos.y;
+    const lowBoth = Math.max(y0, y1) < CEIL - 0.3;
+    if (lowBoth && d > 6) {
+      const cap = Math.max(y0, y1) <= FLY_TOP ? FLY_TOP + Math.sqrt((FLY_TOP - y0) * (FLY_TOP - y1)) : Math.max(y0, y1);
+      mid.y = Math.max(mid.y, Math.min(Math.max(y0, y1) + d * 0.22 + 1.2, cap));
+    } else if (!lowBoth) {
+      // saindo do salão por cima (ou entrando): se, abaixo do forro, a curva passar rente ao tambor do teto retrátil, o
+      // ponto de controle sobe e, se não bastar, vai para cima da ponta baixa (a câmera desce quase na vertical sobre ela)
+      mid.y = Math.max(mid.y, lerp(y0, y1, 0.5) + Math.min(10, d * 0.08));
+      const base = mid.clone(), lowEnd = y0 < y1 ? from.pos : pose.pos;
+      search: for (const s of [0, 0.35, 0.7, 1]) {
+        mid.set(lerp(base.x, lowEnd.x, s), base.y, lerp(base.z, lowEnd.z, s));
+        for (let k = 0; k < 12; k++, mid.y += 1) if (!this.nearDrum(from, mid, pose)) break search;
+      }
+    }
     let resolve; const promise = new Promise((r) => { resolve = r; });
     this.fly = { from, to: pose, mid, t: 0, dur: duration, resolve, fresh: true };
     return { promise };
+  }
+  // a Bézier from → mid → to passa a menos de 0,35 m do tambor do teto retrátil (cornija até o apoio da cúpula) num
+  // trecho em que ele é desenhado (câmera abaixo de CEIL − 0,1 e o corte de maquete acima do pé dele)?
+  nearDrum(from, mid, to) {
+    const R = this.venue.ring, rIn = R.rIn - 0.1, rOut = R.rOut + 0.1, yB = CEIL - ROOF.COLLAR_DROP, yT = CEIL + ROOF.LEAF_Y;
+    for (let i = 1; i < 2048; i++) { // (passo fino: perto das pontas a câmera sobe ou desce depressa)
+      const e = i / 2048, a = 1 - e, y = a * a * from.pos.y + 2 * a * e * mid.y + e * e * to.pos.y;
+      if (y > CEIL - 0.1 || y > yT + 0.35) continue;
+      const cutT = smoothstep(0.1, 0.92, lerp(from.cut || 0, to.cut || 0, e));
+      if (cutT > 0 && lerp(CEIL + 6, CUT, cutT) < yB) continue;
+      const x = a * a * from.pos.x + 2 * a * e * mid.x + e * e * to.pos.x, z = a * a * from.pos.z + 2 * a * e * mid.z + e * e * to.pos.z;
+      const r = Math.hypot(x - R.x, z - R.z), dr = r < rIn ? rIn - r : r > rOut ? r - rOut : 0, dy = y < yB ? yB - y : 0;
+      if (Math.hypot(dr, dy) < 0.35) return true;
+    }
+    return false;
   }
   apply(pose) { this.focusDist = pose.target ? pose.pos.distanceTo(pose.target) : 20; this.cam.position.copy(pose.pos); this.cam.quaternion.copy(pose.quat); this.cam.fov = pose.fov; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); }
   setLook(yaw, pitch) { if (!isFinite(yaw) || !isFinite(pitch)) return; this.look.yaw = yaw; this.look.pitch = clamp(pitch, -35, 35); }

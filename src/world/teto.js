@@ -266,8 +266,11 @@ export function buildTeto(venue, arch, M, U) {
   const box = chamferBox(0.05), cube = new THREE.BoxGeometry(1, 1, 1);
   const fz = venue.stage.focus, yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
   const underside = (x, z) => { for (const c of ceilAt) if (pointInPoly(x, z, c.poly)) return c.y; return CEIL; };
-  for (const [x, z, y] of [[1.2, -2.2, 7.0], [1.0, 12.6, 7.0], [21.5, -2.4, 7.1], [21.5, 13.4, 7.1], [-5.5, -17.6, 7.3], [-17.5, -15.0, 7.3]]) {
-    const yaw = Math.atan2(x - fz[0], z - fz[1]);
+  // Penduradas logo abaixo do forro de cima delas (centro a SPK_DROP do fundo do forro): com o pé-direito de 6,4 m a base
+  // fica a ~4,2–4,6 m da pista e a ~2,2 m do piso do mezanino
+  const SPK_DROP = 0.98;
+  for (const [x, z] of [[1.2, -2.2], [1.0, 12.6], [21.5, -2.4], [21.5, 13.4], [-5.5, -17.6], [-17.5, -15.0]]) {
+    const y = underside(x, z) - SPK_DROP, yaw = Math.atan2(x - fz[0], z - fz[1]);
     const q = new THREE.Quaternion().setFromAxisAngle(yAxis, yaw).multiply(new THREE.Quaternion().setFromAxisAngle(xAxis, 0.3));
     const at = (lx, ly, lz) => new THREE.Vector3(lx, ly, lz).applyQuaternion(q).add(new THREE.Vector3(x, y, z));
     Gm.add(box, new THREE.Matrix4().compose(at(0, 0, 0), q, new THREE.Vector3(0.6, 0.9, 0.5)), C_SPK);
@@ -383,13 +386,14 @@ export function buildTeto(venue, arch, M, U) {
     }
   };
   { // Lounge 10 (camarote, x 12,65..21): a placa fica bem no centro da parede do fundo (z = -12,05, face para a pista)
-    // e ocupa praticamente a parede inteira do lounge (cliente). Vértice a 1,7 m do piso do lounge (bem acima do encosto
-    // do sofá; da pista, perto do camarote, o 1397 ainda aparece acima do murinho, como no vídeo v3_17); topo a ~6,5 m,
-    // bem abaixo do forro liso (9,2 m). A placa SAÍDA desta parede fica à direita dela (x 22,6) e as telas VODKA & RED BULL
-    // não ficam nesta parede.
+    // e ocupa praticamente a parede inteira do lounge (cliente). Vértice a 1,6 m do piso do lounge (bem acima do encosto
+    // do sofá; da pista, perto do camarote, o 1397 ainda aparece acima do murinho, como no vídeo v3_17); a largura (até
+    // 7,2 m) é a que cabe com a caixa de cima a ~0,25 m do forro liso (6,4 m): ~6,6 m. A placa SAÍDA desta parede fica à
+    // direita dela (x 22,6) e as telas VODKA & RED BULL não ficam nesta parede.
     const L10 = venue.places.find((p) => p.id === 'L10'), hC = (venue.levels.find((l) => l.id === 'camarote') || { h: 1.2 }).h;
     const cx = L10 ? (Math.min(...L10.poly.map((v) => v[0])) + Math.max(...L10.poly.map((v) => v[0]))) / 2 : 16.82;
-    spaten(cx, -12.05 + 0.08, hC + 1.7, 0, 7.2, 0.08);
+    const yTip = hC + 1.6, SW = Math.min(7.2, (CEIL - 0.36 - yTip) / SP_H);
+    spaten(cx, -12.05 + 0.08, yTip, 0, SW, 0.08);
   }
 
   // ---- mangueiras de LED nos pilares (cliente: os cubos de LED dos pilares saem; as mangueiras do teto descem por eles).
@@ -476,11 +480,17 @@ export function buildTeto(venue, arch, M, U) {
   }
 
   // ---- painel amarelo com o logotipo na frente da cabine do DJ (no lugar dos filetes; a cabine fica onde está)
+  // Painel de ~4,7 × 0,75 m (≈ 0,7 da largura do telão, como na maquete; baixo porque a cabine fica no tablado, à frente do
+  // telão, ver arch.js): a faixa da arte (3 logotipos, proporção ~4,2:1) fica no meio, com a altura do painel, e as pontas
+  // continuam no amarelo liso da borda da faixa (sem esticar o logotipo).
   if (arch.anchors.dj) {
-    const d = arch.anchors.dj, x = d.x + 0.004, hw = d.w / 2 - 0.12, hh = (hw * (DJ_Y1 - DJ_Y0)) / 512, yc = (d.y0 + d.y1) / 2;
+    const d = arch.anchors.dj, x = d.x + 0.004, hw = d.w / 2 - 0.12, hh = (d.y1 - d.y0) / 2, yc = (d.y0 + d.y1) / 2;
+    const aw = Math.min(hw, (hh * 512) / (DJ_Y1 - DJ_Y0)); // meia-largura da arte com a proporção da textura
     const v0 = 1 - DJ_Y1 / 512, v1 = 1 - DJ_Y0 / 512, k = [TETO.DJ_K, TETO.DJ_K, TETO.DJ_K];
     // visto da pista (olhando para −x) a direita é −z: u cresce para −z
-    L.quad([x, yc - hh, d.z + hw], [x, yc - hh, d.z - hw], [x, yc + hh, d.z - hw], [x, yc + hh, d.z + hw], k, [[0, v0], [1, v0], [1, v1], [0, v1]]);
+    const strip = (za, zb, u0, u1) => L.quad([x, yc - hh, za], [x, yc - hh, zb], [x, yc + hh, zb], [x, yc + hh, za], k, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
+    strip(d.z + aw, d.z - aw, 0, 1);
+    if (hw - aw > 0.01) { strip(d.z + hw, d.z + aw, 0.004, 0.02); strip(d.z - aw, d.z - hw, 0.98, 0.996); } // pontas: amarelo liso
   }
 
   // ---- linha de LED vermelha no pé da frente do mezanino, ao longo do camarote (maquete 51/56/68 s; casa v1_38): rodapé

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { Geo, pointInPoly, rng, rgb } from './util.js';
 import { PILARES } from './arch.js';
+import { TELAO } from './palco.js';
 import { personGeometry, shirtAtlas, SHIRT } from './pessoa.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion, UP = new V3(0, 1, 0);
@@ -317,23 +318,27 @@ export function buildPublico(venue, arch, U) {
   };
   const BOXG = new THREE.BoxGeometry(1, 1, 1);
 
-  // parede de TVs: 2 fileiras × 4, pendurada no alto do lado oeste da ilha do bar central (de frente para a pista),
-  // apoiada sobre o pórtico preto do bar — como no vídeo, onde as TVs aparecem logo acima do bar.
-  // Fica toda acima de 3,7 m e some no modo mapa (deco.visible), então não tapa nenhum número.
+  // TVs do bar central (8, como no vídeo da casa, onde aparecem logo acima do bar). Com o pé-direito de 6,4 m o telão de
+  // 4 faces desceu para 3,25–5,5 m (palco.js), a mesma faixa em que ficava a parede de TVs: as TVs formam um anel logo
+  // abaixo dele, 2 por face (a do oeste de frente para a pista), de 2,42 a 3,17 m e dentro da planta do telão. Assim nenhuma
+  // fica entre o telão e quem olha para ele (os blocos nas pontas da viga do pórtico tapavam metade do telão na tomada Bar
+  // central e nos lugares em diagonal, como L28, M80, L7 e M45), e o fundo do anel (2,39 m) passa acima da linha de visada
+  // dos lounges e mesas do leste até o telão do palco (até 2,33 m nessa faixa, M88). TVs de 60" (1,33 × 0,75 m): com 70"
+  // o anel desce a 2,27 m e tapa o alto do telão do palco para M88. Antes (forro a 9,2 m): 2 × 4 no meio do lado oeste,
+  // entre 3,6 e 5,6 m, sob o telão a 6 m. Somem no modo mapa (deco.visible), então não tapam nenhum número.
   if (bar) {
-    const ux = 0, uz = 1, nx = -1, nz = 0;
-    const cx = bar.x - bar.w / 2 + 0.6, cz = bar.z;
-    const tw = 1.6, th = 0.9, gap = 0.12, W = 4 * tw + 3 * gap + 0.5, y0 = 3.3; // abaixo do telão de 4 faces, que fica logo acima do bar
-    const ry = Math.atan2(nx, nz);
-    solid(cx + nx * 0.14, y0 + 1.06, cz + nz * 0.14, W, 2.5, 0.28, [0.012, 0.012, 0.014], ry); // caixa preta que segura as TVs
-    for (const s2 of [-1, 1]) solid(cx + nx * 0.14, (y0 + 2.31 + 8.85) / 2, cz + uz * s2 * W * 0.4, 0.03, 8.85 - y0 - 2.31, 0.03, [0.03, 0.03, 0.035], ry); // cabos até o forro
+    const tw = 1.33, th = 0.75, gap = 0.1, top = TELAO.y0 - 0.05, yc = top - 0.03 - th / 2, r0 = TELAO.b - 0.12;
     const tuv = [[0, 0], [1, 0], [1, 1], [0, 1]];
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
-      const off = (c - 1.5) * (tw + gap), yc = y0 + 0.35 + th / 2 + r * (th + gap);
-      const x = cx + nx * 0.3 + ux * off, z = cz + nz * 0.3 + uz * off;
-      solid(x - nx * 0.02, yc, z - nz * 0.02, tw + 0.06, th + 0.06, 0.05, [0.02, 0.02, 0.022], ry); // moldura
-      face(x + nx * 0.006, yc, z + nz * 0.006, tw, th, nx, nz, tuv, [1.55, 1.55, 1.55], r * 4 + c);
-    }
+    solid(TELAO.x, yc, TELAO.z, 2 * r0 - 0.1, th + 0.06, 2 * r0 - 0.1, [0.012, 0.012, 0.014]); // núcleo preto que segura as TVs
+    solid(TELAO.x, (top + TELAO.y0) / 2 + 0.02, TELAO.z, 0.5, TELAO.y0 - top + 0.04, 0.5, [0.03, 0.03, 0.035]); // haste até o fundo do telão
+    [[-1, 0], [0, 1], [1, 0], [0, -1]].forEach(([nx, nz], g) => {
+      const ry = Math.atan2(nx, nz);
+      for (let c = 0; c < 2; c++) {
+        const off = (c - 0.5) * (tw + gap), x = TELAO.x + nx * r0 + nz * off, z = TELAO.z + nz * r0 - nx * off;
+        solid(x - nx * 0.02, yc, z - nz * 0.02, tw + 0.06, th + 0.06, 0.05, [0.02, 0.02, 0.022], ry); // moldura
+        face(x + nx * 0.006, yc, z + nz * 0.006, tw, th, nx, nz, tuv, [1.55, 1.55, 1.55], g * 2 + c);
+      }
+    });
   }
 
   const decoMat = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true });

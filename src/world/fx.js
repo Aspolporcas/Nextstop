@@ -4,6 +4,10 @@ import * as THREE from 'three';
 
 // ---------------------------------------------------------------- telão de LED
 const LOGO_W = 0.5; // fração da largura do telão ocupada pela caixa do logo
+// altura do centro do logo (fração da altura do telão): um pouco acima do meio. A cabine do DJ, no tablado à frente,
+// tapa o pé do telão visto da pista (~15–20% da altura na tomada Palco; até ~40% das mesas coladas no palco); o logo fica
+// no meio da parte que aparece
+const LOGO_V = 0.62;
 export function makeScreen(a, logoTex, U) {
   const w = a.z1 - a.z0, h = a.y1 - a.y0;
   const geo = new THREE.PlaneGeometry(w, h).rotateY(Math.PI / 2); // olhando para +x
@@ -33,10 +37,10 @@ export function makeScreen(a, logoTex, U) {
         float colsN = noise(vec2(floor(uv.x * 46.0), floor(t * 3.0)));
         col *= 0.72 + 0.5 * smoothstep(0.55, 1.0, colsN) * (0.5 + 0.5 * sin(uv.y * 9.0 - t * 9.0 + colsN * 6.0));
         // logo oficial (traçado vetorial em textura): o conteúdo animado fica mais escuro e calmo atrás dele
-        vec2 luv = vec2((uv.x - 0.5) / uLogoBox.x + 0.5, (uv.y - 0.5) / uLogoBox.y + 0.5);
+        vec2 luv = vec2((uv.x - 0.5) / uLogoBox.x + 0.5, (uv.y - ${LOGO_V.toFixed(3)}) / uLogoBox.y + 0.5);
         float inL = step(0.0, luv.x) * step(luv.x, 1.0) * step(0.0, luv.y) * step(luv.y, 1.0);
         float logo = texture2D(uLogo, clamp(luv, 0.0, 1.0)).r * inL;
-        vec2 lq = (uv - 0.5) / (uLogoBox * vec2(0.78, 1.5));
+        vec2 lq = (uv - vec2(0.5, ${LOGO_V.toFixed(3)})) / (uLogoBox * vec2(0.78, 1.5));
         col *= 0.5 + 0.5 * smoothstep(0.35, 1.25, length(lq));
         col = mix(col * 0.55, vec3(1.0, 0.98, 0.95) * 1.2, logo);
         // grade de pixels do painel (some ao longe para não dar moiré)

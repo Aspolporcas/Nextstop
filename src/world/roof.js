@@ -14,28 +14,27 @@ export const ROOF = {
   DURATION_MS: 7000,    // tempo do giro completo
   OVERLAP: 0.35,        // quanto a cúpula passa do raio externo do aro (m)
   LEAF_Y: 0.34,         // altura do apoio da cúpula acima do teto fixo (m)
-  RISE: 4.2,            // flecha da cúpula: do apoio até o topo (m)
+  RISE: 5.5,            // flecha da cúpula: do apoio até o topo (m; maquete: topo por dentro a ~12,2 m com o apoio a 6,74 m)
   NEST: 0.32,           // folga entre a casca fixa e a móvel, que passa por fora dela (m)
-  // quanto o aro desce abaixo do teto (m): pé a 8,40 m. Mais fundo o vermelho fica mais alto, mas o aro da frente (lado
-  // da pista) desce na frente do céu visto do hero com o teto aberto; 0,8 é o meio-termo (antes 0,5; o limite seria 1,05,
-  // 10 cm acima das coxias do palco)
-  COLLAR_DROP: 0.8,
+  // quanto o aro desce abaixo do teto (m). Maquete (calibração de câmera): pé da cornija a ~5,35 m e vermelho de ~5,5 a
+  // 6,75 m (faixa de ~1,2 m) com o forro a 6,4 m. As coxias e o pórtico do palco param abaixo do pé (arch.js)
+  COLLAR_DROP: 1.05,
   LED_K: 0.04,          // fita na borda da metade móvel: só uma junta fina, mais escura que a casca (por dentro ela é lisa)
   MOON_AZ_DEG: 134,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero (abaixo do aro da frente)
   MOON_EL_DEG: 17,      // elevação da lua
 };
 // Tambor do aro (maquete do arquiteto, confirmado na casa, vídeo v3_60): cinta vermelho-carmim fosca com canelado
 // vertical fino, uma fileira de grelhas retangulares (moldura rosada, miolo vermelho-escuro com aletas verticais claras) e
-// cornija preta embaixo com filete cinza. Do pé do aro (CEIL − COLLAR_DROP = 8,40 m) até o apoio da cúpula
-// (CEIL + LEAF_Y = 9,54 m): 1,14 m de tambor, 0,96 m de vermelho acima da cornija. As grelhas ficam no alto da faixa
+// cornija preta embaixo com filete cinza. Do pé do aro (CEIL − COLLAR_DROP = 5,35 m) até o apoio da cúpula
+// (CEIL + LEAF_Y = 6,74 m): 1,39 m de tambor, 1,21 m de vermelho acima da cornija. As grelhas ficam no alto da faixa
 // (maquete 62/72/88 s), com o vermelho liso embaixo delas.
 // O desenho (canelado, grelhas, cornija) é feito no shader do teto (aroPatch), sobre as faces marcadas pelo uv.x.
 export const ARO = {
   CORN: 0.18,      // altura da cornija preta (m)
   CORN_OUT: 0.08,  // quanto a cornija sai das faces do aro (m)
   GRILLES: 40,     // grelhas na volta (passo de ~2,1 m na face interna)
-  GW: 1.0, GH: 0.4, // grelha: largura × altura (m; proporção da maquete, na escala da faixa de ~1 m)
-  GTOP: 0.1,       // vermelho acima das grelhas, até o apoio da cúpula (m); embaixo delas ficam ~0,46 m de vermelho liso
+  GW: 1.1, GH: 0.55, // grelha: largura × altura (m; maquete: largura ≈ 0,52 do passo, altura ≈ 0,46–0,48 da faixa de 1,2 m)
+  GTOP: 0.1,       // vermelho acima das grelhas, até o apoio da cúpula (m); embaixo delas ficam ~0,56 m de vermelho liso
   FLUTE: 0.085,    // passo do canelado (m)
   GLOW: 1.45,      // brilho próprio do vermelho à noite, × a cor da tinta (abaixo do limiar do bloom; some de dia)
   DAY: 1.7,        // de dia: tinta vermelha na luz de serviço, um pouco mais clara que à noite

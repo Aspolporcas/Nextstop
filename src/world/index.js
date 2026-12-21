@@ -77,8 +77,9 @@ export async function createWorld({ canvas, venue } = {}) {
   const KEY_K = 430;
   const hemi = new THREE.HemisphereLight(0x2c5a70, 0x1c120c, 0.2);
   const fz = venue.stage.focus[1];
-  const keyL = new THREE.SpotLight(0xffc49a, KEY_K, 70, 0.7, 0.9, 1.5); keyL.position.set(-9.5, 8.6, fz); keyL.target.position.set(-26.5, 1.5, fz);
-  const screenL = new THREE.PointLight(0x40c8ff, 300, 80, 1.6); screenL.position.set(-21.5, 6.4, fz);
+  // (alturas relativas ao forro: com o pé-direito de 9,2 m elas eram 8,6 / 6,4 / 7,4 m)
+  const keyL = new THREE.SpotLight(0xffc49a, KEY_K, 70, 0.7, 0.9, 1.5); keyL.position.set(-9.5, CEIL - 0.6, fz); keyL.target.position.set(-26.5, 1.5, fz);
+  const screenL = new THREE.PointLight(0x40c8ff, 300, 80, 1.6); screenL.position.set(-21.5, CEIL - 2.8, fz);
   const barInfo = arch.anchors['bar-central:info'] || { x: 14.7, z: 5, h: 0 };
   // luz fria das vitrines (no vídeo o bar central não tem luz quente). Foco para baixo (cone de 80°), não ponto: como
   // ponto, 30 cm abaixo do pórtico preto, ela batia rasante na face de baixo das vigas e fazia um clarão branco estourado
@@ -195,7 +196,7 @@ export async function createWorld({ canvas, venue } = {}) {
     // 4ª luz: no assento é um pendente quente logo acima de quem olha; nas tomadas gerais, luz de serviço alta no meio da pista
     if (seat) { fillL.position.copy(cam.position).addScaledVector(tmp, 0.4); fillL.position.y += 1.6; fillL.intensity = 7; fillL.distance = 10; }
     else if (pose && pose.light) { fillL.position.copy(pose.light.pos); fillL.intensity = pose.light.k; fillL.distance = 22; }
-    else { fillL.position.set(0.5, 7.4, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
+    else { fillL.position.set(0.5, CEIL - 1.8, 7.5); fillL.intensity = 230 * (1 - 0.6 * mapMix); fillL.distance = 40; }
     keyL.intensity = KEY_K * (1 - 0.7 * mapMix); barL.intensity = 130 * (1 - 0.5 * mapMix); screenL.intensity = 300 * (1 - 0.6 * mapMix);
   }
   // Cenas de luz como nos vídeos da casa: magenta/roxo (festa), verde e azul/violeta (casa em montagem). Cada cena
