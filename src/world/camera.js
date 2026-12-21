@@ -24,7 +24,9 @@ const FLY_TOP = CEIL - ROOF.COLLAR_DROP - 0.35; // teto dos voos entre tomadas d
 // maquete (back, 90°: f = 424 px em 848 px).
 const F01 = { x: -11.07, d: 18.93, yaw: 17.4, back: 90 };
 export const HERO = {
-  desk: { ...F01, h: 1.2, drift: 0.12, rect: (W, H) => [0.035 * W, 182, 0.965 * W, H - 474] },
+  // computador baixo (notebook de ~650 px, prévia 1200×630): não sobra faixa acima do título; a fachada vai para a
+  // direita da coluna do título, acima dos cartões da agenda
+  desk: { ...F01, h: 1.2, drift: 0.12, rect: (W, H) => (H - 474 - 182 >= 120 ? [0.035 * W, 182, 0.965 * W, H - 474] : [Math.max(0.42 * W, 540), 130, 0.965 * W, H - 280]) },
   short: { ...F01, h: 1.2, drift: 0.08, rect: (W, H) => [0.24 * W, 126, 0.975 * W, H - 210] },
   port: { ...F01, h: 1.6, drift: 0.08, rect: (W, H) => [0.04 * W, 182, 0.96 * W, H - (H < 780 ? 366 : 446)] },
   // luz quente na borda do canteiro, à frente do tronco (LAYOUT.arvore + dx/dw), mirando a copa; só de noite (index.js)

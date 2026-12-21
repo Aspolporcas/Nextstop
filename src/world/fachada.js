@@ -51,7 +51,7 @@ export const LAYOUT = {
   canto: [11.28, 11.48],                                   // poste laranja da quina (frente), onde a marquise termina
   anexo: [11.6, 27.3],                                     // anexo cinza, rente à parede, atrás do poste (vai até onde o oitão desce)
   totem: [-13.86, -2.30],                                  // totem do logo (face em FACHADA.TOTEM.W)
-  logo: [-13.50, -11.95, 2.20],                            // VILA JK em baixo-relevo: u0, u1, altura do centro
+  logo: [-13.69, -11.76, 2.20],                            // VILA JK retroiluminado: u0, u1 do quadro (letras em 80% dele: −13,50 a −11,95), altura do centro
   portas: [[-19.33, -17.47], [-16.83, -14.83], [-14.28, -12.42], [-2.40, -0.50], [0.07, 1.68]],
   // escadas: u0, u1, corrimãos e cor (laranja ao sol, vermelho escuro sob o pórtico). Corrimão da escada A (triangulado em
   // k97, k130 e k185): [u e w do poste de cima, u e w do poste do pé] — o laço vai reto de um ao outro, o poste de cima fica
@@ -161,12 +161,21 @@ function canvasTex(w, h, draw, { srgb = true } = {}) {
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true;
   return t;
 }
-// logo VILA JK em baixo-relevo: máscara multiplicada pela cor do totem (letras ~1/3 do cinza dele, borda macia)
+// logo VILA JK: letras escuras retroiluminadas (pedido do cliente: "luz amarela atrás das letras").
+// canal R = máscara das letras (multiplica a cor do totem, borda macia); canal G = halo da luz que sai de trás delas
 function makeLogoTex() {
-  return canvasTex(1024, 256, (g, w, h) => {
-    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-    g.filter = 'blur(3px)';
-    if (LOGOS.wordmark) drawLogo(g, 'wordmark', { cx: w / 2, cy: h / 2, width: w * 0.97, color: '#555' });
+  const w = 1024, h = 256, mk = (blur, bg, col, width) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.filter = `blur(${blur}px)`;
+    if (LOGOS.wordmark) drawLogo(g, 'wordmark', { cx: w / 2, cy: h / 2, width, color: col });
+    return g.getImageData(0, 0, w, h).data; };
+  const L = mk(3, '#fff', '#2a2a2a', w * 0.8), H1 = mk(10, '#000', '#fff', w * 0.8), H2 = mk(34, '#000', '#fff', w * 0.82);
+  return canvasTex(w, h, (g) => {
+    const im = g.createImageData(w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const halo = Math.min(255, H1[i] * 1.6 + H2[i] * 1.3);
+      d[i] = L[i]; d[i + 1] = halo * (L[i] / 255); d[i + 2] = 0; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0);
   }, { srgb: false });
 }
 // folhas: 2 quadros de 256² — à esquerda um cacho de folhinhas miúdas (árvore), à direita folhagem baixa (canteiros)
@@ -590,6 +599,8 @@ function bodyMaterial(U, F, T, tree, G0) {
           e += kindIs(4.0) * vec3(1.0, 0.25, 0.04) * (0.035 + 0.22 * vK.y);                                // corrimãos
           e += kindIs(5.0) * vec3(1.0, 0.55, 0.25) * 0.06 * exp(-(vWp.y - uTreeBase) / 3.0);             // troncos: luz subindo
           totalEmissiveRadiance += e * (1.0 - uDay) * (1.0 - 0.6 * uMapMix);
+          // logo retroiluminado: luz amarela atrás das letras (forte de noite, ainda visível de dia)
+          totalEmissiveRadiance += kindIs(6.0) * texture2D(uAtlas, vLuv).g * vec3(1.0, 0.74, 0.16) * mix(2.4, 0.5, uDay) * (1.0 - 0.6 * uMapMix);
         }`)
       .replace('#include <opaque_fragment>', `
         // vista de cima: chão (rua, calçada, terra, patamar) vira o fundo do mapa — o mesmo do chão externo, sem costura — e o
