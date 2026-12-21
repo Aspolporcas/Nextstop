@@ -24,6 +24,18 @@ export function money(v) {
   return `${v < 0 ? '-' : ''}R$ ${int}${cents}`;
 }
 
+// valor curto das etiquetas do mapa: 1500 → "R$ 1,5 mil", 2000 → "R$ 2 mil", 7500 → "R$ 7,5 mil", 10000 → "R$ 10 mil".
+// Nunca arredonda para um preço que não existe: 1250 → "R$ 1,25 mil"; 1234, 800 ou 99,90 ficam inteiros ("R$ 1.234").
+// symbol: false tira o "R$" ("1,5 mil"), para a etiqueta caber no celular
+export function shortMoney(v, { symbol = true } = {}) {
+  const n = Math.round(v * 100) / 100;
+  let s = null;
+  if (Number.isInteger(n) && n >= 1e6 && n % 1e4 === 0) s = `${String(n / 1e6).replace('.', ',')} mi`;
+  else if (Number.isInteger(n) && n >= 1000 && n < 1e6 && n % 10 === 0) s = `${String(n / 1000).replace('.', ',')} mil`;
+  if (!s) return symbol ? money(n) : money(n).replace('R$ ', '');
+  return symbol ? `R$ ${s}` : s;
+}
+
 // números em faixas: 3…9, 14, 15, 16, 18, 19, 20 → "3 a 9, 14 a 16 e 18 a 20"; 10…13, 21, 22 → "10 a 13, 21 e 22"
 // (dois números seguidos ficam soltos: "21 e 22", não "21 a 22")
 export function ranges(nums) {
@@ -96,6 +108,13 @@ export function placeTerms(night, place) {
     row,
     price: { state: 'ok', value, consume, text: consume ? `${value} · ${consume}` : value, aria: consume ? `${value}, ${consume}` : value },
   };
+}
+
+// etiqueta de valor de um lugar no mapa ("R$ 1,5 mil"), ou '' quando não há o que mostrar: sem noite, noite sem tabela,
+// tabela sem mesas e lounges (noites normais: lugares: []) ou lugar fora da tabela (consulte a casa)
+export function placeTag(night, place, opts) {
+  const row = night?.table?.lugares?.length ? rowFor(night, place) : null;
+  return row && row.valor != null ? shortMoney(row.valor, opts) : '';
 }
 
 // capacidade de uma categoria na noite (legenda e títulos da lista): a da tabela, se todos os lugares dela concordam

@@ -263,6 +263,7 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 }
 .hs i { font-style: normal; display: block; transition: transform .2s var(--ease); }
 .hs.dim { opacity: .22; }
+.hs[data-on] { z-index: 1; } /* com etiqueta: acima dos números apagados (o escolhido e o do mouse ficam acima de todos) */
 .hs.hover { background: rgba(255, 255, 255, .92); color: #0b0d12; z-index: 2; }
 .hs.sel { background: #fff; color: #0b0d12; border-color: #fff; box-shadow: 0 0 0 5px rgba(255, 255, 255, .22), 0 4px 16px rgba(0, 0, 0, .6); z-index: 3; }
 .hs.hover i, .hs.sel i { transform: scale(1.12); }
@@ -270,6 +271,36 @@ body[data-day] :is(.chip, .round, .pills button, .tabs) { background: rgba(12, 1
 #hotspots[data-few] .hs:not(.dim) { z-index: 1; }
 #hotspots.tiny:not([data-few]) .hs:not(.sel):not(.hover), #hotspots.tiny[data-few] .hs.dim:not(.sel):not(.hover) { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; font-size: 0; background: var(--c, #fff); border: 1px solid rgba(8, 10, 16, .75); }
 .hs:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* etiqueta de valor da noite colada ao número ("R$ 1,5 mil"); app.js mede, escolhe o lado (data-t: r, l, b, a e as
+   quinas) e a mostra (data-on) ou a esconde quando ela não cabe. Sem data-on fica invisível (e é assim que é medida);
+   o data-t fica enquanto ela apaga, para ela não pular de lado no meio do esmaecer. As distâncias daqui (--g,
+   50% + 2px) são as que app.js usa nas contas de colisão. */
+.hs-v {
+  --g: 3px; position: absolute; top: 50%; left: calc(100% + var(--g)); transform: translateY(-50%);
+  display: flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+  font-size: 10.5px; font-weight: 600; font-style: normal; line-height: 1; letter-spacing: .01em; font-variant-numeric: tabular-nums;
+  color: #fff; background: rgba(12, 14, 20, .86); border: 1px solid rgba(255, 255, 255, .22);
+  border-color: color-mix(in srgb, var(--c, #fff) 60%, transparent); box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
+  opacity: 0; visibility: hidden; transition: opacity .18s, visibility 0s .18s, background .2s, color .2s;
+}
+.hs[data-on] .hs-v { opacity: 1; visibility: visible; transition: opacity .18s, background .2s, color .2s; }
+.hs[data-t="l"] .hs-v { left: auto; right: calc(100% + var(--g)); }
+.hs:is([data-t="b"], [data-t="a"]) .hs-v { left: 50%; transform: translateX(-50%); }
+.hs[data-t="b"] .hs-v { top: calc(100% + var(--g)); }
+.hs[data-t="a"] .hs-v { top: auto; bottom: calc(100% + var(--g)); }
+/* quinas (só o lugar escolhido, quando os quatro lados estão ocupados): a 2 px da linha do centro do número */
+.hs:is([data-t="rb"], [data-t="ra"], [data-t="lb"], [data-t="la"]) .hs-v { transform: none; }
+.hs:is([data-t="rb"], [data-t="ra"]) .hs-v { left: calc(50% + 2px); }
+.hs:is([data-t="lb"], [data-t="la"]) .hs-v { left: auto; right: calc(50% + 2px); }
+.hs:is([data-t="rb"], [data-t="lb"]) .hs-v { top: calc(100% + var(--g)); }
+.hs:is([data-t="ra"], [data-t="la"]) .hs-v { top: auto; bottom: calc(100% + var(--g)); }
+.hs.hover .hs-v { background: rgba(255, 255, 255, .92); color: #0b0d12; }
+/* lugar escolhido: etiqueta branca, maior, depois do anel de 5 px do número */
+.hs.sel .hs-v {
+  --g: 8px; height: 20px; padding: 0 8px; font-size: 11.5px; color: #0b0d12; background: #fff; border-color: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22), 0 4px 14px rgba(0, 0, 0, .55);
+}
+.hs.probe { position: fixed; left: -400px; top: 0; visibility: hidden; pointer-events: none; } /* sonda de medidas (app.js) */
 
 .mk {
   position: absolute; left: 0; top: 0; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%;
@@ -545,6 +576,8 @@ body[data-viewer] #stage { visibility: hidden; }
   .legend { gap: 6px; }
   .legend button { height: 27px; padding: 0 10px 0 8px; font-size: 9.5px; }
   .hs { width: 24px; height: 24px; margin: -12px 0 0 -12px; font-size: 9.5px; }
+  .hs-v { height: 16px; padding: 0 5px; font-size: 9.5px; }
+  .hs.sel .hs-v { height: 18px; padding: 0 7px; font-size: 10.5px; }
   .night-chip { height: 22px; }
   #night-open { font-size: 10px; letter-spacing: .1em; padding-left: 9px; }
   /* a pílula tem 22 px, mas o toque pega 40: borda transparente acima e abaixo (e à direita do ✕), fora do fundo; o ✕
@@ -613,6 +646,13 @@ body[data-viewer] #stage { visibility: hidden; }
   .viewer-foot h2 { font-size: 18px; }
   /* celular deitado: o quadro é baixo e ‹ › ficavam sob Teto/Pessoas; descem para os cantos de baixo */
   .viewer-frame .nav { top: auto; bottom: 12px; margin-top: 0; }
+}
+/* celular deitado estreito (667×375): o botão redondo "Modo dia" fica à esquerda, na altura do painel; com um lugar
+   escolhido e a linha do valor da noite o painel cresce e cobria o começo de "← Lista de lugares". Aí o painel começa
+   depois da coluna de botões redondos; vazio ("Escolha um lugar") ele é baixo, não chega ao botão e fica com a largura
+   toda (mais estreito, o texto quebrava em duas linhas e o painel cobria mais do mapa). */
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 720px) {
+  #panel:not([data-empty]) { left: calc(var(--pad) + 48px); }
 }
 @media (hover: none) { #preview { display: none; } }
 @media (prefers-reduced-motion: reduce) {
