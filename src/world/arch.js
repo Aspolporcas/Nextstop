@@ -364,7 +364,8 @@ export function buildArch(venue, M) {
 
   // ------------------------------------------------------------------ aparador preto no mezanino oeste (maquete 65–69 s)
   // Bloco fosco de 1,2 × 0,7 × 1,1 m com tampo grafite, encostado no meio da parede curva entre a suíte S1, a mesa M41 e o
-  // lounge L11: fica a ~0,9 m de M41 e a ~1,4 m de L11, sem invadir nenhum lugar do mapa.
+  // lounge L11: fica a ~0,9 m de M41 e a ~1,4 m de L11, sem invadir nenhum lugar do mapa. No metal do rig, como as portas
+  // de saída (teto.js): de dia continua preto (no material escuro ficava cinza-claro) e no mapa some.
   {
     const at = [-22.75, -15.0]; let w = null;
     for (let i = 0; i < outline.length; i++) {
@@ -373,8 +374,8 @@ export function buildArch(venue, M) {
       if (!w || d < w.d) w = { d, px, pz, ux: dx / L, uz: dz / L };
     }
     const nx = -w.uz, nz = w.ux, cx = w.px + nx * 0.37, cz = w.pz + nz * 0.37, y0 = floorAt(cx, cz), ry = Math.atan2(-w.uz, w.ux);
-    G.dark.add(CBOX, mat4(cx, y0 + 0.53, cz, 1.2, 1.06, 0.7, ry), rgb(0x0b0b0d));
-    G.dark.add(BOX, mat4(cx, y0 + 1.08, cz, 1.24, 0.04, 0.74, ry), rgb(0x2c2e32));
+    G.rigMetal.add(CBOX, mat4(cx, y0 + 0.53, cz, 1.2, 1.06, 0.7, ry), rgb(0x0b0b0d));
+    G.rigMetal.add(BOX, mat4(cx, y0 + 1.08, cz, 1.24, 0.04, 0.74, ry), rgb(0x2c2e32));
   }
 
   // ------------------------------------------------------------------ círculo: traço fino no piso (como no mapa impresso)

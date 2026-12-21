@@ -16,28 +16,33 @@ export const ROOF = {
   LEAF_Y: 0.34,         // altura do apoio da cúpula acima do teto fixo (m)
   RISE: 4.2,            // flecha da cúpula: do apoio até o topo (m)
   NEST: 0.32,           // folga entre a casca fixa e a móvel, que passa por fora dela (m)
-  COLLAR_DROP: 1.05,    // quanto o aro desce abaixo do teto (m): pé a 8,15 m, 10 cm acima das coxias do palco (8,05 m)
-  LED_K: 0.12,          // fita quente na borda da metade móvel (fraca: por dentro a cúpula é lisa, sem linhas à vista)
-  MOON_AZ_DEG: 138,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero (abaixo do tambor do aro)
+  // quanto o aro desce abaixo do teto (m): pé a 8,40 m. Mais fundo o vermelho fica mais alto, mas o aro da frente (lado
+  // da pista) desce na frente do céu visto do hero com o teto aberto; 0,8 é o meio-termo (antes 0,5; o limite seria 1,05,
+  // 10 cm acima das coxias do palco)
+  COLLAR_DROP: 0.8,
+  LED_K: 0.04,          // fita na borda da metade móvel: só uma junta fina, mais escura que a casca (por dentro ela é lisa)
+  MOON_AZ_DEG: 134,     // azimute da lua (atan2(z, x)): aparece pela metade aberta (pista), à esquerda, vista do hero (abaixo do aro da frente)
   MOON_EL_DEG: 17,      // elevação da lua
 };
 // Tambor do aro (maquete do arquiteto, confirmado na casa, vídeo v3_60): cinta vermelho-carmim fosca com canelado
 // vertical fino, uma fileira de grelhas retangulares (moldura rosada, miolo vermelho-escuro com aletas verticais claras) e
-// cornija preta embaixo com filete cinza. Do pé do aro (CEIL − COLLAR_DROP = 8,15 m) até o apoio da cúpula
-// (CEIL + LEAF_Y = 9,54 m): 1,39 m de tambor, 1,21 m de vermelho acima da cornija.
+// cornija preta embaixo com filete cinza. Do pé do aro (CEIL − COLLAR_DROP = 8,40 m) até o apoio da cúpula
+// (CEIL + LEAF_Y = 9,54 m): 1,14 m de tambor, 0,96 m de vermelho acima da cornija. As grelhas ficam no alto da faixa
+// (maquete 62/72/88 s), com o vermelho liso embaixo delas.
 // O desenho (canelado, grelhas, cornija) é feito no shader do teto (aroPatch), sobre as faces marcadas pelo uv.x.
 export const ARO = {
   CORN: 0.18,      // altura da cornija preta (m)
   CORN_OUT: 0.08,  // quanto a cornija sai das faces do aro (m)
-  GRILLES: 36,     // grelhas na volta (passo de ~2,3 m na face interna)
-  GW: 1.2, GH: 0.5, // grelha: largura × altura (m)
+  GRILLES: 40,     // grelhas na volta (passo de ~2,1 m na face interna)
+  GW: 1.0, GH: 0.4, // grelha: largura × altura (m; proporção da maquete, na escala da faixa de ~1 m)
+  GTOP: 0.1,       // vermelho acima das grelhas, até o apoio da cúpula (m); embaixo delas ficam ~0,46 m de vermelho liso
   FLUTE: 0.085,    // passo do canelado (m)
   GLOW: 1.45,      // brilho próprio do vermelho à noite, × a cor da tinta (abaixo do limiar do bloom; some de dia)
-  DAY: 1.0,        // de dia: o vermelho é tinta clareada pela luz de serviço
+  DAY: 1.7,        // de dia: tinta vermelha na luz de serviço, um pouco mais clara que à noite
 };
 const U_IN = 4, U_OUT = 5, U_CORN = 6; // marcas no uv.x das faces do aro (o material do teto não usa textura)
-// casca da cúpula por dentro: tom quente e neutro (albedo; pouco azul, porque a luz do telão que bate nela é ciano)
-const DOME_IN = 0x4a2c20;
+// casca da cúpula por dentro: tom quente e neutro, marrom-acinzentado (albedo; a cor da cena entra no material, M.roof)
+const DOME_IN = 0x4e3a1c;
 const WARM = rgb(0xffa458);
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -90,10 +95,11 @@ export function buildFixedRoof(G, ring, bbox, CEIL) {
 }
 
 // Onde a parede do salão passa por dentro do círculo (fundo do palco: o aro fica atrás dela), uma faixa do tambor, com a
-// cornija, cobre o alto da parede para a cinta vermelha não ter falha. outline: contorno do salão em sentido anti-horário
+// cornija, cobre o alto da parede para a cinta vermelha não ter falha. Ela para no topo da parede (CEIL): acima dele já
+// aparece o tambor de verdade, mais longe, e com o teto aberto o céu continua descendo até ele como antes. outline: contorno do salão em sentido anti-horário
 // (as paredes de arch.js olham para a esquerda dele).
 export function buildAroChord(G, ring, outline, CEIL) {
-  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + ROOF.LEAF_Y, C = [1, 1, 1], uC = () => [U_CORN, 0];
+  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + 0.01, C = [1, 1, 1], uC = () => [U_CORN, 0];
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i], b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz;
     const fx = a[0] - ring.x, fz = a[1] - ring.z, B = 2 * (fx * dx + fz * dz), D = B * B - 4 * L2 * (fx * fx + fz * fz - ring.rIn * ring.rIn);
@@ -119,7 +125,7 @@ export function buildAroChord(G, ring, outline, CEIL) {
 export function aroPatch(mat, U, ring, CEIL) {
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey() : '';
   const f = (v) => Number(v).toFixed(4), v3 = (c) => `vec3(${f(c[0])}, ${f(c[1])}, ${f(c[2])})`;
-  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + ROOF.LEAF_Y, yG = (yC + yT) / 2;
+  const yB = CEIL - ROOF.COLLAR_DROP, yC = yB + ARO.CORN, yT = CEIL + ROOF.LEAF_Y, yG = yT - ARO.GTOP - ARO.GH / 2;
   const pitch = (2 * Math.PI * ring.rIn) / ARO.GRILLES;
   const PAINT = rgb(0x9c2e24), FRAME = rgb(0xd88a94), CORE = rgb(0x5a1a24), SLAT = rgb(0xc26e78);
   mat.onBeforeCompile = (s, r) => {
@@ -130,11 +136,11 @@ export function aroPatch(mat, U, ring, CEIL) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAroP; varying float vAroU; uniform float uAroDay;')
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         float aroM = step(${f(U_IN - 0.5)}, vAroU); vec3 aroE = vec3(0.0);
+        // larguras de pixel em metros (contínuas: sem o salto do atan); fora do if: derivada só em fluxo uniforme
+        float fws = max(length(vec2(fwidth(vAroP.x), fwidth(vAroP.z))), 1e-4), fwy = max(fwidth(vAroP.y), 1e-4);
         if (aroM > 0.5) {
           vec2 aq = vAroP.xz - vec2(${f(ring.x)}, ${f(ring.z)});
           float ath = atan(aq.y, aq.x), ay = vAroP.y;
-          // larguras de pixel em metros (contínuas: sem o salto do atan)
-          float fws = max(length(vec2(fwidth(vAroP.x), fwidth(vAroP.z))), 1e-4), fwy = max(fwidth(vAroP.y), 1e-4);
           // canelado: meia-cana a cada FLUTE m, some ao longe (sem moiré)
           float fl = ath * ${f(ring.rIn / ARO.FLUTE)};
           float fa = 1.0 - smoothstep(0.3, 0.6, fws / ${f(ARO.FLUTE)});
@@ -155,7 +161,7 @@ export function aroPatch(mat, U, ring, CEIL) {
           alb = mix(alb, mix(vec3(0.004), vec3(0.06), fil), isC); glo = mix(glo, vec3(0.002) + fil * 0.03, isC);
           diffuseColor.rgb = alb * 0.16;
           vec3 aUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          aroE = glo * ${f(ARO.GLOW)} * (1.0 - uAroDay) + alb * ${f(ARO.DAY)} * uAroDay * (0.6 + 0.4 * dot(normal, aUp));
+          aroE = glo * ${f(ARO.GLOW)} * (1.0 - uAroDay) + alb * ${f(ARO.DAY)} * uAroDay * (1.0 + 0.25 * dot(normal, aUp));
         }`)
       .replace('#include <lights_lambert_fragment>', 'totalEmissiveRadiance = mix(totalEmissiveRadiance, aroE, aroM);\n#include <lights_lambert_fragment>');
   };
